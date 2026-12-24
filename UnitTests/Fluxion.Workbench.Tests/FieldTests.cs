@@ -55,6 +55,9 @@ static class FieldTests
 
         var power = new FieldRow(scene, both, "Lamp", Field("power", FieldShape.Number, "800", new() { ["range.minimum"] = "0", ["range.maximum"] = "1000", ["unit"] = "lm" }));
         Check.True(power is { Least: 0, Most: 1000, Step: null, Unit: "lm", Shown: 1 } && power.Has("range") && !power.Has("ran"));
+        // An angle and how fast one turns are both kept in radians, and both are shown in degrees.
+        foreach (var unit in (string[])["°", "°/s"])
+            Check.True(Math.Abs(new FieldRow(scene, both, "Lamp", Field("turning", FieldShape.Number, "0", new() { ["unit"] = unit })).Shown - 180 / Math.PI) < 1e-9, unit);
         string?[] from = [.. both.Select(power.ValueOn)];
         using (var edit = scene.Edit("drag"))
         {
