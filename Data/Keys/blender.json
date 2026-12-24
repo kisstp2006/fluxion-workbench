@@ -1,0 +1,34 @@
+{
+  "base": "fluxion.keys",
+  "keys": {
+    "everywhere": {
+      "fluxion.shell.search": "F3",
+      "fluxion.documents.redo": "Ctrl+Shift+Z",
+      "fluxion.play.game": "F5"
+    },
+    "scene": {
+      "fluxion.scene.add": "Shift+A",
+      "fluxion.scene.duplicate": "Shift+D",
+      "fluxion.scene.delete": ["X", "Delete"],
+      "fluxion.scene.pick-all": "A",
+      "fluxion.scene.pick-none": "Alt+A",
+      "fluxion.scene.hide": "H"
+    },
+    "view": {
+      "fluxion.view.pick": "W",
+      "fluxion.view.move": "G",
+      "fluxion.view.turn": "R",
+      "fluxion.view.scale": "S",
+      "fluxion.view.frame": "NumDecimal",
+      "fluxion.view.origin": ".",
+      "fluxion.view.space": ",",
+      "fluxion.view.turn-about": "MiddleDrag",
+      "fluxion.view.slide": "Shift+MiddleDrag",
+      "fluxion.view.fly": "Shift+RightDrag"
+    },
+    "view.brush": {
+      "fluxion.view.brush-smaller": "[",
+      "fluxion.view.brush-larger": "]"
+    }
+  }
+}

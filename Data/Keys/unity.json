@@ -1,0 +1,17 @@
+{
+  "base": "fluxion.keys",
+  "keys": {
+    "everywhere": {
+      "fluxion.shell.search": "Ctrl+K",
+      "fluxion.shell.commands": null,
+      "fluxion.play.game": "Ctrl+P",
+      "fluxion.play.pause": "Ctrl+Shift+P",
+      "fluxion.play.one-frame": "Ctrl+Alt+P",
+      "fluxion.play.stop": null
+    },
+    "scene": {
+      "fluxion.scene.add": "Ctrl+Shift+N",
+      "fluxion.scene.pick-none": "Shift+D"
+    }
+  }
+}

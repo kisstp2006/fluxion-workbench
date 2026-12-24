@@ -49,8 +49,11 @@ public readonly record struct Chord
 
     public static Chord Parse(string text) => TryParse(text, out var chord) ? chord : throw new FormatException($"\"{text}\" is no key: write it as Ctrl+Shift+P");
 
-    public override string ToString() =>
-        string.Concat(HeldNames.Where(each => Held.HasFlag(each.Held)).Select(each => each.Name + Between)) + (Pointer != PointerAct.None ? Pointer.ToString() : KeyNames.GetValueOrDefault(Key, "?"));
+    public override string ToString()
+    {
+        var held = Held;
+        return string.Concat(HeldNames.Where(each => held.HasFlag(each.Held)).Select(each => each.Name + Between)) + (Pointer != PointerAct.None ? Pointer.ToString() : KeyNames.GetValueOrDefault(Key, "?"));
+    }
 
     private static Dictionary<Key, string> NamesOfKeys()
     {

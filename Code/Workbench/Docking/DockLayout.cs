@@ -45,7 +45,7 @@ public sealed partial class DockLayout
             _closed.Remove(last);
             tab.State = last.State;
             var beside = Tabs.Where(other => last.Beside.Contains(other.Key)).ToArray();
-            if (beside.Length > 0) return last.Side == DockSide.Into ? AddTo(beside[0].Stack, tab, last.Index) : AddBeside(Around(beside), last.Side, tab, last.Share, last.Home);
+            if (beside.Length > 0) return last.Side == DockSide.Into ? AddTo(beside[0].Stack, tab, last.Index) : AddBeside(Around(beside), last.Side, tab, last.Share, last.Home, ofRow: true);
         }
         if (Stacks.FirstOrDefault(stack => stack.Home == home) is { } stack) return AddTo(stack, tab);
         var middle = Stacks.FirstOrDefault(stack => stack.Home == DockHome.Middle);
@@ -146,9 +146,9 @@ public sealed partial class DockLayout
         return tab;
     }
 
-    private DockTab AddBeside(DockNode beside, DockSide side, DockTab tab, double share, DockHome home)
+    private DockTab AddBeside(DockNode beside, DockSide side, DockTab tab, double share, DockHome home, bool ofRow = false)
     {
-        var stack = NewBeside(beside, side, share);
+        var stack = NewBeside(beside, side, share, ofRow);
         if (!Stacks.Any(other => other.Home == home)) stack.Home = home;
         return AddTo(stack, tab);
     }
@@ -170,7 +170,8 @@ public sealed partial class DockLayout
     }
 
     /// <summary>A new empty stack beside a part, which gives it a share of its own room.</summary>
-    private DockStack NewBeside(DockNode beside, DockSide side, double share)
+    /// <param name="ofRow">The share is one of the whole row, and all in it make room.</param>
+    private DockStack NewBeside(DockNode beside, DockSide side, double share, bool ofRow = false)
     {
         share = Math.Clamp(share, LeastShare, 1 - LeastShare);
         var stack = new DockStack();
@@ -185,8 +186,16 @@ public sealed partial class DockLayout
         }
         if (beside.Parent is { } row && row.IsRow == isRow)
         {
-            stack.Share = beside.Share * share;
-            beside.Share -= stack.Share;
+            if (ofRow)
+            {
+                foreach (var part in row.Parts) part.Share *= 1 - share;
+                stack.Share = share;
+            }
+            else
+            {
+                stack.Share = beside.Share * share;
+                beside.Share -= stack.Share;
+            }
             row.Insert(row.Parts.IndexOf(beside) + (isFirst ? 0 : 1), stack);
             return stack;
         }
@@ -256,9 +265,9 @@ public sealed partial class DockLayout
         var isFirst = index == 0;
         var neighbour = split.Parts[isFirst ? 1 : index - 1];
         var side = split.IsRow ? isFirst ? DockSide.Left : DockSide.Right : isFirst ? DockSide.Above : DockSide.Below;
-        return new(tab.Panel, tab.Key, tab.State, [.. neighbour.Tabs.Select(other => other.Key)], side, 0, stack.Share / (stack.Share + neighbour.Share), stack.Home);
+        return new(tab.Panel, tab.Key, tab.State, [.. neighbour.Tabs.Select(other => other.Key)], side, 0, stack.Share, stack.Home);
     }
 
-    /// <summary>Where a closed panel stood: by which others, on which side of them, and how large.</summary>
+    /// <summary>Where a closed panel stood: by which others, on which side of them, and how much of its row it had.</summary>
     private sealed record ClosedTab(string Panel, string Key, string? State, IReadOnlyList<string> Beside, DockSide Side, int Index, double Share, DockHome Home);
 }

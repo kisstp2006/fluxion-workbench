@@ -1,2 +1,25 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-Console.WriteLine("ok");
+using System.Diagnostics;
+using Fluxion.Workbench.Tests;
+
+// All tests, or those whose name is given.
+(string Name, Action Run)[] tests =
+[
+    ("docking", DockTests.Run), ("arrangement", ArrangementTests.Run), ("commands", CommandTests.Run), ("keys", KeyTests.Run), ("settings", SettingTests.Run), ("themes", ThemeTests.Run), ("data", DataTests.Run),
+];
+var failed = 0;
+foreach (var (name, run) in tests.Where(test => args.Length == 0 || args.Contains(test.Name)))
+{
+    var clock = Stopwatch.StartNew();
+    try
+    {
+        run();
+        Console.WriteLine($"{name}: good, {clock.ElapsedMilliseconds} ms");
+    }
+    catch (Exception error)
+    {
+        failed++;
+        Console.WriteLine($"{name}: FAILED: {error}");
+    }
+}
+return failed;

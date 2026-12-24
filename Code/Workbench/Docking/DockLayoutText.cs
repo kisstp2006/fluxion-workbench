@@ -33,8 +33,8 @@ public sealed partial class DockLayout
             using var document = JsonDocument.Parse(json, AsPeopleWrite);
             var layout = new DockLayout();
             layout.Root = layout.Node(document.RootElement.GetProperty("root"));
-            foreach (var split in Splits(layout.Root).Reverse().ToArray()) layout.Straighten(split);
             foreach (var empty in layout.Stacks.Where(stack => stack.Items.Count == 0).ToArray()) layout.Tidy(empty);
+            foreach (var split in Splits(layout.Root).Reverse().ToArray()) layout.Straighten(split);
             layout.DropDoubles();
             if (document.RootElement.TryGetProperty("closed", out var closed))
                 foreach (var each in closed.EnumerateArray())

@@ -1,0 +1,46 @@
+// SPDX-License-Identifier: MIT OR Apache-2.0
+using Fluxion.Plugins.Kernel;
+using Fluxion.Workbench.Commands;
+
+namespace Fluxion.Workbench.Tests;
+
+static class CommandTests
+{
+    public static void Run() => Check.InFolder(folder =>
+    {
+        // A plugin of a card alone gives the menus; the commands are added while running.
+        var plugin = Path.Combine(folder, "acme");
+        Directory.CreateDirectory(plugin);
+        File.WriteAllText(Path.Combine(plugin, PluginCard.FileName), """
+            { "id": "acme", "rows": [
+              { "kind": "menu", "id": "file", "title": "File", "in": "bar", "order": "1" },
+              { "kind": "menu", "id": "edit", "title": "Edit", "in": "bar", "order": "2" },
+              { "kind": "menu", "id": "recent", "title": "Recent", "in": "file", "group": "a" },
+              { "kind": "menu", "id": "again", "in": "again" },
+              { "kind": "menu", "id": "save-too", "in": "edit", "command": "save" },
+              { "kind": "command", "id": "lost", "title": "Lost", "keys": "Ctrl+L Ctrl+Nix", "menu": "file", "group": "z" } ] }
+            """);
+        using var host = PluginHost.Start(new() { Folders = [new(folder, FromSource: false, Ours: true)] });
+        var commands = new CommandTable(host.Context, () => host.Words);
+        var failed = new List<string>();
+        var done = new List<string>();
+        commands.Failed += (command, error) => failed.Add($"{command.Id}: {error.Message}");
+        commands.Done += command => done.Add(command.Id);
+        var (saved, can) = (0, CommandState.CanRun);
+        commands.Add(new("acme.save", "Save", () => saved++) { Menus = ["acme.file"], Group = "a", Asked = () => can });
+        using (commands.Add(new("acme.break", "Break", () => throw new InvalidOperationException("broken"))))
+            Check.True(!commands.Run("acme.break"));
+        Check.True(!commands.Run("acme.break") && !commands.Run("nobody"));
+        Check.Same(string.Join('|', failed), "acme.break: broken");
+        Check.True(commands.Run("acme.save") && saved == 1);
+        can = CommandState.CannotRun | CommandState.Ticked;
+        Check.True(!commands.Run("acme.save") && saved == 1);
+        Check.Same(string.Join('|', done), "acme.save");
+        Check.Same(string.Join(' ', commands.Find("acme.lost")!.Keys), "Ctrl+L");
+
+        static string Short(IEnumerable<MenuEntry> entries) => string.Join(' ', entries.Select(entry => (entry.StartsGroup ? "/ " : "") + entry.Title + (entry.Entries.Count > 0 ? $"({Short(entry.Entries)})" : "")));
+        // The empty ones are left out, and one that stands in itself does no harm.
+        Check.Same(Short(Menus.Of(Menus.Bar, host.Context, commands, host.Words)), "File(Save / Lost) Edit(Save)");
+        Check.Same(Menus.Of("acme.again", host.Context, commands, host.Words).Count, 0);
+    });
+}

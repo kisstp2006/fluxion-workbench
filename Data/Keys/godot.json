@@ -1,0 +1,27 @@
+{
+  "base": "fluxion.keys",
+  "keys": {
+    "everywhere": {
+      "fluxion.shell.search": "Ctrl+Shift+O",
+      "fluxion.shell.commands": "Ctrl+Shift+P",
+      "fluxion.play.game": "F5",
+      "fluxion.play.scene": "F6",
+      "fluxion.play.pause": "F7",
+      "fluxion.play.stop": "F8",
+      "fluxion.play.free-camera": null
+    },
+    "scene": {
+      "fluxion.scene.add": "Ctrl+A",
+      "fluxion.scene.pick-all": null
+    },
+    "view": {
+      "fluxion.view.scale": ["S", "R"],
+      "fluxion.view.space": "T",
+      "fluxion.view.look-2d": "Ctrl+F1",
+      "fluxion.view.look-3d": "Ctrl+F2",
+      "fluxion.view.look-screen": "Ctrl+F3",
+      "fluxion.view.turn-about": "MiddleDrag",
+      "fluxion.view.slide": "Shift+MiddleDrag"
+    }
+  }
+}

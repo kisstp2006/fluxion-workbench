@@ -1,0 +1,31 @@
+{
+  "id": "fluxion",
+  "version": "1.0.0",
+  "title": "Fluxion's looks, keys and layouts",
+  "words": "words",
+  "rows": [
+    { "kind": "theme", "id": "dark", "file": "Themes/dark.json", "order": "1" },
+    { "kind": "theme", "id": "colour-safe", "file": "Themes/colour-safe.json", "order": "2" },
+    { "kind": "theme", "id": "high-contrast", "file": "Themes/high-contrast.json", "order": "3" },
+    { "kind": "theme", "id": "light", "file": "Themes/light.json", "order": "4" },
+
+    { "kind": "keySet", "id": "keys", "file": "Keys/fluxion.json", "order": "1" },
+    { "kind": "keySet", "id": "keys-unity", "file": "Keys/unity.json", "order": "2" },
+    { "kind": "keySet", "id": "keys-blender", "file": "Keys/blender.json", "order": "3" },
+    { "kind": "keySet", "id": "keys-godot", "file": "Keys/godot.json", "order": "4" },
+
+    { "kind": "layout", "id": "build", "file": "Layouts/build.json", "icon": "cube", "order": "1" },
+    { "kind": "layout", "id": "paint", "file": "Layouts/paint.json", "icon": "pen", "order": "2" },
+
+    { "kind": "settingPage", "id": "look", "order": "1" },
+    { "kind": "setting", "id": "look.theme", "of": "Text", "default": "fluxion.dark", "page": "look", "order": "1" },
+    { "kind": "setting", "id": "look.accent", "of": "Text", "default": "", "page": "look", "order": "2" },
+    { "kind": "setting", "id": "look.tint", "of": "Whole", "default": "50", "least": "0", "most": "100", "page": "look", "order": "3" },
+    { "kind": "setting", "id": "look.corner", "of": "Whole", "default": "8", "least": "0", "most": "16", "unit": "px", "page": "look", "order": "4" },
+    { "kind": "setting", "id": "look.room", "of": "Choice", "default": "normal", "choices": "compact normal roomy", "page": "look", "order": "5" },
+    { "kind": "setting", "id": "look.scale", "of": "Whole", "default": "100", "least": "100", "most": "200", "step": "10", "unit": "%", "page": "look", "order": "6" },
+    { "kind": "setting", "id": "look.language", "of": "Text", "default": "en", "page": "look", "order": "7" },
+    { "kind": "settingPage", "id": "keys-page", "order": "2" },
+    { "kind": "setting", "id": "keys.set", "of": "Text", "default": "fluxion.keys", "page": "keys-page", "order": "1" }
+  ]
+}

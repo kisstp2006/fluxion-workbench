@@ -12,6 +12,8 @@ public sealed record ThemeChoices
     public Color? Accent { get; init; }
     /// <summary>How much of the accent the grounds take on, 0 to 100; null for as much as the theme says.</summary>
     public double? Tint { get; init; }
+    /// <summary>How round the corners of cards are, in pixels at 100 %; null for as round as the theme says.</summary>
+    public double? Corner { get; init; }
     /// <summary>The room between things: <c>compact</c>, <c>normal</c> or <c>roomy</c>, or another a theme names.</summary>
     public string Room { get; init; } = "normal";
     /// <summary>The size of everything, from 1 to 2.</summary>
@@ -51,11 +53,13 @@ public sealed class Theme
         foreach (var file in files)
             if (file.Rooms.TryGetValue(choices.Room, out var room))
                 foreach (var (name, size) in room) _sizes[name] = size;
+        if (choices.Corner is { } corner) _sizes[Size.Corner] = corner;
         var isLight = IsLight;
         foreach (var name in files.SelectMany(file => file.Tinted).Distinct())
             if (_colours.TryGetValue(name, out var ground)) _colours[name] = Tinted(ground, Accent, Tint / WholeTint, isLight);
         foreach (var name in files.SelectMany(file => file.WithAccent).Distinct())
             if (_colours.TryGetValue(name, out var beside)) _colours[name] = Turned(beside, madeFor[name], Accent);
+        foreach (var name in (ReadOnlySpan<string>)[Ink.Picked, Ink.PickedHover]) _colours[name] = GroundFor(this[Ink.Quiet], this[name], isLight);
         _colours[Ink.Accent] = Accent;
         _colours[Ink.OnAccent] = Readable(this[Ink.OnAccent], [Accent], isLight);
         // The accent as words: itself where that is readable on all grounds words stand on.
@@ -128,6 +132,19 @@ public sealed class Theme
         var (own, before, after) = (OkLab.Of(colour), OkLab.Of(from), OkLab.Of(to));
         var strength = before.Chroma > 0 ? Math.Min(1, after.Chroma / before.Chroma) : 0;
         return new OkLab(own.Lightness, own.Chroma * strength, own.Hue + after.Hue - before.Hue).ToColor().WithAlpha(colour.A);
+    }
+
+    /// <summary>A ground, taken away from the words on it only as far as they need.</summary>
+    private static Color GroundFor(Color words, Color ground, bool isLight)
+    {
+        const float Step = 0.01f;
+        while (OkLab.Contrast(words, ground) < ReadableContrast)
+        {
+            var own = OkLab.Of(ground);
+            if (own.Lightness is <= Step or >= 1 - Step) break;
+            ground = new OkLab(own.Lightness + (isLight ? Step : -Step), own.Chroma, own.Hue).ToColor().WithAlpha(ground.A);
+        }
+        return ground;
     }
 
     /// <summary>A colour for words, made lighter or darker only as far as they need on all of these grounds.</summary>

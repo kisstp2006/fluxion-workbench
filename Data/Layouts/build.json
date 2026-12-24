@@ -1,0 +1,13 @@
+{
+  // The things of the scene at the left, the scene in the middle, what is picked at the right, the files below.
+  "root": { "row": [
+    { "share": 0.78, "column": [
+      { "share": 0.72, "row": [
+        { "share": 0.22, "home": "left", "tabs": ["fluxion.tree.tree"] },
+        { "share": 0.78, "home": "middle", "stays": true, "tabs": [] }
+      ] },
+      { "share": 0.28, "home": "bottom", "tabs": ["fluxion.files.files", "fluxion.output.output", "fluxion.output.problems"] }
+    ] },
+    { "share": 0.22, "home": "right", "tabs": ["fluxion.inspector.inspector"] }
+  ] }
+}

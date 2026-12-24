@@ -1,0 +1,10 @@
+{
+  // Much room for the scene, and what is painted with in sight.
+  "root": { "row": [
+    { "share": 0.8, "home": "middle", "stays": true, "tabs": [] },
+    { "share": 0.2, "column": [
+      { "share": 0.55, "home": "right", "tabs": ["fluxion.tiles.palette", "fluxion.inspector.inspector"] },
+      { "share": 0.45, "home": "left", "tabs": ["fluxion.tree.tree"] }
+    ] }
+  ] }
+}
