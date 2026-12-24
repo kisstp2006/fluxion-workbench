@@ -43,6 +43,12 @@ public abstract class Setting
     /// <summary>Takes the value a file has, or the standard one where it cannot be that.</summary>
     internal abstract void Take(JsonNode? value);
 
+    /// <summary>Whether all that is said of it is the same as of another.</summary>
+    internal bool IsAs(Setting other) =>
+        (GetType(), Id, Page, Group, Order, Title, Tip) == (other.GetType(), other.Id, other.Page, other.Group, other.Order, other.Title, other.Tip)
+        && (Shape, Range, Step, Unit, AfterRestart, PluginId) == (other.Shape, other.Range, other.Step, other.Unit, other.AfterRestart, other.PluginId)
+        && Choices.SequenceEqual(other.Choices) && JsonNode.DeepEquals(Standard, other.Standard);
+
     private protected void Raise() => Changed?.Invoke();
 }
 

@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
+using Fluxion.Plugins.Kernel;
 using Fluxion.Workbench.Settings;
 
 namespace Fluxion.Workbench.Tests;
@@ -12,6 +13,8 @@ static class SettingTests
         Check.InFolder(NearestWins);
         Check.InFolder(SeesOutsideChanges);
         Check.InFolder(LivesWithBrokenFiles);
+        Check.InFolder(LosesNothingToAnotherWindow);
+        Check.InFolder(FollowsItsRow);
     }
 
     private static void NearestWins(string folder)
@@ -74,6 +77,60 @@ static class SettingTests
         Check.Same(lines.Value, 20);
         lines.Set(4);
         Check.Same(SettingText(user), """{"plugin.that-is-off":[1,2],"view.lines":4}""");
+    }
+
+    private static void LosesNothingToAnotherWindow(string folder)
+    {
+        // The folder is not there before the first choice, and is watched from then on.
+        var user = Path.Combine(folder, "own", "user.json");
+        using var one = new SettingStore(user);
+        using var other = new SettingStore(user);
+        Setting<int> lines = new("a.lines", 1), rows = new("b.rows", 1), otherLines = new("a.lines", 1);
+        one.Add(lines);
+        other.Add(rows);
+        other.Add(otherLines);
+        lines.Set(5);
+        rows.Set(7);
+        Check.Same(SettingText(user), """{"a.lines":5,"b.rows":7}""");
+        Check.Same(otherLines.Value, 5);
+        lines.Set(6);
+        for (var tries = 0; otherLines.Value == 5 && tries < 300; tries++)
+        {
+            other.ReadChanges();
+            Thread.Sleep(10);
+        }
+        Check.Same(otherLines.Value, 6);
+
+        // A file that is closed to us is told of and not written over, and the choice counts meanwhile.
+        using (new FileStream(user, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+        {
+            lines.Set(9);
+            Check.True(lines.Value == 9 && one.Problems.Any());
+        }
+        Check.Same(SettingText(user), """{"a.lines":6,"b.rows":7}""");
+        lines.Set(8);
+        Check.True(!one.Problems.Any());
+        Check.Same(SettingText(user), """{"a.lines":8,"b.rows":7}""");
+        Check.Same(Directory.GetFiles(Path.GetDirectoryName(user)!).Length, 1);
+    }
+
+    /// <summary>A plugin that was made anew says something else of its setting; what is chosen stays.</summary>
+    private static void FollowsItsRow(string folder)
+    {
+        using var store = new SettingStore(Path.Combine(folder, "user.json"));
+        void Read(string title, int most)
+        {
+            var plugin = Directory.CreateDirectory(Path.Combine(folder, "plugins", "acme")).FullName;
+            File.WriteAllText(Path.Combine(plugin, PluginCard.FileName), $$"""{ "id": "acme", "rows": [{ "kind": "setting", "id": "size", "of": "Whole", "default": "3", "title": "{{title}}", "most": "{{most}}" }, { "kind": "setting", "id": "on", "default": "true" }] }""");
+            using var host = PluginHost.Start(new() { Folders = [new(Path.Combine(folder, "plugins"), FromSource: false, Ours: true)] });
+            store.Refresh(host.Context, new RowFiles(host), host.Words);
+        }
+        Read("Size", 90);
+        store.Of<int>("acme.size").Set(50);
+        var on = store.Find("acme.on");
+        Read("Girth", 40);
+        Check.True(store.Of<int>("acme.size") is { Title: "Girth", Value: 40 });
+        Check.True(ReferenceEquals(on, store.Find("acme.on")));
     }
 
     private static string SettingText(string file) => File.ReadAllText(file).Replace("\n", "").Replace(" ", "");

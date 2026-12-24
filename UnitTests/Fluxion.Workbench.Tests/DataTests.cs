@@ -54,6 +54,15 @@ static class DataTests
         keys.PutBack("fluxion.view.move");
         Check.Same(keys.Map.Shown("fluxion.view.move"), "G");
 
+        // Broken by hand: the last good keys count on, and the file is put aside rather than lost.
+        keys.Give("fluxion.view.move", "view", Chord.Parse("M"));
+        File.WriteAllText(usersKeys, "{ \"keys\": { \"view\": { \"fluxion.view.turn\": \"N\", ");
+        keys.Refresh();
+        Check.True(keys.Problems.Count == 1 && keys.Map.Shown("fluxion.view.move") == "M");
+        keys.Give("fluxion.view.scale", "view", Chord.Parse("K"));
+        Check.True(keys.Problems.Count == 0 && File.ReadAllText(usersKeys + ".broken").Contains("fluxion.view.turn"));
+        Check.Same(KeySet.Parse(File.ReadAllText(usersKeys)).Entries.Count, 2);
+
         foreach (var row in host.Context.Rows<LayoutAttribute>())
         {
             var layout = DockLayout.FromJson(File.ReadAllText(files.PathOf(row)!));

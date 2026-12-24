@@ -14,6 +14,7 @@ public sealed class SettingFile
 
     private SortedDictionary<string, JsonNode?> _values = new(StringComparer.Ordinal);
     private string? _text;
+    private bool _isBroken, _isUnwritten;
 
     public SettingFile(string path)
     {
@@ -24,8 +25,11 @@ public sealed class SettingFile
     public string Path { get; }
 
     /// <summary>What is wrong with the file; null when all is well. Its last good values count on meanwhile, and the next
-    /// change made here puts the broken one aside as <c>.broken</c>.</summary>
+    /// change made here puts one that cannot be understood aside as <c>.broken</c>.</summary>
     public string? Fault { get; private set; }
+
+    /// <summary>It could not be opened the last time, and is to be read again: what is in it is not known.</summary>
+    internal bool IsUnread { get; private set; }
 
     public IReadOnlyDictionary<string, JsonNode?> Values => _values;
 
@@ -34,44 +38,51 @@ public sealed class SettingFile
     public bool Read()
     {
         string text;
-        try
-        {
-            text = File.Exists(Path) ? File.ReadAllText(Path) : "";
-        }
+        try { text = WholeFile.Read(Path); }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {
             // Another program is writing it just now, or it is closed to us.
-            Fault = error.Message;
+            (Fault, IsUnread) = (error.Message, true);
             return false;
         }
+        IsUnread = false;
+        if (!_isBroken) Fault = null;
         if (text == _text) return false;
         _text = text;
         try
         {
             var root = string.IsNullOrWhiteSpace(text) ? new JsonObject() : JsonNode.Parse(text, null, AsPeopleWrite) as JsonObject ?? throw new JsonException("it is to be an object, in { }");
             _values = new(root.ToDictionary(pair => pair.Key, pair => pair.Value?.DeepClone()), StringComparer.Ordinal);
-            Fault = null;
+            (Fault, _isBroken) = (null, false);
         }
         catch (Exception error) when (error is JsonException or ArgumentException)
         {
-            Fault = error.Message;
+            (Fault, _isBroken) = (error.Message, true);
         }
         return true;
     }
 
-    /// <summary>Gives a value, or takes it away with null, and writes the file.</summary>
-    /// <exception cref="IOException">The file cannot be written; the value counts until the program ends.</exception>
+    /// <summary>Gives a value, or takes it away with null, and writes the file. Where that fails the value counts until the
+    /// file is read again, and <see cref="Fault"/> says why.</summary>
     internal void Set(string id, JsonNode? value)
     {
-        if (value is null ? !_values.Remove(id) : _values.TryGetValue(id, out var old) && JsonNode.DeepEquals(old, value)) return;
-        if (value is not null) _values[id] = value.DeepClone();
-        if (Fault is not null && File.Exists(Path)) File.Move(Path, Path + ".broken", overwrite: true);
-        _text = new JsonObject(_values.Select(pair => KeyValuePair.Create(pair.Key, pair.Value?.DeepClone()))).ToJsonString(Written) + "\n";
-        Directory.CreateDirectory(System.IO.Path.GetDirectoryName(Path)!);
-        // Whole or not at all: another window may read it at any time.
-        var unfinished = $"{Path}.{Environment.ProcessId}";
-        File.WriteAllText(unfinished, _text);
-        File.Move(unfinished, Path, overwrite: true);
-        Fault = null;
+        var isSo = value is null ? !_values.ContainsKey(id) : _values.TryGetValue(id, out var old) && JsonNode.DeepEquals(old, value);
+        if (isSo && !_isUnwritten) return;
+        if (value is null) _values.Remove(id);
+        else _values[id] = value.DeepClone();
+        _isUnwritten = true;
+        // It would be written over with what little is known of it.
+        if (IsUnread) return;
+        var text = new JsonObject(_values.Select(pair => KeyValuePair.Create(pair.Key, pair.Value?.DeepClone()))).ToJsonString(Written) + "\n";
+        try
+        {
+            if (_isBroken) WholeFile.PutAside(Path);
+            WholeFile.Write(Path, text);
+            (_text, Fault, _isBroken, _isUnwritten) = (text, null, false, false);
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            Fault = error.Message;
+        }
     }
 }

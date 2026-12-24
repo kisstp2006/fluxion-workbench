@@ -17,7 +17,7 @@ public sealed record SettingProblem(string File, string Id, string Message);
 public sealed class SettingStore : IDisposable
 {
     private readonly SortedDictionary<string, Setting> _settings = new(StringComparer.Ordinal);
-    private readonly HashSet<string> _ofRows = [];
+    private readonly Dictionary<string, Setting> _ofRows = [];
     private readonly Dictionary<SettingPlace, FileSystemWatcher> _watched = [];
     private List<SettingFile> _ofPlugins = [];
     private int _touched;
@@ -83,18 +83,23 @@ public sealed class SettingStore : IDisposable
     }
 
     /// <summary>Takes the settings and files of values that the plugins' cards tell of, in place of those it took before.
-    /// A setting that is there still keeps its object.</summary>
+    /// A setting that is the same still keeps its object.</summary>
     public void Refresh(IEditorContext editor, RowFiles files, Words words)
     {
-        var rows = editor.Rows<SettingAttribute>().ToDictionary(row => row.Id);
-        foreach (var gone in _ofRows.Where(id => !rows.ContainsKey(id)).ToArray())
+        var told = editor.Rows<SettingAttribute>().Select(row => FromRow(row, words)).ToDictionary(setting => setting.Id);
+        foreach (var (id, former) in _ofRows.ToArray())
         {
-            _settings.Remove(gone);
-            _ofRows.Remove(gone);
+            if (told.TryGetValue(id, out var now) && now.IsAs(former)) continue;
+            if (_settings.GetValueOrDefault(id) == former) _settings.Remove(id);
+            _ofRows.Remove(id);
         }
         _ofPlugins = [.. editor.Rows<SettingValuesAttribute>().Select(files.PathOf).OfType<string>().Select(path => new SettingFile(path))];
-        foreach (var row in rows.Values)
-            if (!_settings.ContainsKey(row.Id) && _ofRows.Add(row.Id)) Add(FromRow(row, words));
+        foreach (var setting in told.Values)
+            if (!_settings.ContainsKey(setting.Id))
+            {
+                _ofRows[setting.Id] = setting;
+                Add(setting);
+            }
         TakeAll();
     }
 
@@ -118,16 +123,13 @@ public sealed class SettingStore : IDisposable
     /// <summary>Gives a setting a value from its JSON, for a page that knows only its shape.</summary>
     public void Set(Setting setting, JsonNode? value, SettingPlace place)
     {
-        var file = FileOf(place);
-        file.Set(setting.Id, JsonNode.DeepEquals(value, ValueWithout(setting, place)) ? null : value);
-        Take(setting);
+        Write(setting, place, () => JsonNode.DeepEquals(value, ValueWithout(setting, place)) ? null : value);
     }
 
     /// <summary>Takes a chosen value away, so that the next one counts again.</summary>
     public void PutBack(Setting setting, SettingPlace place = SettingPlace.User)
     {
-        FileOf(place).Set(setting.Id, null);
-        Take(setting);
+        Write(setting, place, () => null);
     }
 
     /// <summary>Reads files that another program or another window changed. Costs nothing where none was.</summary>
@@ -136,7 +138,12 @@ public sealed class SettingStore : IDisposable
     {
         if (Interlocked.Exchange(ref _touched, 0) == 0) return false;
         var changed = false;
-        foreach (var file in Files) changed |= file.Read();
+        foreach (var file in Files)
+        {
+            changed |= file.Read();
+            // Somebody is writing it at this moment: it is tried again at the next turn.
+            if (file.IsUnread) Volatile.Write(ref _touched, 1);
+        }
         if (changed) TakeAll();
         return changed;
     }
@@ -180,6 +187,17 @@ public sealed class SettingStore : IDisposable
         setting.Take(ValueWithout(setting, null));
         setting.Changed -= Note;
         if (changed) Changed?.Invoke(setting);
+    }
+
+    private void Write(Setting setting, SettingPlace place, Func<JsonNode?> value)
+    {
+        var file = FileOf(place);
+        // What another window wrote in the meantime is kept.
+        var isChanged = file.Read();
+        file.Set(setting.Id, value());
+        if (!_watched.ContainsKey(place)) Watch(place, file);
+        if (isChanged) TakeAll();
+        else Take(setting);
     }
 
     private void TakeAll()

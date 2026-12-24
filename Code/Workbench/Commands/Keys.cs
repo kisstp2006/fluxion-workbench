@@ -15,6 +15,7 @@ public sealed class Keys
     private readonly SettingStore _settings;
     private readonly string? _usersFile;
     private readonly List<string> _problems = [];
+    private bool _isUsersBroken;
 
     /// <param name="usersFile">The file of the user's own keys, which need not be there; null for none.</param>
     public Keys(IEditorContext editor, RowFiles files, CommandTable commands, SettingStore settings, string? usersFile = null)
@@ -39,35 +40,59 @@ public sealed class Keys
     public event Action? Changed;
 
     /// <summary>Gives a command other keys, for the user alone.</summary>
-    public void Give(string command, string place, params IReadOnlyList<Chord> chords) => WriteUsers(Users.With(command, place, chords));
+    public void Give(string command, string place, params IReadOnlyList<Chord> chords) => ChangeUsers(users => users.With(command, place, chords));
 
     /// <summary>Gives a command the keys of the chosen set again.</summary>
-    public void PutBack(string command) => WriteUsers(Users.Without(command));
+    public void PutBack(string command) => ChangeUsers(users => users.Without(command));
 
     /// <summary>Reads the files again.</summary>
     public void Refresh()
     {
         _problems.Clear();
-        if (_usersFile is not null && File.Exists(_usersFile) && Read(_usersFile) is { } users) Users = users;
+        ReadUsers();
+        MakeMap();
+    }
+
+    private void MakeMap()
+    {
         var chain = _settings.Find(SetSetting) is Setting<string> chosen ? KeyMap.Chain(chosen.Value, id => _editor.FindRow(id) is { } row && _files.PathOf(row) is { } file ? Read(file) : null) : [];
         Map = new(_commands.All, [.. chain, Users]);
         Changed?.Invoke();
     }
 
-    private void WriteUsers(KeySet users)
+    /// <summary>The last good keys count on where the file is broken.</summary>
+    private void ReadUsers()
     {
-        Users = users;
-        if (_usersFile is not null)
+        if (_usersFile is null || !File.Exists(_usersFile)) return;
+        var users = Read(_usersFile);
+        _isUsersBroken = users is null;
+        if (users is not null) Users = users;
+    }
+
+    private void ChangeUsers(Func<KeySet, KeySet> change)
+    {
+        // What was written into the file meanwhile is kept, and one that cannot be understood is put aside.
+        ReadUsers();
+        Users = change(Users);
+        var fault = "";
+        try
         {
-            Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(_usersFile))!);
-            File.WriteAllText(_usersFile, users.ToJson());
+            if (_usersFile is not null && _isUsersBroken) WholeFile.PutAside(_usersFile);
+            if (_usersFile is not null) WholeFile.Write(_usersFile, Users.ToJson());
         }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException) { fault = $"{_usersFile}: {error.Message}"; }
+        var users = Users;
         Refresh();
+        if (fault.Length == 0) return;
+        // They count until the file is read again, though they could not be written.
+        Users = users;
+        _problems.Add(fault);
+        MakeMap();
     }
 
     private KeySet? Read(string file)
     {
-        try { return KeySet.Parse(File.ReadAllText(file)); }
+        try { return KeySet.Parse(WholeFile.Read(file)); }
         catch (Exception error) when (error is FormatException or IOException or UnauthorizedAccessException)
         {
             _problems.Add($"{file}: {error.Message}");

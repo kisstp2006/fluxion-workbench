@@ -24,7 +24,7 @@
     { "kind": "setting", "id": "look.corner", "of": "Whole", "default": "8", "least": "0", "most": "16", "unit": "px", "page": "look", "order": "4" },
     { "kind": "setting", "id": "look.room", "of": "Choice", "default": "normal", "choices": "compact normal roomy", "page": "look", "order": "5" },
     { "kind": "setting", "id": "look.scale", "of": "Whole", "default": "100", "least": "100", "most": "200", "step": "10", "unit": "%", "page": "look", "order": "6" },
-    { "kind": "setting", "id": "look.language", "of": "Text", "default": "en", "page": "look", "order": "7" },
+    { "kind": "setting", "id": "look.language", "of": "Text", "default": "en", "afterRestart": "true", "page": "look", "order": "7" },
     { "kind": "settingPage", "id": "keys-page", "order": "2" },
     { "kind": "setting", "id": "keys.set", "of": "Text", "default": "fluxion.keys", "page": "keys-page", "order": "1" }
   ]
