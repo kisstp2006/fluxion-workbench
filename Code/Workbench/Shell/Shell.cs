@@ -156,9 +156,13 @@ public sealed partial class Shell : IDisposable
     public void Redraw()
     {
         if (_needsFrame) return;
+        Watched?.Invoke(new StackTrace(skipFrames: 1).ToString());
         _needsFrame = true;
         _platform?.Post();
     }
+
+    /// <summary>Told who asks for a frame, by the names of the methods, to find what keeps the window awake.</summary>
+    public Action<string>? Watched { get; set; }
 
     /// <summary>Has something done on the window's thread, before its next frame.</summary>
     public void Post(Action act) => _thread.Post(static act => ((Action)act!)(), act);
@@ -194,6 +198,20 @@ public sealed partial class Shell : IDisposable
         if (Settings.ReadChanges()) _needsFrame = true;
         if (Now >= _ui.WakeAt) _needsFrame = true;
         if (_needsFrame && _window is { IsIconified: false }) Frame();
+    }
+
+    /// <summary>Does what the window does while nobody touches it, for a shell without one: the work that was handed to its
+    /// thread, and a frame only where one is wanted.</summary>
+    /// <returns>Whether a frame was drawn.</returns>
+    public bool Turn()
+    {
+        _thread.Work(Failed);
+        if (Settings.ReadChanges()) Redraw();
+        // Something said when it is to be drawn again, as a notice that goes.
+        if (Now >= _ui.WakeAt) Redraw();
+        if (!_needsFrame) return false;
+        Frame();
+        return true;
     }
 
     /// <summary>In milliseconds; -1 is for as long as nothing happens.</summary>
