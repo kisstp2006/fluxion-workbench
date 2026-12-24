@@ -257,7 +257,7 @@ public sealed partial class Shell
             case Key.X when isControl: Copy(EditKind.Cut); return true;
             case Key.V when isControl:
             {
-                var text = Encoding.UTF8.GetBytes(_platform?.ClipboardText.ReplaceLineEndings(" ") ?? "");
+                var text = Encoding.UTF8.GetBytes(Clipboard.ReplaceLineEndings(" "));
                 fixed (byte* bytes = text) raw.TextAction(new EditAction { Kind = EditKind.Paste, Text = new Str(bytes, (nuint)text.Length) });
                 return true;
             }
@@ -282,7 +282,7 @@ public sealed partial class Shell
         void Copy(int kind)
         {
             var taken = raw.TextAction(new EditAction { Kind = (byte)kind });
-            if (taken.Len > 0 && _platform is not null) _platform.ClipboardText = taken.ToString();
+            if (taken.Len > 0) Clipboard = taken.ToString();
         }
     }
 

@@ -152,7 +152,14 @@ public sealed class FieldRow
     public double? NumberOn(Guid entity, int index = 0) => NumberIn(ValueOn(entity), index);
 
     /// <summary>Whether that number is another on some of the entities, though others of the vector may be the same.</summary>
-    public bool IsMixedAt(int index) => Entities.Any(entity => NumberOn(entity, index) != NumberOn(Entities[0], index));
+    public bool IsMixedAt(int index)
+    {
+        // Asked in each frame, and worked out once: of a thousand things that is a thousand texts to read.
+        if (_mixedAt.TryGetValue(index, out var isMixed)) return isMixed;
+        var first = Entities.Count > 0 ? NumberOn(Entities[0], index) : null;
+        return _mixedAt[index] = Value.IsMixed && Entities.Any(entity => NumberOn(entity, index) != first);
+    }
+    private readonly Dictionary<int, bool> _mixedAt = [];
 
     /// <summary>Gives all the entities one number of a vector; each keeps its others.</summary>
     public void SetNumber(ISceneEdit edit, int index, double number)
