@@ -9,11 +9,10 @@ namespace Fluxion.Editor.Api;
 /// <code>[PartLook("SpotLight3D", Icon = "Lightbulb", Rank = 80, Common = "color intensity range angle")]</code>
 /// Its name for people is the text "SpotLight3D.title" of the plugin, those of its fields are "SpotLight3D.angle", and
 /// "field.angle" for a field that is called so in several.</summary>
-/// <param name="part">The name a scene has for it.</param>
+/// <param name="id">The name a scene has for it.</param>
 [AttributeUsage(AttributeTargets.Class, Inherited = false, AllowMultiple = true)]
-public sealed class PartLookAttribute(string part) : RowAttribute(part)
+public sealed class PartLookAttribute(string id) : RowAttribute(id)
 {
-    public string Part { get; } = part;
     /// <summary>Of all that a thing is made of, the part with the greatest rank gives the thing its icon.</summary>
     public int Rank { get; set; }
     /// <summary>The keys of the fields that are seen at once, with a space between each and in this order; the rest stands under
@@ -60,8 +59,11 @@ public sealed class PartLooks
     public PartLooks(IEditorContext editor, Words words)
     {
         _words = words;
-        foreach (var row in editor.Rows<PartLookAttribute>()) _rows.TryAdd(row.Text("part")!, row);
+        foreach (var row in editor.Rows<PartLookAttribute>()) _rows.TryAdd(PartOf(row), row);
     }
+
+    /// <summary>The part a row is of: its id without the plugin's.</summary>
+    public static string PartOf(PluginRow row) => row.Id[(row.PluginId.Length + 1)..];
 
     /// <summary>Whether a row tells of it: it is then one that the engine or a plugin knows, rather than the game's own.</summary>
     public bool Knows(string part) => _rows.ContainsKey(part);
