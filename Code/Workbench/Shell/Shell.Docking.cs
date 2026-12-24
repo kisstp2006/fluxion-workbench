@@ -34,6 +34,8 @@ public sealed partial class Shell
         public Panel? Panel { get; set; }
         /// <summary>What it threw, as text: the exception would keep its plugin's code in memory.</summary>
         public string? Fault { get; set; }
+        /// <summary>Where it was drawn last.</summary>
+        public (PixelBox Box, bool HidesTabs, float Scale) Place { get; set; }
     }
 
     /// <summary>The panel that was used last, to which keys go.</summary>
@@ -235,6 +237,13 @@ public sealed partial class Shell
             if (stack.Active is { } tab)
             {
                 ui.Room = new Vector2(box.Width, box.Height) / Scale - new Vector2(0, hidesTabs ? 0 : ui.Shades.TabHeight);
+                // A panel that asks where its parts are is told where they were: at a new place it is laid out once more before it is seen.
+                var (open, place) = (PanelOf(tab), (box, hidesTabs, Scale));
+                if (open.Place != place)
+                {
+                    open.Place = place;
+                    ui.Again();
+                }
                 DrawPanel(ui, tab);
             }
             else if (stack.Home == DockHome.Middle) DrawNothingOpen(ui);

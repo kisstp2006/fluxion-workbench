@@ -89,6 +89,9 @@ public interface ICode
     /// <summary>Done when the code as it is saved now is known, or found to be wrong: how it is then. To be awaited before something needs
     /// the code, as the game that is about to be played.</summary>
     Task<CodeState> Settled(CancellationToken stop) => Task.FromResult(State);
+    /// <summary>The game's program as it is made of the code as it is saved now, a <c>.dll</c> that can be started as it is; null where whoever wants
+    /// to play has to build it.</summary>
+    Task<string?> ProgramAsync(CancellationToken stop) => Task.FromResult<string?>(null);
     /// <summary>Those that scenes still name and the code has no more, each with the one new name it may have now. A person answers for
     /// each with <see cref="Answer"/>.</summary>
     IReadOnlyList<CodeRename> Renames => [];

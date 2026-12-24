@@ -1,4 +1,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
+using System.Globalization;
+using System.Text.Json;
+using System.Text.Json.Nodes;
 using Fluxion.Core.Graphics;
 using Fluxion.Plugins.Kernel;
 using Fluxion.RendererCore.UI;
@@ -16,9 +19,9 @@ public sealed class SettingsPanel : Panel
     public const string Id = "fluxion.settings";
     /// <summary>The plugins that come with the program: their pages stand first.</summary>
     private const string OwnPlugin = "fluxion";
-    private const int PagePadding = 26, RowPadding = 5;
-    /// <summary>How much lower the words of a name begin than the field beside it.</summary>
-    private const float NameDrop = 3;
+    private const int PagePadding = 26, PageTop = 18, RowPadding = 5;
+    /// <summary>How much lower the words of a name begin than the field beside it, and than the row of colours, which is higher.</summary>
+    private const float NameDrop = 1, NameDropByColours = 7;
     private const float ListWidth = 280, PageWidth = 760, NameWidth = 240, ControlWidth = 420, ListRow = 30, LeastRow = 38, WideList = 1000, LeastWithFile = 1300, NarrowList = 200, NarrowName = 150;
 
     private static readonly Color[] Accents = [Color.Hex(0x2FD0C2), Color.Hex(0xFF9B57), Color.Hex(0x94A8FF), Color.Hex(0xF57FB0), Color.Hex(0xA2C63C), Color.Hex(0xE8E8E8)];
@@ -70,12 +73,14 @@ public sealed class SettingsPanel : Panel
             using (ui.Column(ui.Room.X >= WideList ? ListWidth : NarrowList, fills: true)) DrawPages(ui, pages);
             ui.Upright();
             using (ui.Scroll("page"))
-            using (ui.Column(padding: PagePadding)) DrawPage(ui, pages);
+            using (ui.Inset(PagePadding, PageTop, PagePadding, PagePadding)) DrawPage(ui, pages);
             // What was found by its name is brought in sight, once, as soon as it is laid out.
             if (_seeksIt && Sought is { } sought) _seeksIt = !(ui.SoughtAt is { } at ? ui.Reveal("page", at) : ui.Reveal("page", sought));
             if (ui.Room.X < LeastWithFile) return;
             ui.Upright();
-            using (ui.Column(ui.Room.X - ListWidth - PageWidth - 2, padding: PagePadding, gap: 12, fills: true)) DrawFile(ui);
+            using (ui.Column(ui.Room.X - ListWidth - PageWidth - 2, fills: true))
+            using (ui.Inset(PagePadding, PageTop, PagePadding, PagePadding, fills: true))
+            using (ui.Column(gap: 12)) DrawFile(ui);
         }
     }
 
@@ -108,12 +113,14 @@ public sealed class SettingsPanel : Panel
             var place = _forProject ? 1 : 0;
             if (ui.Tabs("place", ref place, Shell.Words["fluxion.settings.for-me"], Shell.Words["fluxion.settings.for-project"])) _forProject = place == 1;
         }
-        var shown = Store.All.Where(setting => isFinding ? setting.Page.Length > 0 && Fits(setting) : setting.IsOn(_page)).OrderBy(setting => setting.Group, StringComparer.Ordinal).ThenBy(setting => setting.Order).ToArray();
+        // Those of no group come first, then the groups in the order of their first settings.
+        var shown = Store.All.Where(setting => isFinding ? setting.Page.Length > 0 && Fits(setting) : setting.IsOn(_page)).GroupBy(setting => (setting.PluginId, setting.Group))
+            .OrderBy(each => each.Key.Group.Length > 0).ThenBy(each => each.Min(setting => setting.Order)).SelectMany(each => each.OrderBy(setting => setting.Order)).ToArray();
         var group = "";
         foreach (var setting in shown)
         {
             if (setting.Group != group && setting.Group.Length > 0)
-                using (ui.Inset(0, 14, 0, 4)) ui.Heading(Shell.Words.Find(setting.Group) ?? RowValues.FromId(setting.Group));
+                using (ui.Inset(0, 14, 0, 4)) ui.Heading(Shell.Words.Find($"{setting.PluginId}.{setting.Group}") ?? Shell.Words.Find(setting.Group) ?? RowValues.FromId(setting.Group));
             group = setting.Group;
             DrawSetting(ui, setting);
         }
@@ -143,11 +150,14 @@ public sealed class SettingsPanel : Panel
         {
             Id = ui.Name(ui.IdOf(setting.Id)), Width = Sizing.Grow(), Height = Sizing.Fit(LeastRow), Padding = Padding.Xy(0, RowPadding), CornerRadius = Corners.All(ui.Shades.SmallRound), BackgroundColor = PanelUi.Of(isSought ? ui.Shades.Raised : default),
         });
+        if (ui.RightClicked(setting.Id)) ui.ShowMenu([
+            new(Shell.Words["fluxion.settings.put-back"], () => Store.PutBack(setting, Place)) { Icon = Icons.Reset, Enabled = Store.PlaceOf(setting) == Place },
+            new(Shell.Words["fluxion.settings.copy-name"], () => Shell.Clipboard = setting.Id) { Icon = Icons.ClipboardCopy }]);
         using var scope = ui.Scope(setting.Id);
         using (ui.Column(ui.Room.X >= WideList ? NameWidth : NarrowName, gap: 3))
         {
             // The name stands on the first line of its field, however high that is.
-            ui.Space(NameDrop);
+            ui.Space(setting.Id == Looks.AccentSetting ? NameDropByColours : NameDrop);
             ui.Text(setting.Title);
             var hint = setting.AfterRestart ? Shell.Words["fluxion.settings.after-restart"] : setting.Tip;
             if (hint is not null) ui.Paragraph(hint, size: ui.Shades.SmallTextSize);
@@ -258,6 +268,23 @@ public sealed class SettingsPanel : Panel
         if (ui.ColorButton("other", Shell.Words["fluxion.settings.other"], ref now)) setting.Set(now.ToHex(), Place);
     }
 
+    public override IReadOnlyList<(string Keys, string Does)> Hints =>
+        [.. Shell.Keys.Map.Shown(Fluxion.Workbench.Shell.SettingsCommand) is { } keys ? [(keys.Replace('+', ' '), Shell.Words["fluxion.settings.hint.settings"])] : Array.Empty<(string, string)>(),
+            (Shell.Words["fluxion.settings.hint.right-click"], Shell.Words["fluxion.settings.hint.menu"])];
+
+    /// <summary>A value of a setting in the words of its field.</summary>
+    private string Shown(Setting setting, JsonNode? value)
+    {
+        if (value is null) return "";
+        if (value.GetValueKind() is JsonValueKind.True or JsonValueKind.False) return Shell.Words[value.GetValue<bool>() ? "fluxion.shell.on" : "fluxion.shell.off"];
+        if (value.GetValueKind() == JsonValueKind.Number) return Shell.Written(double.Parse(value.ToJsonString(), CultureInfo.InvariantCulture)) + (setting.Unit is "°" or null ? setting.Unit : " " + setting.Unit);
+        var text = value.ToString();
+        PluginRow? row = setting.Id == Looks.ThemeSetting ? Shell.Looks.All.FirstOrDefault(each => each.Id == text) : setting.Id == Keys.SetSetting ? Shell.Keys.All.FirstOrDefault(each => each.Id == text) : null;
+        return row?.Title(Shell.Words) ?? setting.Choices.FirstOrDefault(choice => choice.Name.Equals(text, StringComparison.OrdinalIgnoreCase))?.Title
+            ?? (setting.Id == Fluxion.Workbench.Shell.LanguageSetting ? Languages.FirstOrDefault(each => each.Id == text).Name : null)
+            ?? (text.Length > 0 ? text : HintOf(setting) ?? Shell.Words["fluxion.settings.nothing"]);
+    }
+
     /// <summary>What was chosen on this page, as it stands in the file, and the way back.</summary>
     private void DrawFile(PanelUi ui)
     {
@@ -283,6 +310,8 @@ public sealed class SettingsPanel : Panel
             using (ui.Row(ui.Shades.RowHeight, 8))
             {
                 ui.Fitting(setting.Title);
+                ui.Spring();
+                ui.Quiet(Shell.Words.Say("fluxion.settings.was", ("value", Shown(setting, Store.Behind(setting, Place)))));
                 if (ui.WordLink("back", Shell.Words["fluxion.settings.put-back"])) Store.PutBack(setting, Place);
             }
     }

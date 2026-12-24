@@ -106,7 +106,7 @@ public sealed partial class Shell : IDisposable
         OwnLayouts = new(this, InUserFolder(LayoutsFolder));
         Commands.Refresh();
         AddCommands();
-        Keys = new(Plugins.Context, files, Commands, Settings, InUserFolder(KeysFile));
+        Keys = new(Plugins.Context, files, Commands, Settings, InUserFolder(KeysFile)) { PointerNames = act => Words["fluxion.pointer." + act] };
         _layoutFile = InUserFolder(LayoutFile);
         Layout = FirstLayout(files);
         UseTheme();

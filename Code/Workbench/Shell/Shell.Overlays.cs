@@ -46,7 +46,8 @@ public sealed partial class Shell
     /// <summary>What a question that was left with Escape is answered with.</summary>
     public const int NoAnswer = -1;
     private const string MenuBarCommand = "fluxion.shell.menu-bar", ExitCommand = "fluxion.shell.exit";
-    private const string FindCommand = "fluxion.shell.search", CommandsCommand = "fluxion.shell.commands", SettingsCommand = "fluxion.shell.settings", CloseCommand = "fluxion.shell.close-tab", NextCommand = "fluxion.shell.next-tab", PreviousCommand = "fluxion.shell.previous-tab", ReopenCommand = "fluxion.shell.reopen-tab";
+    internal const string SettingsCommand = "fluxion.shell.settings";
+    private const string FindCommand = "fluxion.shell.search", CommandsCommand = "fluxion.shell.commands", CloseCommand = "fluxion.shell.close-tab", NextCommand = "fluxion.shell.next-tab", PreviousCommand = "fluxion.shell.previous-tab", ReopenCommand = "fluxion.shell.reopen-tab";
     /// <summary>The menu that has all panels and layouts; plugins may add to it.</summary>
     public const string WindowMenu = "fluxion.window";
     /// <summary>What stands before a row's id in the id of the command that opens that panel or takes that layout.</summary>
@@ -292,7 +293,7 @@ public sealed partial class Shell
             if (quick.FoundFor is not null && !ui.IsTyping) ui.TypeInto(QuickField);
             ui.Space(4);
             if (quick.Found.Count == 0)
-                using (ui.Row(QuickRow, padding: 10)) ui.Quiet(Words["fluxion.shell.nothing-found"]);
+                using (ui.Row(QuickRow, padding: 10)) ui.Quiet(quick.Left is null ? Words["fluxion.shell.nothing-found"] : "");
             var rows = Math.Min(QuickShown, quick.Found.Count);
             using (ui.Opened(new Declaration { Width = Sizing.Grow(), Height = Sizing.Fixed(rows * QuickRow) }))
                 foreach (var index in ui.Rows(QuickRows, quick.Found.Count, QuickRow))
