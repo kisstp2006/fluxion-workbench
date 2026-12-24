@@ -146,6 +146,16 @@ public sealed partial class Shell
 
     /// <summary>What the first tool has beside its words: its icon and what is around.</summary>
     private const int MainToolBeside = 48;
+
+    /// <summary>What the title takes with every word whole, and with a search that can be read.</summary>
+    private float WidthOfWholeTitle()
+    {
+        const float LeastReadable = 280, LogoAndButtons = 250;
+        return LogoAndButtons + LeastReadable + WidthOf(Subtitle ?? "")
+            + Menus.Of(Menus.Bar, Editor, Commands, Words).Where(menu => !IsHidden(menu)).Sum(menu => WidthOf(menu.Title) + 2 * MenuPadding)
+            + Menus.Of(TitleMenu, Editor, Commands, Words).Where(tool => !IsHidden(tool)).Sum(tool => WidthOf(tool.Title) + MainToolBeside);
+    }
+
     private const int MenuPadding = 10;
 
     /// <summary>How wide words are drawn, where no window is too small for them.</summary>
@@ -168,8 +178,8 @@ public sealed partial class Shell
             return;
         }
         var state = Commands.StateOf(command);
-        var isAlone = state.HasFlag(CommandState.IconAlone);
-        // The first is what is pressed most: its words stay whole in a small window.
+        // The first is what is pressed most: its words stay whole in a small window. A sign says more than what is left of a cut word.
+        var isAlone = state.HasFlag(CommandState.IconAlone) || !isMain && tool.Icon is not null && _width / Scale < WidthOfWholeTitle();
         using var room = ui.Opened(new Declaration { Width = Sizing.Fit(isMain ? WidthOf(tool.Title, PanelUi.StrongFont) + MainToolBeside : 0) });
         if (ui.Tool(tool.Id, tool.Icon, isAlone ? null : tool.Title, on: state.HasFlag(CommandState.Ticked), raised: isAlone, enabled: state.HasFlag(CommandState.CanRun), tip: TipOf(command), main: isMain)) Commands.Run(command.Id);
     }
