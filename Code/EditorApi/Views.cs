@@ -303,6 +303,9 @@ public sealed class DroppedAsAttribute(string id, string asset, string json) : R
     public string Asset { get; } = asset;
     public string Json { get; } = json;
     public string? Looks { get; set; }
+    /// <summary>It is dropped on a thing that has this component, as a material on what has a mesh: the thing is given what
+    /// <see cref="Json"/> has, and no new one is made.</summary>
+    public string? On { get; set; }
 }
 
 /// <summary>Draws over a view's picture, sharp at any size. Colours are the theme's, by their names.</summary>
