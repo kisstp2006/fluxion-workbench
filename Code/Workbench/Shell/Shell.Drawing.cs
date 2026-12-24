@@ -172,7 +172,8 @@ public sealed partial class Shell
     /// <summary>The entries of a menu that plugins add to, by its whole id, for a menu of a panel.</summary>
     public IReadOnlyList<MenuItem> MenuOf(string menu) => ItemsOf(Menus.Of(menu, Editor, Commands, Words));
 
-    private bool IsHidden(MenuEntry entry) => entry.Command is { } command && Commands.StateOf(command).HasFlag(CommandState.Hidden);
+    /// <summary>A menu in which nothing can be seen is not seen either.</summary>
+    private bool IsHidden(MenuEntry entry) => entry.Command is { } command ? Commands.StateOf(command).HasFlag(CommandState.Hidden) : entry.Entries.Count > 0 && entry.Entries.All(IsHidden);
 
     private IReadOnlyList<MenuItem> ItemsOf(IReadOnlyList<MenuEntry> entries) => [.. entries.Where(entry => !IsHidden(entry)).Select(entry =>
     {
