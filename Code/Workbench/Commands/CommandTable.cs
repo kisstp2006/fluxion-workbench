@@ -90,11 +90,13 @@ public sealed class CommandTable
     /// <summary>An id as a row of a plugin may write it, with or without its plugin's in front.</summary>
     internal static string Whole(PluginRow row, string id) => id.Contains('.') ? id : row.PluginId + "." + id;
 
+    private static string NotMade(PluginRow row) => $"{row.PluginId} could not give it, and the list of plugins says why";
+
     private Command Of(PluginRow row, PluginRow? state, Words words)
     {
         Action? run = null;
         Func<CommandState>? asked = null;
-        return new(row.Id, row.Title(words), () => (run ??= _editor.Make<Action>(row))?.Invoke())
+        return new(row.Id, row.Title(words), () => (run ??= _editor.Make<Action>(row) ?? throw new InvalidOperationException(NotMade(row)))())
         {
             Tip = row.Tip(words), Icon = row.Icon, Order = row.Order, PluginId = row.PluginId, Unlisted = row.Yes("unlisted"),
             Keys = [.. RowValues.Several(row.Text("keys")).Select(text => Chord.TryParse(text, out var chord) ? chord : (Chord?)null).OfType<Chord>()],

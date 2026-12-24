@@ -54,9 +54,10 @@ public sealed record KeySet(string? Base, IReadOnlyList<KeySetEntry> Entries)
         return all.ToJsonString(Written) + "\n";
     }
 
-    /// <summary>The set with a command's keys in it, in place of those it had here; none takes them away.</summary>
+    /// <summary>The set with a command's keys in it, in place of those it had here; none takes them away. It comes first, and
+    /// so has a chord that another command was given before.</summary>
     public KeySet With(string command, string place, params IReadOnlyList<Chord> chords) =>
-        this with { Entries = [.. Entries.Where(entry => entry.Command != command), new(place, command, chords)] };
+        this with { Entries = [new(place, command, chords), .. Entries.Where(entry => entry.Command != command)] };
 
     /// <summary>The set without a word about a command, whose keys are then those of the base.</summary>
     public KeySet Without(string command) => this with { Entries = [.. Entries.Where(entry => entry.Command != command)] };
@@ -92,9 +93,9 @@ public sealed class KeyMap
             foreach (var chord in chords)
             {
                 // A later set takes a chord from an earlier one; within one set the first keeps it.
-                if (!taken.Add((place, chord)))
+                if (!taken.Add((place, chord)) && _commands.TryGetValue((place, chord), out var has))
                 {
-                    clashes.Add(new(place, chord, _commands[(place, chord)], command));
+                    if (has != command) clashes.Add(new(place, chord, has, command));
                     continue;
                 }
                 _commands[(place, chord)] = command;

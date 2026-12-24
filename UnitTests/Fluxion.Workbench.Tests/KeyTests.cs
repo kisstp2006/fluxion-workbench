@@ -39,6 +39,13 @@ static class KeyTests
         Check.Same(map.Clashes.Count, 1);
         Check.Same(KeySet.Parse(set.ToJson()).ToJson(), set.ToJson());
         Check.Same(users.Without("save").Entries.Count, 0);
+        // A command that stands twice in a hand-written set, whose first chord another one takes.
+        map = new(commands, KeySet.Parse("""{ "keys": { "view": { "move": ["K", "K"] }, "everywhere": { "move": "J" } } }"""), new KeySet(null, [new("view", "move", [Chord.Parse("L")]), new("everywhere", "move", [Chord.Parse("J")]), new("view", "close", [Chord.Parse("L")])]));
+        Check.Same(map.Find(Chord.Parse("L"), "view"), "close");
+        Check.Same(map.Clashes.Count, 1);
+        // What a person gives last is what they get.
+        users = new KeySet(null, []).With("save", "everywhere", Chord.Parse("F4")).With("other", "everywhere", Chord.Parse("F4"));
+        Check.Same(new KeyMap(commands, KeySet.Parse(users.ToJson())).Find(Chord.Parse("F4")), "other");
         foreach (var text in (string[])["", "[]", """{ "keys": { "view": { "a": "Ctrl+Nix" } } }""", """{ "keys": { "view": 3 } }"""]) Check.Throws<FormatException>(() => KeySet.Parse(text));
     }
 }
