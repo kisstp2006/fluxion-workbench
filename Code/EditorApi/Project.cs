@@ -233,12 +233,13 @@ public static partial class NewFiles
     }
 
     /// <summary>Where a new file of a row goes, whole.</summary>
-    /// <param name="shownFolder">The folder it goes to where the row names none, from the project's.</param>
+    /// <param name="shownFolder">The folder that is shown, from the project's: it goes there where the row names none, or one that it lies in.</param>
     public static string PathOf(PluginRow row, string projectFolder, string name, string shownFolder = "")
     {
         var file = row.Text("file") ?? "";
         var ending = row.Text("ending") ?? Path.GetExtension(file.EndsWith(TextEnding, StringComparison.OrdinalIgnoreCase) ? file[..^TextEnding.Length] : file);
-        return Path.GetFullPath(Path.Combine(projectFolder, row.Text("folder") ?? shownFolder, name + ending));
+        var folder = row.Text("folder") is { } own && !(shownFolder + "/").StartsWith(own + "/", StringComparison.OrdinalIgnoreCase) ? own : shownFolder;
+        return Path.GetFullPath(Path.Combine(projectFolder, folder, name + ending));
     }
 
     /// <summary>Writes a new file.</summary>
