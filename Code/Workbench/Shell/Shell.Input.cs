@@ -109,7 +109,8 @@ public sealed partial class Shell
         if (_pending.Pressed || _pending.Released || _pending.RightPressed) Lay();
         // What is typed in a field counts before what is pressed outside of it.
         if (down && !_ui.IsTypingAt()) EndTyping();
-        if (down) _focused = PanelAtPointer() ?? _focused;
+        // Where something is dropped the work goes on, as with a press.
+        if (down || _ui.Drag is { Payload: not null, IsTaken: true }) _focused = PanelAtPointer() ?? _focused;
         var input = new PanelInput(down ? PanelInputKind.Pressed : PanelInputKind.Released, _pointer / Scale, held, button, IsDouble: isDouble);
         Redraw();
         if (down && Tell(input))

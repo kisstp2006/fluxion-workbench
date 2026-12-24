@@ -42,6 +42,8 @@ public sealed class ViewOverlayAttribute(string id) : RowAttribute(id)
     public string? Looks { get; set; }
     /// <summary>It is on until somebody switches it off.</summary>
     public bool IsOn { get; set; }
+    /// <summary>Its switch stands in the bar over the view, and not only in the menu of all that can be shown.</summary>
+    public bool InBar { get; set; }
 }
 
 /// <summary>A view of a scene in the window. Points are in pixels from its upper left corner.</summary>
@@ -124,6 +126,10 @@ public readonly record struct ViewLens(Matrix4x4 View, Matrix4x4 Projection);
 /// <summary>Words on a plate in the corner of a view, as which camera it is seen through.</summary>
 public readonly record struct ViewNote(string Icon, string Words, string? More = null, string? Ink = null);
 
+/// <summary>Something of a look that stands in the bar over the view and is chosen from a list, as how near it is seen.</summary>
+/// <param name="Id">Its name among the others of the look.</param>
+public readonly record struct ViewChoice(string Id, string Icon, string Words, string Tip, IReadOnlyList<MenuItem> Entries);
+
 /// <summary>A way the camera of a view is moved by hand.</summary>
 public enum ViewMove { TurnAbout, Slide, Nearer, Look }
 
@@ -187,6 +193,9 @@ public abstract class ViewLook : IDisposable
 
     /// <summary>What can be chosen of it, for the menu beside its name: cameras, sizes of the screen.</summary>
     public virtual IReadOnlyList<MenuItem> Choices(IView view) => [];
+
+    /// <summary>What of it stands in the bar, before its own name.</summary>
+    public virtual IReadOnlyList<ViewChoice> Bar(IView view) => [];
 
     /// <summary>Moves the camera.</summary>
     /// <param name="by">Pixels the pointer went, or notches of the wheel.</param>

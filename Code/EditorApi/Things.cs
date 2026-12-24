@@ -41,6 +41,8 @@ public sealed class AddableAttribute(string id, string json) : RowAttribute(id)
     public string? Look { get; set; }
     /// <summary>The engine's plugin without which it is not offered.</summary>
     public string? Needs { get; set; }
+    /// <summary>How high above what it is put on its place is, in metres: half the height of what stands there.</summary>
+    public double Lift { get; set; }
 }
 
 /// <summary>Things of a scene that are dragged, as from the tree onto a field.</summary>
