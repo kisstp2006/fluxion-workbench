@@ -89,8 +89,12 @@ public sealed class SceneDrops(IEditorContext editor)
     {
         if (isScript)
         {
-            var count = scene.PartsOf(thing).Count(each => each is { IsScript: true, IsTakenOff: false } && each.Name == part);
-            edit.Set(thing, PartOf.ByType(part, count), json ?? $"{{ \"{PartOf.ScriptType}\": {SceneJson.Text(part)} }}");
+            json ??= $"{{ \"{PartOf.ScriptType}\": {SceneJson.Text(part)} }}";
+            var scripts = scene.PartsOf(thing).Where(each => each is { IsScript: true, IsTakenOff: false }).ToList();
+            // What a scene says of an instance goes by the scripts' types, and what a thing of its own has is a list.
+            if (scene.File.Find(thing) is not { Instance: null }) edit.Set(thing, PartOf.ByType(part, scripts.Count(each => each.Name == part)), json);
+            else if (scripts.Count > 0) edit.Set(thing, $"{PartOf.Scripts}/{scripts.Count}", json);
+            else edit.Set(thing, PartOf.Scripts, $"[{json}]");
             return;
         }
         if (scene.ValueOf(thing, part) is not null) return;

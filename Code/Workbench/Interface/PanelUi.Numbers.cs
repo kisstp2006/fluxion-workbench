@@ -39,6 +39,7 @@ public readonly record struct NumberLook
 public sealed unsafe partial class PanelUi
 {
     private const float SliderNumberWidth = 66, KnobSize = 12;
+    private const float NumberBeside = 24, MostSliderNumberWidth = 96;
     private const int MostDigits = 7;
     /// <summary>How a curved slider goes: half its way is an eighth of its range.</summary>
     private const float Curve = 3;
@@ -117,7 +118,9 @@ public sealed unsafe partial class PanelUi
     /// <summary>A number between two others, on a line and in a field beside it.</summary>
     public bool Slider(string id, ref double value, double least, double most, NumberLook look = default)
     {
-        look = look with { Width = look.Width > 0 ? look.Width : SliderNumberWidth };
+        // As wide as its longest number, so that it does not jump while it is dragged.
+        var longest = WidthOf(FormattableString.Invariant($"{Math.Round(most)} {look.Unit}")) + NumberBeside;
+        look = look with { Width = look.Width > 0 ? look.Width : Math.Clamp(longest, SliderNumberWidth, MostSliderNumberWidth) };
         if (!look.GoesBeyond) look = look with { Least = look.Least ?? least, Most = look.Most ?? most };
         var number = IdOf(id);
         var changed = Track(Sub(number, 2), ref value, least, most, look);
