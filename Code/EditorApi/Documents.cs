@@ -191,6 +191,11 @@ public interface ISceneEdit : IFieldEdit
     IReadOnlyList<Guid> Add(string json, Guid? parent, Guid? after);
     void Delete(Guid entity);
     void Move(Guid entity, Guid? parent, Guid? after);
+    /// <summary>Gives a field or a component another key, in its place and with its value as it is.</summary>
+    /// <param name="path">As <c>scripts/0/Health</c>.</param>
+    void RenameKey(Guid entity, string path, string newKey) => throw new NotSupportedException();
+    /// <summary>Puts an item of a list, as <c>scripts</c>, to another place in it; the others keep every byte.</summary>
+    void MoveItem(Guid entity, string path, int from, int to) => throw new NotSupportedException();
 
     /// <returns>Null when nothing was changed.</returns>
     new SceneStep? Commit();
@@ -222,6 +227,19 @@ public readonly record struct PartOf(string Path, string Name, bool IsScript, bo
     /// <summary>What a script is, by its place among those of a thing; null where there is none.</summary>
     public static string? ScriptAt(SceneEntity text, int index) => text.Json($"{Scripts}/{index}") is null ? null
         : SceneJson.Read(text.Json($"{Scripts}/{index}/{ScriptType}")) is JsonValue name && name.GetValueKind() == JsonValueKind.String ? name.GetValue<string>() : Unnamed;
+}
+
+/// <summary>Where the versions of files are that were saved over.</summary>
+public static class OlderVersions
+{
+    /// <summary>The folder for those of a file: files of one name in different folders have different ones.</summary>
+    /// <param name="ownFolder">The project's <see cref="IProject.OwnFolder"/>.</param>
+    public static string FolderOf(string ownFolder, string path)
+    {
+        const int Letters = 12;
+        var folder = System.Text.Encoding.UTF8.GetBytes(System.IO.Path.GetDirectoryName(path)!.ToUpperInvariant());
+        return System.IO.Path.Combine(ownFolder, "versions", Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(folder))[..Letters]);
+    }
 }
 
 /// <summary>What a step or a moment of an open edit touched.</summary>

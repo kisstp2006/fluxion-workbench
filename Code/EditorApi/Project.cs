@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 using Fluxion.Core.Assets;
 using Fluxion.Core.Project;
+using Fluxion.Plugins.Kernel;
 using Fluxion.Plugins.Scripting;
+using Fluxion.Workbench;
 using Fluxion.Workbench.Interface;
 
 namespace Fluxion.Editor.Api;
@@ -60,6 +62,12 @@ public enum CodeState
     Failed,
 }
 
+/// <summary>What the code may call otherwise now: a component or a script, or a field of one.</summary>
+/// <param name="Part">The part's name: the one it had where <paramref name="Field"/> is null, else the one it has.</param>
+/// <param name="Field">The key the field had; null where the part itself has another name.</param>
+/// <param name="Now">The name or key that it seems to have now.</param>
+public sealed record CodeRename(string Part, string? Field, string Now, bool IsScript);
+
 /// <summary>What the project's code has: its components and scripts with their fields, without any of it being loaded. Service.</summary>
 public interface ICode
 {
@@ -72,8 +80,20 @@ public interface ICode
     /// is from an engine's plugin.</summary>
     /// <param name="field">The field's name in code.</param>
     TextPlace? PlaceOf(string part, string? field = null) => null;
+    /// <summary>The same for a place that a description tells, as that of a field within another.</summary>
+    TextPlace? PlaceOf(CodePlace place) => null;
     /// <summary>A component or script by the name a scene gives it, by a former name too; null where the code has none.</summary>
     PartDescription? Find(string part);
+    /// <summary>The errors and warnings of the code as it was saved last.</summary>
+    IReadOnlyList<CodeProblem> Problems => Description?.Problems ?? [];
+    /// <summary>Done when the code as it is saved now is known, or found to be wrong: how it is then. To be awaited before something needs
+    /// the code, as the game that is about to be played.</summary>
+    Task<CodeState> Settled(CancellationToken stop) => Task.FromResult(State);
+    /// <summary>Those that scenes still name and the code has no more, each with the one new name it may have now. A person answers for
+    /// each with <see cref="Answer"/>.</summary>
+    IReadOnlyList<CodeRename> Renames => [];
+    /// <summary>Says whether it is the same under another name; if so all scenes are given the new one.</summary>
+    void Answer(CodeRename rename, bool isSo) { }
     event Action? Changed;
 }
 
@@ -169,19 +189,74 @@ public interface IFiles
 /// <code>[NewFile("script", "templates/Script.cs.txt", Icon = "Code", Folder = "Game")]</code></summary>
 /// <param name="file">The text it begins with, a path beside the card. <c>{{Name}}</c> and <c>{{Namespace}}</c> are put in.</param>
 [AttributeUsage(AttributeTargets.Class, Inherited = false, AllowMultiple = true)]
-public sealed class NewFileAttribute(string id, string file) : Plugins.Kernel.RowAttribute(id)
+public sealed class NewFileAttribute(string id, string file) : RowAttribute(id)
 {
     public string File { get; } = file;
     /// <summary>The folder it is made in, from the project's; the one that is shown where it is left out.</summary>
     public string? Folder { get; set; }
     /// <summary>The ending of what is made, with its point; that of the text without <c>.txt</c> where it is left out.</summary>
     public string? Ending { get; set; }
+    /// <summary>What it makes is a script of the file's name in the game's own namespace: it is offered too where scripts are put on things.</summary>
+    public bool MakesScript { get; set; }
+}
+
+/// <summary>Makes files from the texts that rows of <see cref="NewFileAttribute"/> name.</summary>
+public static partial class NewFiles
+{
+    private const string GameProject = "Game/Game.csproj", TextEnding = ".txt";
+
+    [System.Text.RegularExpressions.GeneratedRegex("<RootNamespace>\\s*([^<\\s]+)\\s*</RootNamespace>")]
+    private static partial System.Text.RegularExpressions.Regex RootNamespace();
+
+    /// <summary>What a person typed as a name in code: <c>big door</c> is <c>BigDoor</c>; empty where nothing of it can be one.</summary>
+    public static string NameInCode(string typed)
+    {
+        var name = new System.Text.StringBuilder();
+        var beginsWord = true;
+        foreach (var letter in typed)
+        {
+            if (!char.IsLetterOrDigit(letter)) beginsWord = true;
+            else if (name.Length > 0 || char.IsLetter(letter))
+            {
+                name.Append(beginsWord ? char.ToUpperInvariant(letter) : letter);
+                beginsWord = false;
+            }
+        }
+        return name.ToString();
+    }
+
+    /// <summary>The namespace of the game's own code.</summary>
+    public static string NamespaceOf(string projectFolder)
+    {
+        var project = Path.Combine(projectFolder, GameProject);
+        return File.Exists(project) && RootNamespace().Match(File.ReadAllText(project)) is { Success: true } found ? found.Groups[1].Value : "Game";
+    }
+
+    /// <summary>Where a new file of a row goes, whole.</summary>
+    /// <param name="shownFolder">The folder it goes to where the row names none, from the project's.</param>
+    public static string PathOf(PluginRow row, string projectFolder, string name, string shownFolder = "")
+    {
+        var file = row.Text("file") ?? "";
+        var ending = row.Text("ending") ?? Path.GetExtension(file.EndsWith(TextEnding, StringComparison.OrdinalIgnoreCase) ? file[..^TextEnding.Length] : file);
+        return Path.GetFullPath(Path.Combine(projectFolder, row.Text("folder") ?? shownFolder, name + ending));
+    }
+
+    /// <summary>Writes a new file.</summary>
+    /// <param name="text">The file of the row's text, as <see cref="RowFiles.PathOf"/> gives it.</param>
+    /// <exception cref="IOException">There is one already, which stays as it is, or it cannot be written.</exception>
+    public static void Write(string text, string path, string name, string projectFolder)
+    {
+        var filled = File.ReadAllText(text).Replace("{{Name}}", name).Replace("{{Namespace}}", NamespaceOf(projectFolder));
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        using var made = new StreamWriter(new FileStream(path, FileMode.CreateNew));
+        made.Write(filled);
+    }
 }
 
 /// <summary>On any class of the plugin, or on a card: a kind of asset.</summary>
 /// <param name="endings">The files' endings with a space between each: <c>.png .jpg .webp</c>.</param>
 [AttributeUsage(AttributeTargets.Class, Inherited = false, AllowMultiple = true)]
-public sealed class AssetKindAttribute(string id, string endings) : Plugins.Kernel.RowAttribute(id)
+public sealed class AssetKindAttribute(string id, string endings) : RowAttribute(id)
 {
     public string Endings { get; } = endings;
     /// <summary>The types of fields that take it, with a space between each, by their full names in code.</summary>
@@ -191,7 +266,7 @@ public sealed class AssetKindAttribute(string id, string endings) : Plugins.Kern
 }
 
 /// <summary>On a class that is an <see cref="IThumbnail"/>: makes the small pictures of a kind of asset.</summary>
-public sealed class ThumbnailAttribute(string assetKind) : Plugins.Kernel.RowAttribute("")
+public sealed class ThumbnailAttribute(string assetKind) : RowAttribute("")
 {
     public string AssetKind { get; } = assetKind;
 }
