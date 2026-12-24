@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
+using Fluxion.Plugins.Kernel;
+
 namespace Fluxion.Editor.Api;
 
 public enum Severity { Note, Warning, Fault }
@@ -53,8 +55,17 @@ public enum PlayPhase { Stopped, Building, Running, Paused }
 
 /// <summary>What is played.</summary>
 /// <param name="Scene">A scene in place of the project's first one.</param>
-/// <param name="From">Where the player begins, as what a view looks from (<see cref="ViewLook.Eye"/>); null for where the scene has it.</param>
+/// <param name="From">Where the player begins: on what they stand, and which way they look. Null for where the scene has them.</param>
 public sealed record PlayRequest(string? Scene = null, ViewPlace? From = null);
+
+/// <summary>On any class of a plugin: a component that only what a person steers has. Where nothing of a scene is said to be the player, the one
+/// thing with such a component is taken for it when the game is played from a place in the view.
+/// <code>[SteeredPart("walker", "CharacterBody3D")]</code></summary>
+[AttributeUsage(AttributeTargets.Class, Inherited = false, AllowMultiple = true)]
+public sealed class SteeredPartAttribute(string id, string component) : RowAttribute(id)
+{
+    public string Component { get; } = component;
+}
 
 /// <summary>The game in its own process and window. Service.</summary>
 public interface IPlay

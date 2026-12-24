@@ -72,6 +72,9 @@ public interface IView
     /// <summary>Where a new thing goes: under the pointer while that is over the view, else in the middle of what is seen; on what is
     /// there, or on the ground.</summary>
     Vector3 PlaceHere => default;
+    /// <summary>What the pointer is at in the world, or was as the menu of the view was opened there; null while it is elsewhere, so that
+    /// a command from a menu of the window is not taken for one at that place.</summary>
+    Vector3? PointedPlace => null;
 }
 
 /// <summary>The views that are open. Service.</summary>
@@ -177,6 +180,12 @@ public abstract class ViewLook : IDisposable
 
     /// <summary>The place of a thing, to be moved; null for one that has none here, or is not written in the scene.</summary>
     public virtual IViewPlacing? PlacingOf(IView view, Guid entity) => null;
+
+    /// <summary>Where a thing is, also one inside an instance; null for one that has no place here.</summary>
+    public virtual ViewPlace? PlaceOf(IView view, Guid entity) => null;
+
+    /// <summary>What the game is seen through from its start; null for a scene without a camera of this look.</summary>
+    public virtual Guid? GameCamera(IView view) => null;
 
     /// <summary>What a new thing that is put at a point hangs from; null for nothing.</summary>
     public virtual Guid? HolderAt(IView view, Vector2 point) => null;
