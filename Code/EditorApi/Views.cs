@@ -182,6 +182,10 @@ public abstract class ViewHandle
     /// <summary>The grip at a point; -1 for none.</summary>
     public abstract int GripAt(IView view, Guid entity, Vector2 point);
 
+    /// <summary>A grip was seized: what the drag is worked out from is read here, before anything of it is moved. The same
+    /// object is told of the whole drag.</summary>
+    public virtual void Begin(IView view, Guid entity, int grip, in ViewPointer pointer) { }
+
     /// <summary>Moves a grip. All of a drag is in one edit, and worked out from where it began.</summary>
     public abstract void Drag(IView view, Guid entity, int grip, in ViewPointer pointer, ISceneEdit edit);
 }

@@ -58,11 +58,15 @@ public sealed class FieldRow
     private const double HalfTurn = 180;
 
     private readonly string[] _keys;
+    /// <summary>The list or group it is in; null for a field of the part itself.</summary>
+    private readonly FieldRow? _within;
 
     /// <param name="holder">The path of what the field is in: <c>SpotLight3D</c>, or <c>scripts/0/Patrol</c>.</param>
-    public FieldRow(ISceneDocument scene, IReadOnlyList<Guid> entities, string holder, FieldDescription field)
+    public FieldRow(ISceneDocument scene, IReadOnlyList<Guid> entities, string holder, FieldDescription field) : this(scene, entities, holder, field, null) { }
+
+    private FieldRow(ISceneDocument scene, IReadOnlyList<Guid> entities, string holder, FieldDescription field, FieldRow? within)
     {
-        (Scene, Entities, Holder, Field) = (scene, entities, holder, field);
+        (Scene, Entities, Holder, Field, _within) = (scene, entities, holder, field, within);
         _keys = field.Key.Split(BetweenKeys);
         Value = Read();
     }
@@ -86,10 +90,18 @@ public sealed class FieldRow
     public double Shown => Unit == "°" ? HalfTurn / Math.PI : 1;
 
     /// <summary>The rows of a group's own fields.</summary>
-    public IReadOnlyList<FieldRow> Inner() => [.. Field.Fields.Select(field => new FieldRow(Scene, Entities, PathOf(Field.Key), field))];
+    public IReadOnlyList<FieldRow> Inner() => [.. Field.Fields.Select(field => new FieldRow(Scene, Entities, PathOf(Field.Key), field, this))];
+
+    /// <summary>The rows of a list's items, as many as all the entities have.</summary>
+    public IReadOnlyList<FieldRow> Items()
+    {
+        if (Field.Item is not { } item || Entities.Count == 0) return [];
+        var count = Entities.Min(entity => ItemsOn(entity).Count);
+        return [.. Enumerable.Range(0, count).Select(index => new FieldRow(Scene, Entities, PathOf(Field.Key), item with { Key = Json(index) }, this))];
+    }
 
     /// <summary>The value on one of the entities, or what the code gives it where the scene says nothing.</summary>
-    public string? ValueOn(Guid entity) => WrittenOn(entity) is { } written ? _keys.Length > 1 ? Filled(written) : written : Field.Default;
+    public string? ValueOn(Guid entity) => WrittenOn(entity) is { } written ? _keys.Length > 1 ? Filled(written) : written : Field.Default ?? _within?.PartOn(entity, Field.Key);
 
     /// <summary>Gives all the entities a value, in an edit that is open, as while a number is dragged.</summary>
     /// <param name="json">An object of its keys for a vector that has several.</param>
@@ -100,6 +112,7 @@ public sealed class FieldRow
 
     public void Set(ISceneEdit edit, Guid entity, string json)
     {
+        _within?.WriteList(edit, entity);
         if (_keys.Length == 1)
         {
             edit.Set(entity, PathOf(Field.Key), json);
@@ -119,15 +132,59 @@ public sealed class FieldRow
         edit.Commit();
     }
 
+    /// <summary>One number of the value on an entity: of a vector the one at <paramref name="index"/>, of a plain number
+    /// itself. Null where there is none.</summary>
+    public double? NumberOn(Guid entity, int index = 0) => NumberIn(ValueOn(entity), index);
+
+    /// <summary>Whether that number is another on some of the entities, though others of the vector may be the same.</summary>
+    public bool IsMixedAt(int index) => Entities.Any(entity => NumberOn(entity, index) != NumberOn(Entities[0], index));
+
+    /// <summary>Gives all the entities one number of a vector; each keeps its others.</summary>
+    public void SetNumber(ISceneEdit edit, int index, double number)
+    {
+        foreach (var entity in Entities) SetNumber(edit, entity, ValueOn(entity), index, number);
+    }
+
     /// <summary>Moves a number on each entity by the same, so that they keep what they differ by.</summary>
     /// <param name="from">What each had when the drag began, from <see cref="ValueOn"/>.</param>
-    public void MoveBy(ISceneEdit edit, IReadOnlyList<string?> from, double by)
+    /// <param name="index">Which number of a vector.</param>
+    public void MoveBy(ISceneEdit edit, IReadOnlyList<string?> from, double by, int index = 0)
     {
-        for (var index = 0; index < Entities.Count; index++)
+        for (var each = 0; each < Entities.Count; each++)
+            if (NumberIn(from[each], index) is { } number) SetNumber(edit, Entities[each], from[each], index, number + by);
+    }
+
+    /// <summary>Adds an item to the end of a list on each entity.</summary>
+    /// <param name="json">Null for one as the last, or an empty one in an empty list.</param>
+    public void AddItem(ISceneEdit edit, string? json = null)
+    {
+        foreach (var entity in Entities)
         {
-            if (from[index] is not { } text || !double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var number)) continue;
-            var moved = Math.Clamp(number + by, Least ?? double.NegativeInfinity, Most ?? double.PositiveInfinity);
-            edit.Set(Entities[index], PathOf(Field.Key), Field.Shape == FieldShape.Whole ? ((long)Math.Round(moved)).ToString(CultureInfo.InvariantCulture) : Json(moved));
+            var items = ItemsOn(entity);
+            items.Add(json is not null ? Parsed(json) : items.Count > 0 ? items[^1]?.DeepClone() : Parsed(EmptyOf(Field.Item)));
+            Set(edit, entity, items.ToJsonString());
+        }
+    }
+
+    public void RemoveItem(ISceneEdit edit, int index)
+    {
+        foreach (var entity in Entities)
+        {
+            WriteList(edit, entity);
+            edit.Remove(entity, PathOf(Field.Key) + "/" + Json(index));
+        }
+    }
+
+    /// <summary>Moves an item of a list to the place of another.</summary>
+    public void MoveItem(ISceneEdit edit, int from, int to)
+    {
+        foreach (var entity in Entities)
+        {
+            var items = ItemsOn(entity);
+            var item = items[from];
+            items.RemoveAt(from);
+            items.Insert(to, item);
+            Set(edit, entity, items.ToJsonString());
         }
     }
 
@@ -138,8 +195,15 @@ public sealed class FieldRow
             foreach (var key in _keys) edit.Remove(entity, PathOf(key));
     }
 
-    /// <summary>A number as a scene has it: no longer than a <see langword="float"/> needs.</summary>
-    public static string Json(double number) => ((float)number).ToString("R", CultureInfo.InvariantCulture);
+    /// <summary>A number as a scene has it: whole ones with all their digits, others no longer than a <see langword="float"/>
+    /// needs. What is no number is 0, as JSON has no word for it.</summary>
+    public static string Json(double number)
+    {
+        const double MostWhole = 1L << 53;
+        if (double.IsNaN(number)) return "0";
+        if (number == Math.Truncate(number) && Math.Abs(number) <= MostWhole) return ((long)number).ToString(CultureInfo.InvariantCulture);
+        return ((float)Math.Clamp(number, float.MinValue, float.MaxValue)).ToString("R", CultureInfo.InvariantCulture);
+    }
 
     /// <summary><c>MaxSpeed</c>, <c>max_speed</c> and <c>_maxSpeed</c> are "Max speed".</summary>
     public static string TitleOf(string name)
@@ -160,6 +224,64 @@ public sealed class FieldRow
     private double? Number(string hint) => double.TryParse(Field.Hints.GetValueOrDefault(hint), NumberStyles.Float, CultureInfo.InvariantCulture, out var number) ? number : null;
 
     private string PathOf(string key) => Holder.Length == 0 ? key : Holder + "/" + key;
+
+    private void SetNumber(ISceneEdit edit, Guid entity, string? value, int index, double number)
+    {
+        number = Math.Clamp(number, Least ?? double.NegativeInfinity, Most ?? double.PositiveInfinity);
+        if (Field.Shape == FieldShape.Whole) number = Math.Round(number);
+        var json = Json(number);
+        switch (value is null ? null : Parsed(value))
+        {
+            case JsonArray numbers:
+                numbers[index] = Parsed(json);
+                Set(edit, entity, numbers.ToJsonString());
+                break;
+            case JsonObject members:
+                members[members.ElementAt(index).Key] = Parsed(json);
+                Set(edit, entity, members.ToJsonString());
+                break;
+            default:
+                Set(edit, entity, json);
+                break;
+        }
+    }
+
+    private static double? NumberIn(string? value, int index)
+    {
+        var node = value is null ? null : Parsed(value);
+        if (node is JsonArray numbers) node = index < numbers.Count ? numbers[index] : null;
+        else if (node is JsonObject members) node = index < members.Count ? members.ElementAt(index).Value : null;
+        return node is JsonValue one && one.GetValueKind() == JsonValueKind.Number ? one.GetValue<double>() : null;
+    }
+
+    private JsonArray ItemsOn(Guid entity) => ValueOn(entity) is { } value && Parsed(value) is JsonArray items ? items : [];
+
+    /// <summary>What is in it under a name or a number, for a field that the scene does not hold itself.</summary>
+    private string? PartOn(Guid entity, string key) => (ValueOn(entity) is { } value ? Parsed(value) : null) switch
+    {
+        JsonArray items when int.TryParse(key, CultureInfo.InvariantCulture, out var index) && index < items.Count => items[index]?.ToJsonString(),
+        JsonObject members => members[key]?.ToJsonString(),
+        _ => null,
+    };
+
+    /// <summary>Writes the code's own list into the scene where that has none yet: only then has an item of it a place.</summary>
+    private void WriteList(ISceneEdit edit, Guid entity)
+    {
+        _within?.WriteList(edit, entity);
+        if (Field.Shape == FieldShape.List && WrittenOn(entity) is null && ValueOn(entity) is { } value) edit.Set(entity, PathOf(Field.Key), value);
+    }
+
+    /// <summary>The least a scene can hold for an item.</summary>
+    private static string EmptyOf(FieldDescription? item) => item?.Shape switch
+    {
+        FieldShape.Switch => "false",
+        FieldShape.Whole or FieldShape.Number => "0",
+        FieldShape.Text => "\"\"",
+        FieldShape.Choice => item.Choices is [var first, ..] ? JsonValue.Create(first.Name).ToJsonString() : "0",
+        FieldShape.List => "[]",
+        FieldShape.Group => "{}",
+        _ => "null",
+    };
 
     private FieldValue Read()
     {

@@ -69,8 +69,66 @@ static class FieldTests
 
         var inner = new FieldRow(scene, both, "Lamp", Field("inner", FieldShape.Group, "{}", null, Field("size", FieldShape.Number, "1"))).Inner().Single();
         Check.Same(inner.ValueOn(new(One)) + inner.ValueOn(new(Two)), "12");
+        ChangesNumbersOfVectors(scene, both);
+        ChangesLists(scene, both);
         while (scene.Undo()) { }
         Check.Same(Encoding.UTF8.GetString(scene.File.ToBytes()), Text);
+    }
+
+    private static void InStep(Scene_ scene, Action<ISceneEdit> act)
+    {
+        using var edit = scene.Edit("step");
+        act(edit);
+        edit.Commit();
+    }
+
+    /// <summary>One number of several entities' vectors is changed, and what they differ by in the others is kept.</summary>
+    private static void ChangesNumbersOfVectors(Scene_ scene, Guid[] both)
+    {
+        InStep(scene, edit =>
+        {
+            edit.Set(both[0], "Transform2D", """{ "x": 1, "y": 2 }""");
+            edit.Set(both[1], "Transform2D", """{ "x": 5, "y": 7 }""");
+            edit.Set(both[1], "Lamp/way", "[1, 2, 3]");
+        });
+        var place = new FieldRow(scene, both, "Transform2D", Field("x, y", FieldShape.Vector, """{"x":0,"y":0}"""));
+        InStep(scene, edit => place.SetNumber(edit, 0, 3));
+        Check.Same(string.Join(' ', both.Select(place.ValueOn)), """{"x":3,"y":2} {"x":3,"y":7}""");
+        Check.True(!place.IsMixedAt(0) && place.IsMixedAt(1));
+        string?[] from = [.. both.Select(place.ValueOn)];
+        InStep(scene, edit =>
+        {
+            place.MoveBy(edit, from, 10, index: 1);
+            place.MoveBy(edit, from, 0.5, index: 1);
+        });
+        Check.Same(string.Join(' ', both.Select(place.ValueOn)), """{"x":3,"y":2.5} {"x":3,"y":7.5}""");
+        var way = new FieldRow(scene, both, "Lamp", Field("way", FieldShape.Vector, "[0,0,0]"));
+        InStep(scene, edit => way.SetNumber(edit, 2, 9));
+        Check.Same(string.Join(' ', both.Select(entity => way.ValueOn(entity)!.Replace(" ", ""))), "[0,0,9] [1,2,9]");
+        foreach (var (number, json) in ((double, string)[])[(16777217, "16777217"), (-0.0, "0"), (0.1f, "0.1"), (double.NaN, "0"), (double.PositiveInfinity, "3.4028235E+38"), (1e20, "1E+20")]) Check.Same(FieldRow.Json(number), json);
+    }
+
+    /// <summary>Items are changed, added, moved and taken out, also where the scene leaves the list to the code.</summary>
+    private static void ChangesLists(Scene_ scene, Guid[] both)
+    {
+        var list = new FieldRow(scene, both, "Lamp", Field("steps", FieldShape.List, "[4,5]") with { Item = Field("", FieldShape.Whole, null) });
+        string Now() => string.Join(' ', both.Select(entity => list.ValueOn(entity)!.Replace(" ", "")));
+        Check.Same(string.Join(' ', list.Items().Select(item => item.Value.Json)), "4 5");
+        InStep(scene, edit => list.Items()[1].Set(edit, both[1], "6"));
+        Check.Same(Now(), "[4,5] [4,6]");
+        Check.True(list.Items()[1].Value.IsMixed && !list.Items()[0].Value.IsMixed);
+        InStep(scene, edit => list.AddItem(edit));
+        InStep(scene, edit => list.MoveItem(edit, 0, 2));
+        Check.Same(Now(), "[5,5,4] [6,6,4]");
+        InStep(scene, edit => list.RemoveItem(edit, 0));
+        Check.Same(Now(), "[5,4] [6,4]");
+
+        var spots = new FieldRow(scene, both, "Lamp", Field("spots", FieldShape.List, """[{"size":3}]""") with { Item = Field("", FieldShape.Group, null, null, Field("size", FieldShape.Number, null)) });
+        var size = spots.Items().Single().Inner().Single();
+        Check.Same(size.Value.Json, "3");
+        InStep(scene, edit => size.Set(edit, "8"));
+        InStep(scene, edit => spots.AddItem(edit));
+        Check.Same(string.Join(' ', spots.Items().Select(spot => spot.Inner().Single().Value.Json)), "8 8");
     }
 
     private static void PicksTopmost()
