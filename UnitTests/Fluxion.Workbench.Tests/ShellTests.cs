@@ -56,6 +56,10 @@ static class ShellTests
     public static void Run() => Check.InFolder(folder =>
     {
         foreach (var (typed, number) in ((string, double?)[])[("9,5 m", 9.5), ("−90°", -90), ("2*(3+1)/4", 2), (" 1 - -2", 3), ("", null), ("1+", null), ("abc", null), ("1/0", null)]) Check.Same(TypedNumber.Read(typed), number, typed);
+        // A number that has no room for all its digits is rounded, never cut in the middle of what it is.
+        foreach (var (number, room, shown) in ((double, int, string)[])[(12.346, 6, "12.346"), (12.346, 5, "12.35"), (12.346, 3, "12"), (-57.2958, 5, "-57.3"), (123456.75, 3, "123457"), (0.126, 4, "0.13")])
+            Check.Same(PanelUi.Rounded(Written(number), number, Written, words => words.Length <= room), shown);
+        static string Written(double number) => number.ToString(System.Globalization.CultureInfo.InvariantCulture);
         Check.True(QuickMatch.Score("cot", "Close other tabs") > QuickMatch.Score("cot", "Scooter") && QuickMatch.Score("xy", "Yx") == 0);
 
         using var shell = new Shell(new ShellOptions { Title = "Test", Offscreen = true, Software = true, Width = 1000, Height = 700, UserFolder = folder });
