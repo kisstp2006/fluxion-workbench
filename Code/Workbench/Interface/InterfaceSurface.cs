@@ -1,0 +1,111 @@
+// SPDX-License-Identifier: MIT OR Apache-2.0
+using System.Numerics;
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
+using Fluxion.Core.Graphics;
+using Fluxion.Plugins.UI;
+using Fluxion.RendererCore.UI;
+using FontFace = Fluxion.RendererCore.Fonts.Font;
+using UiCommand = Fluxion.RendererCore.UI.Command;
+using UiSize = Fluxion.RendererCore.UI.Size;
+using Surface = Fluxion.RendererCore.UI.Surface;
+
+namespace Fluxion.Workbench.Interface;
+
+/// <summary>The interface of one window: it is laid out, and drawn as a layer of the window's graphics device.</summary>
+internal sealed unsafe class InterfaceSurface : IDisposable
+{
+    /// <summary>How often a frame is laid out again at most, so that what answers itself does not hang the window.</summary>
+    private const int MostPasses = 4;
+
+    private readonly GraphicsDevice _graphics;
+    private readonly Ui _ui = new();
+    private readonly InterfaceRenderer _renderer;
+    private readonly GCHandle _faces;
+    private readonly Layer _layer;
+    private UiCommand* _commands;
+    private int _count;
+
+    public InterfaceSurface(GraphicsDevice graphics, InterfaceFonts fonts, DragDrop drag)
+    {
+        _graphics = graphics;
+        _faces = GCHandle.Alloc(fonts.Faces);
+        _ui.SetMeasurer(&Measure, &LineHeight, (void*)GCHandle.ToIntPtr(_faces));
+        _ui.SetFonts(PanelUi.StrongFont, PanelUi.IconFont);
+        _renderer = new InterfaceRenderer(graphics, fonts.Faces[PanelUi.PlainFont]);
+        _renderer.Batcher.SetFaces(fonts.Faces);
+        // A letter one face lacks is drawn from that of the words, and an icon in the midst of words from the icons'.
+        _renderer.Batcher.SetFallbacks([PanelUi.PlainFont, PanelUi.IconFont]);
+        var pictures = new PictureStore(graphics, _renderer.Batcher);
+        _renderer.DrawCustom = pictures.DrawOpaque;
+        Panel = new PanelUi(_ui, pictures, drag);
+        graphics.AddLayer(_layer = new Layer(this));
+    }
+
+    public PanelUi Panel { get; }
+    public Ui Ui => _ui;
+
+    /// <summary>Lays a frame out, again at once where something in it changed what it shows.</summary>
+    /// <param name="scale">The pixels to a unit.</param>
+    public void Lay(uint width, uint height, float scale, float seconds, FrameInput input, Action<PanelUi> draw)
+    {
+        (Panel.Scale, Panel.WindowSize) = (scale, new Vector2(width, height) / scale);
+        Panel.Trim();
+        for (var pass = 0; pass < MostPasses; pass++)
+        {
+            _ui.Tick(pass == 0 ? seconds : 0);
+            _ui.Begin(Surface.Of(width, height, scale));
+            Panel.Begin(input);
+            draw(Panel);
+            var again = Panel.End();
+            var commands = _ui.End();
+            _commands = (UiCommand*)Unsafe.AsPointer(ref MemoryMarshal.GetReference(commands));
+            _count = commands.Length;
+            // What was pressed and let go of is answered once.
+            input = input with { Pressed = false, Released = false, RightPressed = false, DoubleClicked = false, Escape = false, Enter = false };
+            var pointer = _ui.PointerState();
+            if (pointer.State is PointerState.PressedThisFrame or PointerState.ReleasedThisFrame) _ui.SetPointer(pointer.Position.X, pointer.Position.Y, input.Down);
+            if (!again) return;
+        }
+        Panel.Wake(0);
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    private static UiSize Measure(void* context, byte* text, nuint length, TextStyle* style)
+    {
+        var font = FaceOf(context, style);
+        var scale = font.ScaleFor(style->FontSize);
+        return new UiSize { Width = font.Measure(scale, new ReadOnlySpan<byte>(text, checked((int)length))), Height = font.LineHeight(scale) };
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    private static float LineHeight(void* context, TextStyle* style)
+    {
+        var font = FaceOf(context, style);
+        return font.LineHeight(font.ScaleFor(style->LineHeight == 0 ? style->FontSize : style->LineHeight));
+    }
+
+    private static FontFace FaceOf(void* context, TextStyle* style)
+    {
+        var faces = (FontFace[])GCHandle.FromIntPtr((nint)context).Target!;
+        return faces[style->Font < faces.Length ? style->Font : PanelUi.PlainFont];
+    }
+
+    public void Dispose()
+    {
+        _graphics.RemoveLayer(_layer);
+        Panel.Pictures.Dispose();
+        _renderer.Dispose();
+        Panel.Dispose();
+        _ui.Dispose();
+        _faces.Free();
+    }
+
+    private sealed class Layer(InterfaceSurface surface) : RenderLayer
+    {
+        public override int Order => RenderOrder.Interface;
+
+        public override void Render(GraphicsDevice graphics, in RenderTarget target) =>
+            surface._renderer.Draw(new ReadOnlySpan<UiCommand>(surface._commands, surface._count), target, 0);
+    }
+}

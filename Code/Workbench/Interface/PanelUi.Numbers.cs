@@ -1,0 +1,208 @@
+// SPDX-License-Identifier: MIT OR Apache-2.0
+using System.Globalization;
+using System.Numerics;
+using Fluxion.RendererCore.UI;
+
+namespace Fluxion.Workbench.Interface;
+
+/// <summary>How a number is shown and changed.</summary>
+public readonly record struct NumberLook
+{
+    /// <summary>What stands behind it, as "m" or "°".</summary>
+    public string? Unit { get; init; }
+    public double? Least { get; init; }
+    public double? Most { get; init; }
+    /// <summary>What it goes by; 1 makes it whole.</summary>
+    public double Step { get; init; }
+    /// <summary>The digits after the point; as many as are needed, up to three, where it is left out.</summary>
+    public int? Places { get; init; }
+    /// <summary>How much a pixel of dragging is; by its size and range where it is 0.</summary>
+    public double Speed { get; init; }
+    /// <summary>The things it is of have different numbers: it shows a dash. Dragging moves each by the same, which
+    /// <see cref="PanelUi.MovedBy"/> says.</summary>
+    public bool Mixed { get; init; }
+    public bool ReadOnly { get; init; }
+    /// <summary>Its width; 0 takes the room there is.</summary>
+    public float Width { get; init; }
+
+    internal double Held(double value)
+    {
+        if (Step > 0) value = Math.Round(value / Step) * Step;
+        return Math.Min(Math.Max(value, Least ?? double.NegativeInfinity), Most ?? double.PositiveInfinity);
+    }
+}
+
+public sealed unsafe partial class PanelUi
+{
+    private const float SliderNumberWidth = 66, KnobSize = 12;
+    private const int MostDigits = 7;
+
+    /// <summary>What a number that is dragged would be without its steps and limits.</summary>
+    private double _dragged;
+
+    /// <summary>By how much the number that changed last was dragged; null where it was typed or picked. Of several things
+    /// at once each is moved by it, while a number that was typed is given to all.</summary>
+    public double? MovedBy { get; private set; }
+
+    /// <summary>A number: dragged sideways, or clicked and typed.</summary>
+    public bool Number(string id, ref double value, NumberLook look = default) => Number(IdOf(id), ref value, look, null, default);
+
+    public bool Number(string id, ref float value, NumberLook look = default) => Number(IdOf(id), ref value, look, null, default);
+
+    public bool Number(string id, ref int value, NumberLook look = default)
+    {
+        double number = value;
+        if (!Number(IdOf(id), ref number, look with { Step = Math.Max(1, look.Step) }, null, default)) return false;
+        value = (int)number;
+        return true;
+    }
+
+    private bool Number(ulong id, ref float value, in NumberLook look, string? letter, Color color)
+    {
+        double number = value;
+        if (!Number(id, ref number, look, letter, color)) return false;
+        value = (float)number;
+        return true;
+    }
+
+    private bool Number(ulong id, ref double value, in NumberLook look, string? letter, Color color)
+    {
+        var (before, isTyping) = (value, _typing == id);
+        if (!isTyping && !look.ReadOnly)
+        {
+            if (_input.Pressed && IsOver(id)) (_held, _dragged) = (id, value);
+            if (IsHeld(id) && _pulled) DragNumber(ref value, look);
+            else if (WantsTyping(id)) isTyping = StartTyping(id, look.Mixed ? "" : TextOf(value, look, plain: true));
+        }
+        using (FieldBox(id, isTyping || IsHeld(id) && _pulled, look.Width, FieldHeight, look.ReadOnly, false, look.ReadOnly ? (byte)Cursor.Arrow : (byte)Cursor.ResizeEw))
+        {
+            if (letter is not null) Say(letter, color, StrongFont, TextSize);
+            if (isTyping)
+            {
+                var typed = Type(id, null, false, false, out var ended);
+                if (ended && Read(typed) is { } number) (value, MovedBy) = (look.Held(number), null);
+                if (ended && look.Mixed && typed.Length > 0 && value == before) return true;
+            }
+            else Fitting(look.Mixed ? MixedMark : letter is null ? TextOf(value, look) : TextOf(value, look) + look.Unit, look.ReadOnly || look.Mixed ? Shades.Quiet : Shades.Text);
+            if (look.Unit is not null && letter is null) Say(look.Unit, Shades.Off, PlainFont, TextSize);
+        }
+        if (value == before) return false;
+        Again();
+        return true;
+    }
+
+    private void DragNumber(ref double value, in NumberLook look)
+    {
+        var speed = look.Speed > 0 ? look.Speed : look is { Least: { } least, Most: { } most } ? (most - least) / 300 : Math.Max(Math.Abs(_dragged), 1) * 0.01;
+        if (look.Step >= 1) speed = Math.Max(speed, look.Step / 8);
+        if (Shift) speed /= 10;
+        _dragged += (Pointer.X - _last.X) * speed;
+        var next = look.Held(look.Step > 0 ? _dragged : Rounded(_dragged, speed));
+        (MovedBy, value) = (next - value, next);
+    }
+
+    /// <summary>Drops the digits that a drag of this speed cannot mean.</summary>
+    private static double Rounded(double value, double speed) => Math.Round(value, Math.Clamp(1 - (int)Math.Floor(Math.Log10(speed)), 0, MostDigits));
+
+    /// <summary>A number between two others, on a line and in a field beside it.</summary>
+    public bool Slider(string id, ref double value, double least, double most, NumberLook look = default)
+    {
+        look = look with { Least = look.Least ?? least, Most = look.Most ?? most, Width = look.Width > 0 ? look.Width : SliderNumberWidth };
+        var (number, before) = (IdOf(id), value);
+        var changed = Track(Sub(number, 2), ref value, least, most, look);
+        Space(0);
+        return Number(number, ref value, look, null, default) || changed || value != before;
+    }
+
+    public bool Slider(string id, ref float value, float least, float most, NumberLook look = default)
+    {
+        double number = value;
+        if (!Slider(id, ref number, least, most, look)) return false;
+        value = (float)number;
+        return true;
+    }
+
+    /// <summary>Only the line of a slider, as for the size of tiles.</summary>
+    public bool Track(string id, ref double value, double least, double most, float width = 90)
+    {
+        using (Row(FieldHeight, grow: false, width: width)) return Track(IdOf(id), ref value, least, most, default);
+    }
+
+    private bool Track(ulong id, ref double value, double least, double most, in NumberLook look)
+    {
+        var before = value;
+        if (!look.ReadOnly && _input.Pressed && IsOver(id)) _held = id;
+        if (IsHeld(id) && PointerDown && BoxOf(id) is { Width: > KnobSize } box)
+        {
+            var share = Math.Clamp((Pointer.X - box.X - KnobSize / 2) / (box.Width - KnobSize), 0, 1);
+            var next = look.Held(look.Step > 0 ? least + (most - least) * share : Rounded(least + (most - least) * share, (most - least) / 300));
+            (value, MovedBy) = (next, null);
+        }
+        var at = most > least ? (float)Math.Clamp((value - least) / (most - least), 0, 1) : 0;
+        var isLit = IsHeld(id) || IsOver(id);
+        using (Opened(new Declaration { Id = Name(id), Width = Sizing.Grow(), Height = Sizing.Fixed(FieldHeight), AlignY = AlignY.CenterY, Capture = true, Cursor = look.ReadOnly ? (byte)Cursor.Arrow : (byte)Cursor.PointingHand }))
+        {
+            using (Opened(new Declaration { Width = Sizing.Grow(), Height = Sizing.Fixed(4), CornerRadius = Corners.All(2), BackgroundColor = Of(Shades.Well) }))
+                if (!look.Mixed) Raw.Empty(new Declaration { Width = Sizing.Percent(at), Height = Sizing.Grow(), CornerRadius = Corners.All(2), BackgroundColor = Of(isLit ? Shades.Text : Shades.Quiet) });
+            if (!look.Mixed)
+            {
+                var place = new Fractions { ElementX = at, ElementY = 0.5f, TargetX = at, TargetY = 0.5f };
+                var knob = new Floating { Attach = Attach.Parent, Fractions = &place, Clip = FloatClip.LikeChildren };
+                Raw.Empty(new Declaration { Width = Sizing.Fixed(KnobSize), Height = Sizing.Fixed(KnobSize), CornerRadius = Corners.All(KnobSize / 2), BackgroundColor = Of(isLit ? Color.White : Shades.Text), Floating = &knob, Passthrough = true });
+            }
+        }
+        if (value == before) return false;
+        Again();
+        return true;
+    }
+
+    /// <summary>Numbers of a place or a size, each with its letter.</summary>
+    /// <param name="mixed">Which of them differ: a bit for each, the first for X.</param>
+    /// <returns>Whether one changed; <see cref="ChangedPart"/> says which.</returns>
+    public bool Vector(string id, Span<float> values, NumberLook look = default, int mixed = 0)
+    {
+        ReadOnlySpan<string> letters = ["X", "Y", "Z", "W"];
+        ReadOnlySpan<Color> colors = [Shades.X, Shades.Y, Shades.Z, Shades.W];
+        var (number, changed) = (IdOf(id), false);
+        for (var part = 0; part < values.Length; part++)
+            if (Number(Sub(number, 8 + (uint)part), ref values[part], look with { Mixed = (mixed & 1 << part) != 0 }, letters[part], colors[part])) (ChangedPart, changed) = (part, true);
+        return changed;
+    }
+
+    public bool Vector(string id, ref Vector2 value, NumberLook look = default, int mixed = 0)
+    {
+        Span<float> parts = [value.X, value.Y];
+        if (!Vector(id, parts, look, mixed)) return false;
+        value = new(parts[0], parts[1]);
+        return true;
+    }
+
+    public bool Vector(string id, ref Vector3 value, NumberLook look = default, int mixed = 0)
+    {
+        Span<float> parts = [value.X, value.Y, value.Z];
+        if (!Vector(id, parts, look, mixed)) return false;
+        value = new(parts[0], parts[1], parts[2]);
+        return true;
+    }
+
+    /// <summary>Which number of a vector changed last, 0 for X.</summary>
+    public int ChangedPart { get; private set; }
+
+    /// <summary>A number as it is shown.</summary>
+    /// <param name="plain">As it is typed, without its unit and with an ordinary minus.</param>
+    private static string TextOf(double value, in NumberLook look, bool plain = false)
+    {
+        var text = look.Places is { } places ? value.ToString("F" + places, CultureInfo.InvariantCulture) : value.ToString("0.###", CultureInfo.InvariantCulture);
+        if (text is "-0") text = "0";
+        return plain ? text : text.Replace('-', '−');
+    }
+
+    /// <summary>A number as somebody types it: with a point or a comma, and its unit or none.</summary>
+    private static double? Read(string text)
+    {
+        var digits = text.Trim().Replace(',', '.').Replace('−', '-');
+        var end = digits.Length;
+        while (end > 0 && !char.IsAsciiDigit(digits[end - 1]) && digits[end - 1] != '.') end--;
+        return double.TryParse(digits.AsSpan(0, end), NumberStyles.Float, CultureInfo.InvariantCulture, out var number) && double.IsFinite(number) ? number : null;
+    }
+}

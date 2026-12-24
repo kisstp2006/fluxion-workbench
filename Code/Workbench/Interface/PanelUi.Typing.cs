@@ -1,0 +1,180 @@
+// SPDX-License-Identifier: MIT OR Apache-2.0
+using System.Text;
+using Fluxion.RendererCore.UI;
+
+namespace Fluxion.Workbench.Interface;
+
+/// <summary>How a field for words is.</summary>
+public readonly record struct TextLook
+{
+    /// <summary>What stands in it, faint, while it is empty.</summary>
+    public string? Hint { get; init; }
+    public string? Icon { get; init; }
+    /// <summary>What stands at its end, faint, such as a unit.</summary>
+    public string? Unit { get; init; }
+    /// <summary>It changes with every letter, not only once it is left.</summary>
+    public bool AtOnce { get; init; }
+    /// <summary>The things it is of have different words: it shows a dash until something is typed.</summary>
+    public bool Mixed { get; init; }
+    public bool ReadOnly { get; init; }
+    public bool Strong { get; init; }
+    /// <summary>It is shown as wrong.</summary>
+    public bool Wrong { get; init; }
+    /// <summary>Its width; 0 takes the room there is.</summary>
+    public float Width { get; init; }
+    public float Height { get; init; }
+    /// <summary>It has several lines, as high as <see cref="Height"/>.</summary>
+    public bool Lines { get; init; }
+}
+
+public sealed unsafe partial class PanelUi
+{
+    private float FieldHeight => Shades.FieldHeight;
+    /// <summary>What a field shows whose things differ.</summary>
+    public const string MixedMark = "—";
+    private const uint InputPart = 1;
+
+    /// <summary>The field that is typed in; 0 for none.</summary>
+    private ulong _typing;
+    private bool _typingSeen;
+    /// <summary>What a field is to begin with, put in once it was laid out.</summary>
+    private string? _fill;
+    private bool _fillAtEnd;
+
+    /// <summary>Whether a field is typed in, so that letters are no shortcuts.</summary>
+    public bool IsTyping => _typing != 0;
+
+    /// <summary>A field for words.</summary>
+    /// <returns>Whether they changed: once the field is left or Enter is pressed, or with each letter where
+    /// <see cref="TextLook.AtOnce"/> says so. Escape puts back what stood there.</returns>
+    public bool TextField(string id, ref string words, TextLook look = default)
+    {
+        var number = IdOf(id);
+        var (isTyping, height) = (_typing == number, look.Height > 0 ? look.Height : FieldHeight);
+        if (!isTyping && !look.ReadOnly && WantsTyping(number)) isTyping = StartTyping(number, look.Mixed ? "" : words);
+        using var box = FieldBox(number, isTyping, look.Width, height, look.ReadOnly, look.Wrong, Cursor.Ibeam, look.Lines);
+        if (look.Icon is not null) Icon(look.Icon, Shades.Off);
+        var changed = false;
+        if (isTyping)
+        {
+            var typed = Type(number, look.Hint, look.Strong, look.Lines, out var ended);
+            if ((ended || look.AtOnce) && typed != words && !(look.Mixed && typed.Length == 0))
+            {
+                words = typed;
+                changed = true;
+                Again();
+            }
+        }
+        else if (look.Mixed || words.Length == 0) Fitting(look.Mixed ? MixedMark : look.Hint ?? "", Shades.Off);
+        else if (look.Lines) Paragraph(words, Shades.Text);
+        else Fitting(words, look.ReadOnly ? Shades.Quiet : Shades.Text, look.Strong);
+        if (look.Unit is not null) Say(look.Unit, Shades.Off, PlainFont, TextSize);
+        return changed;
+    }
+
+    /// <summary>A field to look for something in, which finds with each letter.</summary>
+    public bool Search(string id, ref string words, string hint, float width = 0, float height = 24)
+    {
+        var number = IdOf(id);
+        var isTyping = _typing == number;
+        if (!isTyping && WantsTyping(number)) isTyping = StartTyping(number, words);
+        var changed = false;
+        using (FieldBox(number, isTyping, width, height, false, false, Cursor.Ibeam))
+        {
+            Icon(Fluxion.Core.Graphics.Icons.Search, Shades.Off);
+            if (!isTyping) Fitting(words.Length > 0 ? words : hint, words.Length > 0 ? Shades.Text : Shades.Off);
+            else if (Type(number, hint, false, false, out _) is var typed && typed != words) (words, changed) = (typed, true);
+            if (words.Length > 0 && Mark(Sub(number, InputPart + 1), Fluxion.Core.Graphics.Icons.Cross, Shades.Off, null, TextSize))
+            {
+                (words, changed) = ("", true);
+                if (isTyping) _fill = "";
+            }
+        }
+        if (changed) Again();
+        return changed;
+    }
+
+    /// <summary>Goes into a field, as after a dialog opened, with all in it marked.</summary>
+    public void TypeInto(string id)
+    {
+        Raw.SetFocus(_text[IdOf(id)]);
+        Again();
+    }
+
+    private Part FieldBox(ulong number, bool isTyping, float width, float height, bool readOnly, bool wrong, byte cursor, bool lines = false)
+    {
+        var isOver = !readOnly && IsOver(number);
+        var focus = new Focus();
+        var target = _dropTarget == number;
+        var edge = wrong ? Shades.Fault : isTyping || target ? Shades.Accent : default;
+        return Opened(new Declaration
+        {
+            Id = Name(number), Width = width > 0 ? Sizing.Fixed(width) : Sizing.Grow(), Height = Sizing.Fixed(height), Padding = Padding.Xy(7, (ushort)(lines ? 4 : 0)), Gap = 6,
+            AlignY = lines ? (byte)AlignY.Top : (byte)AlignY.CenterY, Capture = true, PreserveFocus = isTyping || readOnly, Cursor = readOnly ? (byte)Cursor.Arrow : cursor, Focus = isTyping || readOnly ? null : &focus,
+            BackgroundColor = Of(isOver && !isTyping ? Color.Mix(Shades.Well, Shades.Hover, 0.45f) : Shades.Well), CornerRadius = Corners.All(Shades.FieldRound),
+            Border = edge.A > 0 ? new Border { Color = Of(edge), Width = Padding.All(2), Position = BorderPosition.Middle } : EdgeOf(true),
+            Clip = new Clip { Horizontal = true, Vertical = true, NoDragScroll = true },
+        });
+    }
+
+    /// <summary>A field was gone to by a click or with Tab, and the button is up again.</summary>
+    private bool WantsTyping(ulong number)
+    {
+        if (!Raw.IsFocused(_text[number]) || PointerDown || _pulled) return false;
+        return true;
+    }
+
+    private bool StartTyping(ulong number, string words, bool atEnd = false)
+    {
+        (_typing, _fill, _fillAtEnd) = (number, words, atEnd);
+        Raw.SetFocus(_text[Sub(number, InputPart)]);
+        Again();
+        return true;
+    }
+
+    /// <summary>The words of the field that is typed in, and whether it was left with them.</summary>
+    private string Type(ulong number, string? hint, bool strong, bool lines, out bool ended)
+    {
+        _typingSeen = true;
+        var input = _text[Sub(number, InputPart)];
+        var isNew = _fill is not null;
+        ended = !isNew && (!Raw.IsFocused(input) || Raw.TextSubmitted(input));
+        var words = isNew ? _fill! : Raw.TextValueOf(input, out var typed) ? typed.ToString() : "";
+        Raw.TextInput(new Declaration
+        {
+            Id = Str.Of(input), Width = Sizing.Grow(), Height = lines ? Sizing.Grow() : Sizing.Fit(), Clip = new Clip { Horizontal = !lines, Vertical = lines, ScrollX = !lines, ScrollY = lines, NoDragScroll = true },
+        }, new Field
+        {
+            Placeholder = Str.Of(_text[hint ?? ""]), DragSelect = true, Multiline = lines, FontSize = (ushort)TextSize,
+            TextColor = Of(Shades.Text), PlaceholderColor = Of(Shades.Off), CursorColor = Of(Shades.Text), SelectionColor = Of(Color.Mix(Shades.Picked, Shades.Accent, 0.25f)),
+        });
+        if (!ended) return words;
+        LeaveTyping();
+        return words;
+    }
+
+    private void LeaveTyping()
+    {
+        if (Raw.IsFocused(_text[Sub(_typing, InputPart)])) Raw.ClearFocus();
+        (_typing, _fill) = (0, null);
+        Again();
+    }
+
+    /// <summary>Leaves the field without what was typed.</summary>
+    internal void CancelTyping()
+    {
+        if (_typing != 0) LeaveTyping();
+    }
+
+    /// <summary>Puts what a field begins with into it, now that it is there.</summary>
+    private void EndTyping()
+    {
+        if (_typing != 0 && !_typingSeen) LeaveTyping();
+        _typingSeen = false;
+        if (_fill is null || _typing == 0) return;
+        Raw.SetTextValue(_text[Sub(_typing, InputPart)], Encoding.UTF8.GetBytes(_fill));
+        Raw.TextAction(_fillAtEnd ? new EditAction { Kind = EditKind.Move, To = MoveTo.TextEnd } : new EditAction { Kind = EditKind.SelectAll });
+        _fill = null;
+        Again();
+    }
+}

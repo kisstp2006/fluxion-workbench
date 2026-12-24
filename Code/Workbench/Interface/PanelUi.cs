@@ -1,0 +1,360 @@
+// SPDX-License-Identifier: MIT OR Apache-2.0
+using System.Numerics;
+using System.Runtime.InteropServices;
+using System.Runtime.CompilerServices;
+using Fluxion.RendererCore.UI;
+using Fluxion.Workbench.Look;
+using UiColor = Fluxion.RendererCore.UI.Color;
+using UiImage = Fluxion.RendererCore.UI.Image;
+
+namespace Fluxion.Workbench.Interface;
+
+/// <summary>A part of the interface that is open until it is disposed: <c>using (ui.Row()) { … }</c>.</summary>
+public readonly struct Part : IDisposable
+{
+    private readonly PanelUi? _ui;
+    private readonly int _depth;
+    private readonly ulong _scope;
+
+    internal Part(PanelUi ui, int depth, ulong scope) => (_ui, _depth, _scope) = (ui, depth, scope);
+
+    public void Dispose() => _ui?.CloseTo(_depth, _scope);
+}
+
+/// <summary>What the pointer and the keys did since the last frame.</summary>
+internal readonly record struct FrameInput(Vector2 Pointer, bool Down, bool Pressed, bool Released, bool RightPressed, bool DoubleClicked, bool Escape, bool Enter);
+
+/// <summary>What a panel draws with: words, buttons, fields and rows, laid out one after the other and drawn anew each
+/// time. A thing that is used has an id, which is its own within the scope that is open: two panels of a kind do not clash,
+/// and a list opens a scope for each of its rows. Lengths are in the window's units, one pixel at a scale of one.</summary>
+public sealed unsafe partial class PanelUi : IDisposable
+{
+    internal const int IconSize = 16;
+    private int TextSize => Shades.TextSize;
+    private int SmallTextSize => Shades.SmallTextSize;
+    private const float DragStart = 3;
+    internal const ushort PlainFont = 0, StrongFont = 1, IconFont = 2, CodeFont = 3;
+    private const ulong FirstScope = 0xCBF29CE484222325, HashStep = 0x100000001B3;
+
+    private readonly TextCache _text = new();
+    private readonly Scrollbar* _scrollbar = (Scrollbar*)NativeMemory.AllocZeroed((nuint)sizeof(Scrollbar));
+    private ulong _scope = FirstScope;
+    private int _depth;
+    /// <summary>What the left button went down on, until it comes up.</summary>
+    private ulong _held;
+    private Vector2 _heldAt;
+    private bool _pulled;
+    private FrameInput _input;
+    private bool _again;
+    /// <summary>Where the pointer was in the frame before.</summary>
+    private Vector2 _last;
+
+    internal PanelUi(Ui raw, PictureStore pictures, DragDrop drag) => (Raw, Pictures, Drag) = (raw, pictures, drag);
+
+    /// <summary>The interface beneath, for what is not here. What is opened there is to be closed there.</summary>
+    public Ui Raw { get; }
+    public PictureStore Pictures { get; }
+    public DragDrop Drag { get; }
+    public Shades Shades { get; internal set; } = new(Theme.Of(Theme.BuiltIn));
+    /// <summary>The pixels to a unit.</summary>
+    public float Scale { get; internal set; } = 1;
+    /// <summary>The window, in units.</summary>
+    public Vector2 WindowSize { get; internal set; }
+    /// <summary>Seconds since the program began.</summary>
+    public double Now { get; internal set; }
+
+    // ---- What the pointer and the keys do now
+
+    public Vector2 Pointer => _input.Pointer;
+    public bool PointerDown => _input.Down;
+    /// <summary>Whether the button went down, or came up, since the last frame.</summary>
+    public bool PointerPressed => _input.Pressed;
+    public bool PointerReleased => _input.Released;
+    public bool Control { get; internal set; }
+    public bool Shift { get; internal set; }
+    public bool Alt { get; internal set; }
+    /// <summary>Whether something is still being changed: the button is held, or a field is typed in. What is changed until
+    /// then is one step to undo.</summary>
+    public bool IsEditing => PointerDown || _typing != 0;
+    /// <summary>When the window is to be drawn again though nothing happens.</summary>
+    internal double WakeAt { get; private set; }
+
+    /// <summary>Has the frame laid out once more before it is shown, for what something in it changed.</summary>
+    public void Again() => _again = true;
+
+    /// <summary>Has the window drawn after so many seconds, for what changes by itself.</summary>
+    public void Wake(double seconds) => WakeAt = Math.Min(WakeAt, Now + seconds);
+
+    /// <summary>Begins to lay a frame out.</summary>
+    internal void Begin(in FrameInput input)
+    {
+        _input = input;
+        (_again, WakeAt) = (false, double.PositiveInfinity);
+        (_scope, _depth) = (FirstScope, 0);
+        _scrolls.Clear();
+        *_scrollbar = new Scrollbar
+        {
+            Width = 6, CornerRadius = 3, MinThumbSize = 24, ThumbColor = Of(Color.Mix(Shades.Hover, Shades.Off, 0.35f)),
+        };
+        if (input.Pressed) (_held, _heldAt, _pulled) = (0, input.Pointer, false);
+        if (input.Down && _held != 0 && Vector2.Distance(input.Pointer, _heldAt) > DragStart) _pulled = true;
+        if (input.Escape && _typing != 0) CancelTyping();
+        else if (input.Escape && !Drag.Cancel() && !CloseMenu()) ClosePopup();
+        if (input.Pressed) LeavePopup();
+    }
+
+    /// <summary>Ends what a frame laid out. True where it is to be laid out again at once.</summary>
+    internal bool End()
+    {
+        CloseTo(0, FirstScope);
+        EndPopup();
+        EndDrag();
+        EndTyping();
+        if (_input.Released)
+        {
+            if (_pulled && _typing == 0) Raw.ClearFocus();
+            (_held, _pulled) = (0, false);
+        }
+        _last = Pointer;
+        return _again;
+    }
+
+    internal void Trim() => _text.Trim();
+
+    public void Dispose() => NativeMemory.Free(_scrollbar);
+
+    // ---- Ids and what is open
+
+    /// <summary>The number of a thing with this id in the scope that is open.</summary>
+    public ulong IdOf(string name)
+    {
+        var hash = _scope;
+        foreach (var letter in name) hash = (hash ^ letter) * HashStep;
+        return hash;
+    }
+
+    private static ulong Sub(ulong id, uint number) => (id ^ number + 1) * HashStep;
+
+    private static UiColor Of(Color color) => Unsafe.BitCast<Color, UiColor>(color);
+
+    /// <summary>Opens a scope: ids within it are apart from the same ones elsewhere.</summary>
+    public Part Scope(string id)
+    {
+        var part = new Part(this, _depth, _scope);
+        _scope = IdOf(id);
+        return part;
+    }
+
+    public Part Scope(long id)
+    {
+        var part = new Part(this, _depth, _scope);
+        _scope = (_scope ^ (ulong)id) * HashStep ^ (ulong)id >> 7;
+        return part;
+    }
+
+    private Str Name(ulong id) => Str.Of(_text[id]);
+
+    private void Open(in Declaration declaration)
+    {
+        Raw.Open(declaration);
+        _depth++;
+    }
+
+    private void Close()
+    {
+        Raw.Close();
+        _depth--;
+    }
+
+    internal int Depth => _depth;
+    internal ulong ScopeNow => _scope;
+
+    /// <summary>Closes all that was opened since, so that a panel that failed half way leaves nothing open.</summary>
+    internal void CloseTo(int depth, ulong scope)
+    {
+        while (_depth > depth) Close();
+        _scope = scope;
+    }
+
+    private Part Opened(in Declaration declaration)
+    {
+        var part = new Part(this, _depth, _scope);
+        Open(declaration);
+        return part;
+    }
+
+    // ---- What is pointed at and pressed
+
+    private bool IsOver(ulong id) => Drag.Payload is null && Raw.IsPointerOver(_text[id]);
+    private bool IsWithin(ulong id) => Raw.IsPointerWithin(_text[id]);
+
+    /// <summary>Whether the pointer is over a thing of the last frame, or over something in it.</summary>
+    public bool IsPointedAt(string id) => IsWithin(IdOf(id));
+
+    /// <summary>Where a thing was in the last frame, in units.</summary>
+    public Box? BoxOf(string id) => BoxOf(IdOf(id));
+
+    private Box? BoxOf(ulong id) => Raw.BoxOf(_text[id], out var box)
+        ? new Box { X = box.X / Scale, Y = box.Y / Scale, Width = box.Width / Scale, Height = box.Height / Scale } : null;
+
+    /// <summary>Whether a thing was clicked: pressed, and let go of over it.</summary>
+    private bool Clicks(ulong id)
+    {
+        if (_input.Pressed && IsOver(id)) _held = id;
+        if (!_input.Released || _held != id || _pulled && !IsOver(id) || !IsOver(id)) return false;
+        Again();
+        return true;
+    }
+
+    private bool IsHeld(ulong id) => _held == id;
+
+    /// <summary>Whether it was clicked with the right button, for its menu.</summary>
+    public bool RightClicked(string id) => _input.RightPressed && IsWithin(IdOf(id));
+
+    // ---- Lying out
+
+    /// <summary>A part whose things stand beside each other.</summary>
+    /// <param name="height">Its height; 0 is as high as what is in it.</param>
+    /// <param name="gap">The room between its things.</param>
+    /// <param name="grow">Whether it takes what room is left along its parent.</param>
+    /// <param name="right">Whether its things stand at its right end.</param>
+    public Part Row(float height = 0, int gap = 6, int padding = 0, Color fill = default, bool grow = true, bool right = false, float width = 0, float round = 0) => Opened(new Declaration
+    {
+        Width = width > 0 ? Sizing.Fixed(width) : grow ? Sizing.Grow() : Sizing.Fit(), Height = height > 0 ? Sizing.Fixed(height) : Sizing.Fit(), Gap = (ushort)gap,
+        Padding = Padding.Xy((ushort)padding, 0), AlignY = AlignY.CenterY, AlignX = (byte)(right ? AlignX.Right : AlignX.Left), BackgroundColor = Of(fill), CornerRadius = Corners.All(round),
+    });
+
+    /// <summary>A part whose things stand below each other.</summary>
+    /// <param name="width">Its width; 0 takes the room there is.</param>
+    /// <param name="fills">Whether it takes all of the height too.</param>
+    public Part Column(float width = 0, int gap = 0, int padding = 0, Color fill = default, bool fills = false, float round = 0) => Opened(new Declaration
+    {
+        Direction = Direction.TopToBottom, Width = width > 0 ? Sizing.Fixed(width) : Sizing.Grow(), Height = fills ? Sizing.Grow() : Sizing.Fit(), Gap = (ushort)gap,
+        Padding = Padding.All((ushort)padding), BackgroundColor = Of(fill), CornerRadius = Corners.All(round), Clip = new Clip { Horizontal = true, NoDragScroll = true },
+    });
+
+    /// <summary>Things beside each other that go on in a new line where they do not fit.</summary>
+    public Part Wrapped(int gap = 6, int lineGap = 6, int padding = 0) => Opened(new Declaration
+    {
+        Width = Sizing.Grow(), Wrap = true, Gap = (ushort)gap, WrapGap = (ushort)lineGap, Padding = Padding.All((ushort)padding), AlignY = AlignY.CenterY,
+    });
+
+    /// <summary>A part with other room on each of its sides than its things have between them.</summary>
+    public Part Inset(int left, int top, int right, int bottom, bool fills = false) => Opened(new Declaration
+    {
+        Direction = Direction.TopToBottom, Width = Sizing.Grow(), Height = fills ? Sizing.Grow() : Sizing.Fit(),
+        Padding = new Padding { Left = (ushort)left, Top = (ushort)top, Right = (ushort)right, Bottom = (ushort)bottom },
+    });
+
+    /// <summary>Takes the room that is left, so that what follows stands at the end.</summary>
+    public void Spring() => Raw.Empty(new Declaration { Width = Sizing.Grow(), Height = Sizing.Grow() });
+
+    /// <summary>Room of a size, across and down.</summary>
+    public void Space(float size) => Raw.Empty(new Declaration { Width = Sizing.Fixed(size), Height = Sizing.Fixed(size) });
+
+    /// <summary>A line between groups of a bar.</summary>
+    public void Divider()
+    {
+        using (Row(18, 0, 4, grow: false)) Raw.Empty(new Declaration { Width = Sizing.Fixed(1), Height = Sizing.Fixed(18), BackgroundColor = Of(Shades.Line) });
+    }
+
+    /// <summary>A line across.</summary>
+    public void Rule() => Raw.Empty(new Declaration { Width = Sizing.Grow(), Height = Sizing.Fixed(1), BackgroundColor = Of(Shades.Line) });
+
+    // ---- Words, icons, pictures
+
+    /// <summary>Words on one line.</summary>
+    /// <param name="color">Their colour; that of ordinary words where it is left out.</param>
+    public void Text(string words, Color? color = null, bool strong = false, int size = 0) => Say(words, color ?? Shades.Text, strong ? StrongFont : PlainFont, size);
+
+    /// <summary>Words of less weight: units, hints, what is beside the point.</summary>
+    public void Quiet(string words) => Say(words, Shades.Quiet, PlainFont, TextSize);
+
+    /// <summary>Text in the face for code, whose letters are all as wide.</summary>
+    public void Code(string words, Color? color = null, int size = 0) => Say(words, color ?? Shades.Text, CodeFont, size);
+
+    /// <summary>Words that go on in new lines where they do not fit.</summary>
+    public void Paragraph(string words, Color? color = null, int size = 0)
+    {
+        using (Opened(new Declaration { Width = Sizing.Grow() }))
+            Raw.Text(_text[words], new TextStyle { Color = Of(color ?? Shades.Quiet), FontSize = (ushort)(size > 0 ? size : TextSize), Wrap = WrapMode.Words });
+    }
+
+    public void Title(string words) => Say(words, Shades.Text, StrongFont, 22);
+    public void Heading(string words) => Say(words, Shades.Text, StrongFont, Shades.HeadTextSize);
+
+    private void Say(string words, Color color, ushort font, int size)
+    {
+        if (words.Length > 0) Raw.Text(_text[words], new TextStyle { Color = Of(color), FontSize = (ushort)(size > 0 ? size : TextSize), Font = font, Wrap = WrapMode.None });
+    }
+
+    /// <summary>Words that give way: they take the room there is, and what does not fit is cut off.</summary>
+    public void Fitting(string words, Color? color = null, bool strong = false, bool centred = false, int size = 0)
+    {
+        Open(new Declaration { Width = Sizing.Grow(), AlignX = (byte)(centred ? AlignX.CenterX : AlignX.Left), Clip = new Clip { Horizontal = true, NoDragScroll = true } });
+        Say(words, color ?? Shades.Text, strong ? StrongFont : PlainFont, size);
+        Close();
+    }
+
+    /// <summary>An icon: one of the engine's <c>Icons</c>, or what a plugin's row names.</summary>
+    public void Icon(string? icon, Color? color = null, int size = IconSize)
+    {
+        Open(new Declaration { Width = Sizing.Fixed(size), Height = Sizing.Fixed(size), AlignX = AlignX.CenterX, AlignY = AlignY.CenterY });
+        if (!string.IsNullOrEmpty(icon)) Say(IconNames.Letter(icon), color ?? Shades.Quiet, IconFont, size);
+        Close();
+    }
+
+    /// <summary>A round spot, as beside what is not saved.</summary>
+    public void Spot(Color color, float size = 7) => Raw.Empty(new Declaration { Width = Sizing.Fixed(size), Height = Sizing.Fixed(size), CornerRadius = Corners.All(size / 2), BackgroundColor = Of(color) });
+
+    /// <summary>A picture, as large as asked for; 0 takes the room there is.</summary>
+    public void Picture(PictureId picture, float width = 0, float height = 0, float round = 0)
+    {
+        Open(new Declaration { Width = width > 0 ? Sizing.Fixed(width) : Sizing.Grow(), Height = height > 0 ? Sizing.Fixed(height) : Sizing.Grow() });
+        Paint(picture, round);
+        Close();
+    }
+
+    /// <summary>A picture over all of the open part.</summary>
+    private void Paint(PictureId picture, float round, bool covers = false)
+    {
+        if (picture.IsNone) return;
+        if (picture.Opaque)
+        {
+            Raw.Empty(new Declaration { Width = Sizing.Grow(), Height = Sizing.Grow(), Custom = PictureStore.FirstCustom + (uint)picture.Number });
+            return;
+        }
+        var (width, height) = Pictures.SizeOf(picture);
+        var image = new UiImage { Texture = (uint)picture.Number };
+        var shape = height > 0 ? (float)width / height : 1;
+        Raw.Empty(new Declaration
+        {
+            Width = Sizing.Grow(), Height = Sizing.Grow(), Contain = covers ? 0 : shape, Cover = covers ? shape : 0, CornerRadius = Corners.All(round), Image = &image,
+        });
+    }
+
+    /// <summary>A small word with a ground of its own: keys, counts, marks.</summary>
+    public void Badge(string words, Color? color = null, Color? fill = null)
+    {
+        using (Opened(new Declaration { Padding = Padding.Xy(5, 1), CornerRadius = Corners.All(3), BackgroundColor = Of(fill ?? Shades.Raised) })) Say(words, color ?? Shades.Quiet, PlainFont, SmallTextSize);
+    }
+
+    /// <summary>A line between two points of the open part, over what is in it.</summary>
+    public void Line(Vector2 from, Vector2 to, float width, Color color)
+    {
+        var way = to - from;
+        var turn = new Rotation { Radians = MathF.Atan2(way.Y, way.X), Pivot = new Vector2(0, 0.5f) };
+        var place = new Floating { Attach = Attach.Parent, Offset = from - new Vector2(0, width / 2), Clip = FloatClip.LikeChildren };
+        Raw.Empty(new Declaration
+        {
+            Width = Sizing.Fixed(way.Length()), Height = Sizing.Fixed(width), BackgroundColor = Of(color), CornerRadius = Corners.All(width / 2), RotateShape = &turn, Floating = &place, Passthrough = true,
+        });
+    }
+
+    /// <summary>Words on a plate at a place of the open part, as over a view.</summary>
+    public Part Plate(float x, float y)
+    {
+        var place = new Floating { Attach = Attach.Parent, Offset = new Vector2(x, y), Clip = FloatClip.LikeChildren };
+        return Opened(new Declaration { Floating = &place, Padding = Padding.Xy(9, 4), Gap = 8, AlignY = AlignY.CenterY, CornerRadius = Corners.All(Shades.SmallRound), BackgroundColor = Of(Shades.Plate) });
+    }
+}

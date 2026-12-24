@@ -8,6 +8,11 @@
     <Using Include="Fluxion.Core.Graphics.Color" Alias="Color" />
     <!-- The look every other one can stand on is always there, even where no file is. -->
     <EmbeddedResource Include="../../Data/Themes/dark.json" LogicalName="Fluxion.Workbench.dark.json" />
+    <EmbeddedResource Include="../../Data/Shaders/*.fxs" LogicalName="Fluxion.Workbench.%(Filename)%(Extension)" />
+    <!-- The face of the words, under the SIL Open Font Licence, whose text lies beside it. -->
+    <EmbeddedResource Include="$(FluxionEngine)Code/Tools/ProjectWizard/Fonts/Inter-*.*" LogicalName="Fluxion.Workbench.%(Filename)%(Extension)" />
+    <!-- The looks, keys and layouts that come along: a plugin without code, beside the program. -->
+    <Content Include="../../Data/**" LinkBase="Basics" CopyToOutputDirectory="PreserveNewest" />
     <InternalsVisibleTo Include="Fluxion.Workbench.Tests" />
     <ProjectReference Include="$(FluxionEngine)Code/Engine/Core/Fluxion.Core.csproj" />
     <ProjectReference Include="$(FluxionEngine)Code/EnginePlugins/UI/Fluxion.Interface.csproj" />

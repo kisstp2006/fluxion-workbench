@@ -1,0 +1,227 @@
+// SPDX-License-Identifier: MIT OR Apache-2.0
+using System.Numerics;
+using Fluxion.RendererCore.UI;
+
+namespace Fluxion.Workbench.Interface;
+
+public sealed unsafe partial class PanelUi
+{
+    /// <summary>The parts that scroll, the inner ones after those they are in.</summary>
+    private readonly List<ulong> _scrolls = [];
+
+    /// <summary>A part whose things go below each other and scroll where there is no room for all.</summary>
+    /// <param name="across">It scrolls sideways too.</param>
+    public Part Scroll(string id, int padding = 0, int gap = 0, bool across = false)
+    {
+        var number = IdOf(id);
+        _scrolls.Add(number);
+        return Opened(new Declaration
+        {
+            Id = Name(number), Direction = Direction.TopToBottom, Width = Sizing.Grow(), Height = Sizing.Grow(), Padding = Padding.All((ushort)padding), Gap = (ushort)gap,
+            Clip = new Clip { Vertical = true, Horizontal = true, ScrollY = true, ScrollX = across, NoDragScroll = true, Scrollbar = _scrollbar },
+        });
+    }
+
+    /// <summary>The numbers of those rows of a long list that are in sight; the rest is only room. All rows are as high.
+    /// <code>foreach (var index in ui.Rows("all", things.Count)) using (ui.TreeRow(…)) { }</code></summary>
+    public RowList Rows(string id, int count, float height = 0, int gap = 0) => new(this, id, count, height > 0 ? height : Shades.RowHeight, 1, gap, 0);
+
+    /// <summary>The same for tiles, as many beside each other as fit.</summary>
+    /// <param name="width">How wide a tile is.</param>
+    /// <param name="height">How high one is, with its name.</param>
+    public RowList Tiles(string id, int count, float width = 104, float height = 0, int gap = 10)
+    {
+        var room = (BoxOf(IdOf(id))?.Width ?? WindowSize.X) + gap;
+        return new(this, id, count, height > 0 ? height : MathF.Round(width * 0.8f) + 22, Math.Max(1, (int)(room / (width + gap))), gap, gap);
+    }
+
+    /// <summary>Scrolls a list so that a row of it is in sight.</summary>
+    public void Reveal(string id, int index, float height = 0)
+    {
+        height = height > 0 ? height : Shades.RowHeight;
+        if (!Raw.ScrollOf(_text[IdOf(id)], out var scroll)) return;
+        var (top, bottom, seen) = (index * height * Scale, (index + 1) * height * Scale, scroll.Viewport.Height);
+        if (top < scroll.Position.Y) Raw.ScrollTo(_text[IdOf(id)], 0, top);
+        else if (bottom > scroll.Position.Y + seen) Raw.ScrollTo(_text[IdOf(id)], 0, bottom - seen);
+        Again();
+    }
+
+    /// <summary>Scrolls what is under the pointer. True where something could move.</summary>
+    internal bool Wheel(Vector2 pixels)
+    {
+        for (var index = _scrolls.Count - 1; index >= 0; index--)
+        {
+            var name = _text[_scrolls[index]];
+            if (!Raw.IsPointerWithin(name) || !Raw.ScrollOf(name, out var scroll)) continue;
+            if ((!scroll.ScrollY || scroll.Content.Height <= scroll.Viewport.Height) && (!scroll.ScrollX || scroll.Content.Width <= scroll.Viewport.Width)) continue;
+            Raw.ScrollBy(name, pixels.X, pixels.Y);
+            return true;
+        }
+        return false;
+    }
+
+    /// <summary>Goes through the rows of a list that are in sight, and holds the list open for them.</summary>
+    public ref struct RowList
+    {
+        private const int Spare = 2;
+
+        private readonly PanelUi _ui;
+        private readonly Part _list;
+        private readonly int _count, _across, _rowEnd, _sideGap;
+        private readonly float _height;
+        private int _index;
+        private bool _inRow;
+
+        internal RowList(PanelUi ui, string id, int count, float height, int across, int gap, int sideGap)
+        {
+            (_ui, _count, _across, _height, _sideGap) = (ui, count, across, height + gap, sideGap);
+            var rows = (count + across - 1) / across;
+            var (first, seen) = (0, ui.WindowSize.Y);
+            if (ui.Raw.ScrollOf(ui._text[ui.IdOf(id)], out var scroll)) (first, seen) = ((int)(scroll.Position.Y / ui.Scale / _height), scroll.Viewport.Height / ui.Scale);
+            first = Math.Clamp(first, 0, Math.Max(0, rows - 1));
+            _rowEnd = Math.Min(rows, first + (int)MathF.Ceiling(seen / _height) + Spare);
+            _list = ui.Scroll(id);
+            Room(first);
+            _index = first * across - 1;
+        }
+
+        private readonly void Room(int rows)
+        {
+            if (rows > 0) _ui.Raw.Empty(new Declaration { Width = Sizing.Fixed(1), Height = Sizing.Fixed(rows * _height) });
+        }
+
+        public readonly RowList GetEnumerator() => this;
+        public readonly int Current => _index;
+
+        public bool MoveNext()
+        {
+            _index++;
+            if (_index < _count && _index < _rowEnd * _across)
+            {
+                if (_across == 1) return true;
+                if (_index % _across != 0) return true;
+                if (_inRow) _ui.Close();
+                _ui.Open(new Declaration { Width = Sizing.Grow(), Height = Sizing.Fixed(_height), Gap = (ushort)_sideGap });
+                return _inRow = true;
+            }
+            if (_inRow) _ui.Close();
+            _inRow = false;
+            Room((_count + _across - 1) / _across - _rowEnd);
+            return false;
+        }
+
+        public readonly void Dispose() => _list.Dispose();
+    }
+
+    // ---- Dragging things
+
+    private const float CarryStart = 5;
+    /// <summary>What would take the thing that is carried, to be marked in the next frame.</summary>
+    private ulong _dropTarget;
+    private ulong _dropFound;
+
+    /// <summary>Lets a thing that was just drawn be dragged away.</summary>
+    /// <param name="payload">What is carried; made only when it is.</param>
+    public void Drags(string id, Func<object> payload, string label, string? icon = null)
+    {
+        if (!IsHeld(IdOf(id)) || !PointerDown || Drag.Payload is not null || Vector2.Distance(Pointer, _heldAt) < CarryStart) return;
+        Drag.Start(payload(), label, icon);
+        _held = 0;
+        Again();
+    }
+
+    /// <summary>Takes a thing that is dropped on one that was just drawn, a field, a row, a tile or a part with an id.</summary>
+    /// <param name="takes">Whether this one is wanted; all of the type are where it is left out.</param>
+    /// <returns>Whether it was dropped here now.</returns>
+    public bool Drops<T>(string id, out T dropped, Func<T, bool>? takes = null) where T : notnull
+    {
+        dropped = default!;
+        var number = IdOf(id);
+        if (Drag.Payload is not T payload || !IsWithin(number) || takes?.Invoke(payload) == false) return false;
+        if (!PointerReleased)
+        {
+            _dropFound = number;
+            return false;
+        }
+        dropped = payload;
+        Drag.Cancel();
+        Again();
+        return true;
+    }
+
+    /// <summary>A part that things can be dropped on, as a whole view.</summary>
+    public Part DropArea(string id)
+    {
+        var number = IdOf(id);
+        return Opened(new Declaration
+        {
+            Id = Name(number), Direction = Direction.TopToBottom, Width = Sizing.Grow(), Height = Sizing.Grow(), Border = _dropTarget == number ? new Border { Color = Of(Shades.Accent), Width = Padding.All(2) } : default,
+        });
+    }
+
+    private void EndDrag()
+    {
+        if (_dropFound != _dropTarget) Again();
+        (_dropTarget, _dropFound) = (_dropFound, 0);
+        Drag.IsTaken = _dropTarget != 0;
+        if (Drag.Payload is null) return;
+        if (PointerReleased || !PointerDown) Again();
+        if (PointerReleased || !PointerDown) Drag.Cancel();
+    }
+
+    /// <summary>What is carried, beside the pointer.</summary>
+    internal void DrawCarried()
+    {
+        if (Drag.Payload is null) return;
+        var place = new Floating { Attach = Attach.Root, Offset = Pointer + new Vector2(14, 12), ZIndex = Layer.Dragged };
+        using (Opened(new Declaration
+        {
+            Floating = &place, Height = Sizing.Fixed(26), Padding = Padding.Xy(8, 0), Gap = 6, AlignY = AlignY.CenterY, CornerRadius = Corners.All(Shades.FieldRound), BackgroundColor = Of(Shades.Menu), Passthrough = true,
+            Border = new Border { Color = Of(Drag.IsTaken ? Shades.Accent : Shades.Line), Width = Padding.All(1) },
+        }))
+        {
+            if (Drag.Icon is not null) Icon(Drag.Icon);
+            Say(Drag.Label, Shades.Text, PlainFont, TextSize);
+        }
+    }
+
+    // ---- Hints
+
+    private const double TipAfter = 0.5;
+    private const float TipWidth = 360;
+    private ulong _tip;
+    private double _tipSince;
+    private string? _tipWords;
+
+    /// <summary>Says what a thing just drawn is for, once the pointer rests on it.</summary>
+    public void Tip(string id, string words) => TipOf(IdOf(id), words);
+
+    private void TipOf(ulong id, string? words)
+    {
+        if (string.IsNullOrEmpty(words) || !IsOver(id) || PointerDown || _popup != 0) return;
+        if (_tip != id) (_tip, _tipSince) = (id, Now);
+        _tipWords = words;
+    }
+
+    /// <summary>The hint for what the pointer rests on, over all else.</summary>
+    internal void DrawTip()
+    {
+        if (_tipWords is not { } words)
+        {
+            _tip = 0;
+            return;
+        }
+        _tipWords = null;
+        if (Now - _tipSince < TipAfter)
+        {
+            Wake(TipAfter - (Now - _tipSince) + 0.01);
+            return;
+        }
+        var place = new Floating { Attach = Attach.Root, Offset = Pointer + new Vector2(0, 20), ZIndex = Layer.Toast, KeepOnScreen = true };
+        using (Opened(new Declaration
+        {
+            Floating = &place, Width = Sizing.Fit(0, TipWidth), Padding = Padding.Xy(9, 5), CornerRadius = Corners.All(Shades.FieldRound), BackgroundColor = Of(Shades.Menu), Passthrough = true,
+            Border = new Border { Color = Of(Shades.Line), Width = Padding.All(1) }, Shadow = new Shadow { Color = Of(Shades.Shadow), Blur = 12, Offset = new Vector2(0, 3) },
+        })) Raw.Text(_text[words], new TextStyle { Color = Of(Shades.Text), FontSize = (ushort)TextSize });
+    }
+}

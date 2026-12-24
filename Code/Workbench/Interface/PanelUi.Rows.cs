@@ -1,0 +1,221 @@
+// SPDX-License-Identifier: MIT OR Apache-2.0
+using System.Numerics;
+using Fluxion.Core.Graphics;
+using Fluxion.RendererCore.UI;
+
+namespace Fluxion.Workbench.Interface;
+
+/// <summary>How the row of a field is marked.</summary>
+public readonly record struct FieldLook
+{
+    /// <summary>Its value is another than it comes with: a dot stands behind the name. A click on that asks for a reset.</summary>
+    public bool Changed { get; init; }
+    /// <summary>A bar at its left in this colour, as for what differs from a prefab.</summary>
+    public Color? Mark { get; init; }
+    public string? Tip { get; init; }
+    /// <summary>How deep it lies in others.</summary>
+    public int Depth { get; init; }
+}
+
+/// <summary>How a row of a tree is.</summary>
+public readonly record struct TreeLook
+{
+    public int Depth { get; init; }
+    public bool HasChildren { get; init; }
+    public bool IsOpen { get; init; }
+    public bool IsPicked { get; init; }
+    public string? Icon { get; init; }
+    public Color? IconColor { get; init; }
+    /// <summary>The colour of its name; that of ordinary words where it is left out.</summary>
+    public Color? Color { get; init; }
+    /// <summary>It is there but not seen, as what is hidden.</summary>
+    public bool IsDim { get; init; }
+}
+
+/// <summary>A row that is open for more at its end, and what was done with it.</summary>
+public readonly struct RowPart(Part part, bool clicked, bool toggled, bool doubleClicked, bool rightClicked, bool isPointedAt) : IDisposable
+{
+    public bool Clicked { get; } = clicked;
+    /// <summary>Its arrow was clicked.</summary>
+    public bool Toggled { get; } = toggled;
+    public bool DoubleClicked { get; } = doubleClicked;
+    public bool RightClicked { get; } = rightClicked;
+    /// <summary>The pointer is over it, for icons that show only then.</summary>
+    public bool IsPointedAt { get; } = isPointedAt;
+
+    public void Dispose() => part.Dispose();
+}
+
+/// <summary>A card with a head that folds, open for its rows where <see cref="IsOpen"/>.</summary>
+public readonly struct SectionPart(Part part, bool isOpen, bool switched, bool wantsMenu) : IDisposable
+{
+    public bool IsOpen { get; } = isOpen;
+    /// <summary>Its switch was clicked.</summary>
+    public bool Switched { get; } = switched;
+    /// <summary>The three dots were clicked, or the head with the right button.</summary>
+    public bool WantsMenu { get; } = wantsMenu;
+
+    public void Dispose() => part.Dispose();
+}
+
+public sealed unsafe partial class PanelUi
+{
+    private const float NameShare = 0.4f;
+    private float FieldRowHeight => Shades.RowHeight + 2;
+    private float SectionHeadHeight => Shades.RowHeight + 4;
+    private int Indent => Shades.Indent;
+
+    private readonly Dictionary<ulong, bool> _folds = [];
+
+    /// <summary>The dot of the last field's row was clicked: it is to have the value it comes with.</summary>
+    public bool WantsReset { get; private set; }
+
+    /// <summary>A row with a name and room for a field: <c>using (ui.Field("Reach")) ui.Number("reach", ref reach);</c>.</summary>
+    public Part Field(string name, FieldLook look = default)
+    {
+        var number = Sub(IdOf(name), 6);
+        var row = Opened(new Declaration
+        {
+            Id = Name(number), Width = Sizing.Grow(), Height = Sizing.Fit(FieldRowHeight), Padding = new Padding { Left = (ushort)(10 + look.Depth * Indent), Right = 8, Top = 1, Bottom = 1 }, AlignY = AlignY.CenterY,
+        });
+        if (look.Mark is { } mark)
+        {
+            var place = new Floating { Attach = Attach.Parent, Offset = new Vector2(0, 3), Clip = FloatClip.LikeChildren };
+            unsafe { Raw.Empty(new Declaration { Width = Sizing.Fixed(3), Height = Sizing.Fixed(20), BackgroundColor = Of(mark), Floating = &place, Passthrough = true }); }
+        }
+        var words = Sub(number, 1);
+        WantsReset = false;
+        using (Opened(new Declaration { Id = Name(words), Width = Sizing.Percent(NameShare), Gap = 5, AlignY = AlignY.CenterY, Clip = new Clip { Horizontal = true, NoDragScroll = true } }))
+        {
+            Say(name, Shades.Quiet, PlainFont, TextSize);
+            if (look.Changed)
+            {
+                var dot = Sub(number, 2);
+                WantsReset = Clicks(dot);
+                using (Opened(new Declaration { Id = Name(dot), Width = Sizing.Fixed(11), Height = Sizing.Fixed(16), AlignX = AlignX.CenterX, AlignY = AlignY.CenterY, Capture = true, Cursor = Cursor.PointingHand })) Spot(IsOver(dot) ? Shades.Accent : Shades.Text, 5);
+            }
+        }
+        TipOf(words, look.Tip);
+        Open(new Declaration { Width = Sizing.Grow(), Gap = 4, AlignY = AlignY.CenterY });
+        return row;
+    }
+
+    /// <summary>A card with a head: <c>using var place = ui.Section("place", "Place", Icons.Move); if (place.IsOpen) …</c>.</summary>
+    public SectionPart Section(string id, string title, string? icon = null, bool opens = true, bool menu = true)
+    {
+        var on = false;
+        return Section(id, title, icon, ref on, false, opens, menu);
+    }
+
+    /// <summary>The same with a switch in its head, for what can be off.</summary>
+    public SectionPart Section(string id, string title, string? icon, ref bool on, bool opens = true, bool menu = true) => Section(id, title, icon, ref on, true, opens, menu);
+
+    private SectionPart Section(string id, string title, string? icon, ref bool on, bool hasSwitch, bool opens, bool menu)
+    {
+        var number = IdOf(id);
+        var isOpen = _folds.GetValueOrDefault(number, opens);
+        if (Clicks(number)) _folds[number] = isOpen = !isOpen;
+        var (switched, wantsMenu) = (false, _input.RightPressed && IsWithin(number));
+        var outer = Inset(8, 0, 8, 8);
+        Open(new Declaration { Direction = Direction.TopToBottom, Width = Sizing.Grow(), BackgroundColor = Of(Shades.Card), CornerRadius = Corners.All(Shades.Round), Border = EdgeOf(true, Shades.Edges ? Shades.Line : null) });
+        using (Opened(new Declaration
+        {
+            Id = Name(number), Width = Sizing.Grow(), Height = Sizing.Fixed(SectionHeadHeight), Padding = Padding.Xy(8, 0), Gap = 7, AlignY = AlignY.CenterY, Capture = true, BackgroundColor = Of(IsWithin(number) ? Color.Mix(Shades.CardHead, Shades.Hover, 0.5f) : Shades.CardHead),
+            CornerRadius = isOpen ? new Corners { TopLeft = Shades.Round, TopRight = Shades.Round } : Corners.All(Shades.Round),
+        }))
+        {
+            Icon(isOpen ? Icons.ChevronDown : Icons.ChevronRight, Shades.Quiet);
+            if (icon is not null) Icon(icon, Shades.Accent);
+            Fitting(title, strong: true);
+            if (hasSwitch) switched = Switch(Sub(number, 1), ref on, false, true);
+            if (menu) wantsMenu |= Mark(Sub(number, 2), Icons.MenuVertical, null, null);
+        }
+        if (isOpen) Open(new Declaration { Direction = Direction.TopToBottom, Width = Sizing.Grow(), Padding = Padding.Xy(0, 4) });
+        return new(outer, isOpen, switched, wantsMenu);
+    }
+
+    /// <summary>A line that folds what is under it, as "More (7)". True while that is open.</summary>
+    public bool Fold(string id, string words, bool opens = false)
+    {
+        var number = IdOf(id);
+        var isOpen = _folds.GetValueOrDefault(number, opens);
+        if (Clicks(number)) _folds[number] = isOpen = !isOpen;
+        using (Opened(new Declaration { Id = Name(number), Width = Sizing.Grow(), Height = Sizing.Fixed(FieldRowHeight), Padding = Padding.Xy(10, 0), Gap = 0, AlignY = AlignY.CenterY, Capture = true }))
+        {
+            Icon(isOpen ? Icons.ChevronDown : Icons.ChevronRight);
+            Say(words, IsOver(number) ? Shades.Text : Shades.Quiet, PlainFont, TextSize);
+        }
+        return isOpen;
+    }
+
+    // ---- Rows of lists and trees
+
+    /// <summary>A row of a list, open for what stands in it.</summary>
+    public RowPart ListRow(string id, bool picked = false, float height = 0, int padding = 8, int gap = 6) => RowOf(IdOf(id), picked, height, padding, gap, false);
+
+    private RowPart RowOf(ulong number, bool picked, float height, int left, int gap, bool toggled)
+    {
+        height = height > 0 ? height : Shades.RowHeight;
+        var (isPointedAt, clicked) = (IsWithin(number) && Drag.Payload is null && _popup == 0, Clicks(number));
+        var isTarget = _dropTarget == number;
+        var row = Opened(new Declaration
+        {
+            Id = Name(number), Width = Sizing.Grow(), Height = Sizing.Fixed(height), Padding = new Padding { Left = (ushort)left, Right = 8 }, Gap = (ushort)gap, AlignY = AlignY.CenterY, Capture = true, Clip = new Clip { Horizontal = true, NoDragScroll = true },
+            BackgroundColor = Of(picked ? Shades.Picked : isPointedAt ? Shades.Hover : default), Border = isTarget ? new Border { Color = Of(Shades.Accent), Width = Padding.All(1) } : default,
+        });
+        if (picked) PickedEdge(height);
+        return new(row, clicked, toggled, _input.DoubleClicked && IsOver(number), _input.RightPressed && IsWithin(number), isPointedAt);
+    }
+
+    private unsafe void PickedEdge(float height)
+    {
+        var place = new Floating { Attach = Attach.Parent, Clip = FloatClip.LikeChildren };
+        Raw.Empty(new Declaration { Width = Sizing.Fixed(2), Height = Sizing.Fixed(height), BackgroundColor = Of(Shades.Accent), Floating = &place, Passthrough = true });
+    }
+
+    /// <summary>A row of a tree. What is drawn while it is open stands at its right end.</summary>
+    public RowPart TreeRow(string id, string name, TreeLook look = default)
+    {
+        var number = IdOf(id);
+        var toggled = look.HasChildren && Clicks(Sub(number, 1));
+        var row = RowOf(number, look.IsPicked, 0, 8 + look.Depth * Indent, 6, toggled);
+        if (look.HasChildren)
+            using (Opened(new Declaration { Id = Name(Sub(number, 1)), Capture = true })) Icon(look.IsOpen ? Icons.ChevronDown : Icons.ChevronRight, Shades.Off, 12);
+        else Space(12);
+        if (look.Icon is not null) Icon(look.Icon, look.IsDim ? Shades.Off : look.IconColor);
+        Fitting(name, look.IsDim ? Shades.Off : look.Color ?? Shades.Text);
+        return row;
+    }
+
+    // ---- Tiles
+
+    /// <summary>A picture with a name under it, as of a file.</summary>
+    /// <param name="picture">What it shows; its icon where there is none.</param>
+    /// <param name="family">The colour of the stripe under the picture, which says what kind it is.</param>
+    public RowPart Tile(string id, string name, PictureId picture = default, string? icon = null, Color? family = null, bool picked = false, float width = 104)
+    {
+        var number = IdOf(id);
+        var clicked = Clicks(number);
+        var isPointedAt = IsWithin(number) && Drag.Payload is null;
+        var height = MathF.Round(width * 0.8f);
+        var tile = Opened(new Declaration { Id = Name(number), Width = Sizing.Fixed(width), Direction = Direction.TopToBottom, Gap = 4, Capture = true });
+        using (Opened(new Declaration
+        {
+            Width = Sizing.Grow(), Height = Sizing.Fixed(height), CornerRadius = Corners.All(4), BackgroundColor = Of(isPointedAt ? Color.Mix(Shades.Well, Shades.Hover, 0.6f) : Shades.Well), AlignX = AlignX.CenterX, AlignY = AlignY.CenterY,
+            Border = picked || _dropTarget == number ? new Border { Color = Of(Shades.Accent), Width = Padding.All(2), Position = BorderPosition.Outside } : default,
+        }))
+        {
+            if (!picture.IsNone) Paint(picture, 4);
+            else if (icon is not null) Icon(icon, Shades.Quiet, (int)(width * 0.38f));
+            FamilyStripe(family ?? Shades.Off, width, height);
+        }
+        Fitting(name, centred: true);
+        return new(tile, clicked, false, _input.DoubleClicked && IsOver(number), _input.RightPressed && IsWithin(number), isPointedAt);
+    }
+
+    private unsafe void FamilyStripe(Color color, float width, float height)
+    {
+        var place = new Floating { Attach = Attach.Parent, Offset = new Vector2(0, height - 3), Clip = FloatClip.LikeChildren };
+        Raw.Empty(new Declaration { Width = Sizing.Fixed(width), Height = Sizing.Fixed(3), CornerRadius = new Corners { BottomLeft = 3, BottomRight = 3 }, BackgroundColor = Of(color), Floating = &place, Passthrough = true });
+    }
+}
