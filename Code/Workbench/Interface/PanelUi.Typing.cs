@@ -76,12 +76,16 @@ public sealed unsafe partial class PanelUi
     }
 
     /// <summary>A field to look for something in, which finds with each letter.</summary>
-    public bool Search(string id, ref string words, string hint, float width = 0, float height = 24)
+    public bool Search(string id, ref string words, string hint, float width = 0, float height = 24) => Search(id, ref words, hint, out _, width, height);
+
+    /// <summary>The same, which tells too whether Enter was pressed in it, that takes the first thing found.</summary>
+    public bool Search(string id, ref string words, string hint, out bool isEntered, float width = 0, float height = 24)
     {
         var number = IdOf(id);
         var isTyping = _typing == number;
         if (!isTyping && WantsTyping(number)) isTyping = StartTyping(number, words);
         var changed = false;
+        isEntered = isTyping && _fill is null && Raw.TextSubmitted(_text[Sub(number, InputPart)]);
         using (FieldBox(number, isTyping, width, height, false, false, Cursor.Ibeam))
         {
             Icon(Fluxion.Core.Graphics.Icons.Search, Shades.Off);

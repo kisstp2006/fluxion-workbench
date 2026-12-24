@@ -74,6 +74,7 @@ static class ShellFaultTests
             FaultsAreTold(shell, main);
             ButtonsAndKeys(shell, main);
             FieldMenu(shell, main);
+            SearchEntered(shell, main);
             Pictures(shell, main, Path.Combine(folder, "picture.png"));
             Lists(shell, main);
 
@@ -242,6 +243,33 @@ static class ShellFaultTests
         Frames(shell);
         main.Also = null;
         Check.Same(asked, 1);
+    }
+
+    /// <summary>Enter in a field that looks for something is told once, with all that was typed.</summary>
+    private static void SearchEntered(Shell shell, MainPanel main)
+    {
+        var (wanted, taken, isNew) = ("", new List<string>(), true);
+        main.Also = ui =>
+        {
+            using (ui.Row(width: 200))
+            {
+                ui.Search("find", ref wanted, "", out var isEntered);
+                if (isNew) ui.TypeInto("find");
+                isNew = false;
+                if (isEntered) taken.Add(wanted);
+            }
+        };
+        shell.Redraw();
+        Frames(shell);
+        foreach (var letter in "sway") shell.Typed(letter.ToString());
+        Frames(shell);
+        Check.Same(taken.Count, 0, "before Enter");
+        shell.KeyTurned(Key.Enter, KeyAction.Press);
+        Frames(shell);
+        shell.KeyTurned(Key.Enter, KeyAction.Release);
+        Frames(shell);
+        main.Also = null;
+        Check.Same(string.Join(' ', taken), "sway", "what Enter took");
     }
 
     private static void Pictures(Shell shell, MainPanel main, string file)
