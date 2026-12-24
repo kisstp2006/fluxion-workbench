@@ -122,6 +122,8 @@ public interface IViewPlacing
     /// <see cref="PutBox"/>; else it is scaled.</summary>
     bool HasSize => false;
     void PutBox(ISceneEdit edit, in ViewBounds box) { }
+    /// <summary>What a person is told who would move it where something else gives it its place, as a row its controls; null where it can be moved.</summary>
+    string? WhyItStays => null;
     /// <summary>Writes only what is another than before.</summary>
     void Put(ISceneEdit edit, in ViewPlace place);
 }
@@ -162,6 +164,9 @@ public abstract class ViewLook : IDisposable
     /// is nothing to draw yet, and the first picture is not held up then.</summary>
     public virtual void Prepare(IView view) { }
 
+    /// <summary>Whether things can be turned in it. Where they cannot, the tool for it is not offered.</summary>
+    public virtual bool CanTurn => true;
+
     /// <summary>What is under a point, the nearest first, hidden things left out.</summary>
     public abstract IReadOnlyList<ViewHit> PickAt(IView view, Vector2 point);
 
@@ -170,6 +175,9 @@ public abstract class ViewLook : IDisposable
 
     /// <summary>The room an entity takes in the world, without what hangs from it; null for one that is nowhere.</summary>
     public abstract ViewBounds? BoundsOf(IView view, Guid entity);
+
+    /// <summary>The same without the room that one with no shape of its own is given to be looked at, as a lamp; null for such a one.</summary>
+    public virtual ViewBounds? ShapeOf(IView view, Guid entity) => BoundsOf(view, entity);
 
     public abstract ViewRay RayAt(IView view, Vector2 point);
 
@@ -199,6 +207,9 @@ public abstract class ViewLook : IDisposable
 
     /// <summary>How high the next thing below a box is, for it to be let down there; null where there is none, as in a flat look.</summary>
     public virtual float? FloorBelow(IView view, Guid entity, ViewBounds bounds) => null;
+
+    /// <summary>The same for many at once, as all that is picked, each as if the others stood where they do now.</summary>
+    public virtual IReadOnlyList<float?> FloorsBelow(IView view, IReadOnlyList<(Guid Entity, ViewBounds Bounds)> things) => [.. things.Select(thing => FloorBelow(view, thing.Entity, thing.Bounds))];
 
     /// <summary>Shows what is picked, over the picture that is done.</summary>
     /// <param name="target">The picture, for a look that draws there by itself.</param>
@@ -346,6 +357,8 @@ public interface IViewPen
     void Triangle(Vector3 a, Vector3 b, Vector3 c, Color colour);
     /// <summary>A triangle in the view.</summary>
     void Triangle(Vector2 a, Vector2 b, Vector2 c, Color colour);
+    /// <summary>A slice of a round area in the view, whose edge from <paramref name="from"/> to <paramref name="to"/> is smooth.</summary>
+    void Slice(Vector2 middle, Vector2 from, Vector2 to, Color colour) => Triangle(middle, from, to, colour);
     /// <summary>A line in the view.</summary>
     void Line(Vector2 from, Vector2 to, Color colour, float width = 1);
     void Fill(PixelBox box, Color colour);
@@ -359,4 +372,11 @@ public interface IViewPen
     void Text(Vector2 at, string words, Color colour);
     void Icon(Vector2 at, string icon, Color colour, float size = 16);
     Color Ink(string name);
+}
+
+/// <summary>The sizes of a player's screen that a look offers to see the game on.</summary>
+public static class ScreenSizes
+{
+    public static readonly IReadOnlyList<(int Width, int Height)> Usual = [(1280, 720), (1920, 1080), (2560, 1440), (3840, 2160), (1280, 800), (2560, 1080), (1024, 768), (390, 844), (844, 390)];
+    public static string Written((int Width, int Height) size) => $"{size.Width} × {size.Height}";
 }

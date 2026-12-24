@@ -78,6 +78,13 @@ public interface IFieldEdits
     /// <summary>Whether a thing is to be pointed at for this field.</summary>
     bool IsPointing(FieldRow row);
 
+    /// <summary>The field that a person types in or drags now, for what shows something of it elsewhere, as a view a lamp's reach; null for none.</summary>
+    FieldRow? InHand => null;
+    event Action? InHandChanged { add { } remove { } }
+
+    /// <summary>To be told of each field that is drawn, whether it is typed in or dragged (<see cref="PanelUi.IsWorkedIn"/>).</summary>
+    void Hold(FieldRow row, bool isInHand) { }
+
     /// <summary>To be asked at the end of each frame of a panel that draws fields: a drag that ended is then a step, and whatever else
     /// is changed next is another.</summary>
     void EndIfDone(PanelUi ui) { }
@@ -176,8 +183,9 @@ public sealed class FieldRow
     public double? Step => Number("range.step") is > 0 and var step ? step : null;
     public bool Has(string hint) => Field.Hints.Keys.Any(name => name == hint || name.StartsWith(hint + ".", StringComparison.Ordinal));
 
-    /// <summary>What a shown number is times the kept one: an angle is kept in radians and shown in degrees, and so is how fast one turns.</summary>
-    public double Shown => Unit is "°" or "°/s" ? HalfTurn / Math.PI : 1;
+    /// <summary>What a shown number is times the kept one: an angle is kept in radians and shown in degrees, and so is how fast one turns. A cone is
+    /// kept from its middle to its edge and shown from edge to edge, as it is seen.</summary>
+    public double Shown => Unit is "°" or "°/s" ? HalfTurn / Math.PI * (Field.Hints.GetValueOrDefault("handle") == "Cone" ? 2 : 1) : 1;
 
     /// <summary>The rows of a group's own fields.</summary>
     public IReadOnlyList<FieldRow> Inner() => [.. Field.Fields.Select(field => new FieldRow(Owner, Entities, PathOf(Field.Key), field, this))];

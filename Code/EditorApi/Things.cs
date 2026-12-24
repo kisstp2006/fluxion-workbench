@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
+using System.Runtime.CompilerServices;
 using Fluxion.Core.Graphics;
 using Fluxion.Plugins.Kernel;
 using Fluxion.Plugins.Scripting;
@@ -122,6 +123,9 @@ public sealed class PartLooks
     public string TitleOf(string part, FieldRow field) => _rows.GetValueOrDefault(part) is { } row
         && (_words.Find($"{row.Id}.{field.Field.Key}") ?? _words.Find($"{row.PluginId}.field.{field.Field.Key}")) is { } title ? title : field.Title;
 
+    /// <summary>The same for a field by its key, where there is no row of it.</summary>
+    public string TitleOf(string part, string key) => (_rows.GetValueOrDefault(part) is { } row ? _words.Find($"{row.Id}.{key}") ?? _words.Find($"{row.PluginId}.field.{key}") : null) ?? FieldRow.TitleOf(key);
+
     /// <summary>The name of one value of a choice.</summary>
     public string TitleOf(string part, ChoiceDescription choice) => (_rows.GetValueOrDefault(part) is { } row ? _words.Find($"{row.PluginId}.choice.{choice.Name}") : null) ?? FieldRow.TitleOf(choice.Name);
 }
@@ -165,5 +169,77 @@ public sealed class SceneWatch : IDisposable
         Scene = scene;
         if (scene is not null) scene.SceneChanged += _changed;
         _changed(null);
+    }
+}
+
+/// <summary>The things of a scene that a view asks for with every picture it draws, as those that have a mark: all are looked at once, and after
+/// that only what became another. So a scene of ten thousand things costs no more to draw than one of ten.
+/// <code>
+/// private readonly KeptThings&lt;string&gt; _marked = new(thing => looks.MarkOf(thing));
+/// foreach (var (thing, icon) in _marked.In(view.Scene)) …
+/// </code></summary>
+/// <param name="of">What is kept of a thing, told by its text alone; null for one that is not of these.</param>
+public sealed class KeptThings<TKept>(Func<SceneText.SceneEntity, TKept?> of) : IDisposable where TKept : class
+{
+    private readonly ConditionalWeakTable<ISceneDocument, Kept> _scenes = [];
+
+    public IReadOnlyDictionary<Guid, TKept> In(ISceneDocument scene) => _scenes.GetValue(scene, scene => new(scene, of)).Now();
+
+    /// <summary>Leaves a thing out until its text is another, as one that turned out to have a shape of its own. It may be done while they are gone
+    /// through.</summary>
+    public void Leave(ISceneDocument scene, Guid thing)
+    {
+        if (_scenes.TryGetValue(scene, out var kept)) kept.Leave(thing);
+    }
+
+    public void Dispose()
+    {
+        foreach (var (_, kept) in _scenes) kept.Dispose();
+        _scenes.Clear();
+    }
+
+    /// <summary>Those of one scene.</summary>
+    private sealed class Kept : IDisposable
+    {
+        private readonly ISceneDocument _scene;
+        private readonly Func<SceneText.SceneEntity, TKept?> _of;
+        private readonly Dictionary<Guid, TKept> _things = [];
+        private bool _isOld = true;
+
+        public Kept(ISceneDocument scene, Func<SceneText.SceneEntity, TKept?> of)
+        {
+            (_scene, _of) = (scene, of);
+            scene.SceneChanged += Changed;
+        }
+
+        public Dictionary<Guid, TKept> Now()
+        {
+            if (!_isOld) return _things;
+            _isOld = false;
+            _things.Clear();
+            foreach (var text in _scene.File.Entities) Look(text);
+            return _things;
+        }
+
+        public void Leave(Guid thing) => _things.Remove(thing);
+
+        /// <summary>What came, went or changed is told of by name, unless the whole was read again.</summary>
+        private void Changed(SceneChange change)
+        {
+            _isOld |= change.LoadedAgain;
+            if (_isOld) return;
+            foreach (var thing in change.Entities)
+            {
+                _things.Remove(thing);
+                if (_scene.File.Find(thing) is { } text) Look(text);
+            }
+        }
+
+        private void Look(SceneText.SceneEntity text)
+        {
+            if (_of(text) is { } kept) _things[text.Key] = kept;
+        }
+
+        public void Dispose() => _scene.SceneChanged -= Changed;
     }
 }

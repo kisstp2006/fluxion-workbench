@@ -83,5 +83,6 @@
   "shell.no-panel": "No plugin that is on gives the panel {panel}",
   "shell.panel-failed": "This panel failed",
   "shell.try-again": "Try again",
-  "shell.failed": "{what} failed: {why}"
+  "shell.failed": "{what} failed: {why}",
+  "shell.one-file": "Only one file fits here."
 }
