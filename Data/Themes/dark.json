@@ -45,7 +45,7 @@
   "withAccent": ["picked", "picked.hover", "accent.on"],
   "sizes": {
     "row": 24, "tab": 28, "titlebar": 34, "toolbar": 32, "status": 24,
-    "text": 12, "text.small": 11, "text.head": 14, "text.weight": 1.4,
+    "text": 12, "text.small": 11, "text.head": 14, "text.weight": 1.8,
     "icon": 16, "icon.tool": 20, "indent": 16, "corner": 8, "corner.small": 4,
     "gap": 4, "gap.card": 8, "margin": 12, "picked.edge": 2, "divider": 4, "scrollbar": 10
   },

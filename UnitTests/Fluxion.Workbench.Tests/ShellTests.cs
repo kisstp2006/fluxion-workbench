@@ -18,11 +18,14 @@ static class ShellTests
         public bool On;
         public int Chosen, Clicks, Taken, Drawn;
         public bool Throws;
+        /// <summary>How wide it found itself when it was drawn last.</summary>
+        public float WidthSeen;
         public string Dropped = "", Files = "";
 
         public override void Draw(PanelUi ui)
         {
             Drawn++;
+            WidthSeen = ui.BoxOf("all")?.Width ?? 0;
             if (Throws) throw new InvalidOperationException("broken on purpose");
             using (ui.Scroll("all"))
             {
@@ -253,6 +256,8 @@ static class ShellTests
         Check.Same(shell.Counted(1234567), "1\u00A0234\u00A0567");
         Check.Same((shell.Counted(12), shell.Written(6.94, 1), shell.Written(0.25)), ("12", "6.9", "0.25"));
 
+        Check.Same(shell.Keys.Map.Shown("fluxion.shell.what-is-this"), "Ctrl+Alt+click", "the mouse is spoken of in words");
+
         // A click with the keys held does nothing but say what is there.
         void SaysWhatItIs()
         {
@@ -324,6 +329,7 @@ static class ShellTests
             shell.Frame();
             var narrow = shell.Ui.BoxOf("panel." + First)!.Value.Width;
             Key(Fluxion.Platform.Key.F11);
+            Check.True(((TestPanel)shell.PanelAtFront!).WidthSeen > narrow * 1.5f, "a panel of another size knows that before it is shown");
             shell.Frame();
             Check.True(shell.Ui.BoxOf("panel." + First)!.Value.Width > narrow * 1.5f && shell.Ui.BoxOf("panel." + Second) is null, "one panel has the window");
             shell.Open(Second);

@@ -168,13 +168,27 @@ public sealed class FieldRow
     private readonly string[] _formerKeys;
     /// <summary>The list or group it is in; null for a field of the part itself.</summary>
     private readonly FieldRow? _within;
+    /// <summary>Those of its entities that have to be asked to know what it is on all.</summary>
+    private readonly IReadOnlyList<Guid> _unlike;
 
     /// <param name="holder">The path of what the field is in: <c>SpotLight3D</c>, <c>scripts/0/Patrol</c>, or nothing.</param>
-    public FieldRow(IFieldOwner owner, IReadOnlyList<Guid> entities, string holder, FieldDescription field) : this(owner, entities, holder, field, null) { }
+    public FieldRow(IFieldOwner owner, IReadOnlyList<Guid> entities, string holder, FieldDescription field) : this(owner, entities, holder, field, null, entities) { }
 
-    private FieldRow(IFieldOwner owner, IReadOnlyList<Guid> entities, string holder, FieldDescription field, FieldRow? within)
+    /// <param name="unlike">Those of <see cref="UnlikeOnes"/>, where the rows of a whole part are made of many entities: the others say the same, and are not read.</param>
+    public FieldRow(IFieldOwner owner, IReadOnlyList<Guid> entities, string holder, FieldDescription field, IReadOnlyList<Guid> unlike) : this(owner, entities, holder, field, null, unlike) { }
+
+    /// <summary>The first of the entities, and each after it whose whole part is written otherwise than that of all before: what a field is on them
+    /// it is on all. Of ten thousand like things that is one. Of what is from the file of an instance each is asked.</summary>
+    public static IReadOnlyList<Guid> UnlikeOnes(IFieldOwner owner, IReadOnlyList<Guid> entities, string holder)
     {
-        (Owner, Entities, Holder, Field, _within) = (owner, entities, holder, field, within);
+        if (entities.Count < 2) return entities;
+        var met = new HashSet<string>();
+        return [.. entities.Where((entity, index) => (owner.Json(entity, holder) is not { } own || met.Add(own)) | index == 0 || owner.Below(entity, holder) is not null)];
+    }
+
+    private FieldRow(IFieldOwner owner, IReadOnlyList<Guid> entities, string holder, FieldDescription field, FieldRow? within, IReadOnlyList<Guid> unlike)
+    {
+        (Owner, Entities, Holder, Field, _within, _unlike) = (owner, entities, holder, field, within, unlike);
         _keys = field.Key.Split(BetweenKeys);
         // A component whose keys are written small had its former ones so too.
         _formerKeys = _keys.Length > 1 ? [] : field.Key == field.Member ? [.. field.FormerNames] : [.. field.FormerNames.Select(SmallKeyOf)];
@@ -205,18 +219,18 @@ public sealed class FieldRow
     public double Shown => Unit is "°" or "°/s" ? HalfTurn / Math.PI * (Field.Hints.GetValueOrDefault("handle") == "Cone" ? 2 : 1) : 1;
 
     /// <summary>The rows of a group's own fields.</summary>
-    public IReadOnlyList<FieldRow> Inner() => [.. Field.Fields.Select(field => new FieldRow(Owner, Entities, PathOf(Field.Key), field, this))];
+    public IReadOnlyList<FieldRow> Inner() => [.. Field.Fields.Select(field => new FieldRow(Owner, Entities, PathOf(Field.Key), field, this, _unlike))];
 
     /// <summary>The rows of a list's items, as many as all the entities have.</summary>
     public IReadOnlyList<FieldRow> Items()
     {
         if (Field.Item is not { } item || Entities.Count == 0) return [];
-        var count = Entities.Min(entity => ItemsOn(entity).Count);
-        return [.. Enumerable.Range(0, count).Select(index => new FieldRow(Owner, Entities, PathOf(Field.Key), item with { Key = Json(index) }, this))];
+        var count = _unlike.Min(entity => ItemsOn(entity).Count);
+        return [.. Enumerable.Range(0, count).Select(index => new FieldRow(Owner, Entities, PathOf(Field.Key), item with { Key = Json(index) }, this, _unlike))];
     }
 
     /// <summary>Whether the document itself has the value on one of the entities, or the file it is an instance of, or only the code.</summary>
-    public FieldOrigin Origin => Value.IsWritten ? FieldOrigin.Own : Entities.Any(entity => At(entity, Owner.Below) is not null) ? FieldOrigin.Below : FieldOrigin.Code;
+    public FieldOrigin Origin => Value.IsWritten ? FieldOrigin.Own : _unlike.Any(entity => At(entity, Owner.Below) is not null) ? FieldOrigin.Below : FieldOrigin.Code;
 
     /// <summary>The value on one of the entities; where the document says nothing it is <see cref="StandardOn"/>.</summary>
     public string? ValueOn(Guid entity) => WrittenOn(entity) is not { } written ? StandardOn(entity) : _keys.Length > 1 ? Filled(written, StandardOn(entity)) : written;
@@ -270,7 +284,7 @@ public sealed class FieldRow
         // Asked in each frame, and worked out once: of a thousand things that is a thousand texts to read.
         if (_mixedAt.TryGetValue(index, out var isMixed)) return isMixed;
         var first = Entities.Count > 0 ? NumberOn(Entities[0], index) : null;
-        return _mixedAt[index] = Value.IsMixed && Entities.Any(entity => NumberOn(entity, index) != first);
+        return _mixedAt[index] = Value.IsMixed && _unlike.Any(entity => NumberOn(entity, index) != first);
     }
     private readonly Dictionary<int, bool> _mixedAt = [];
 
@@ -460,8 +474,8 @@ public sealed class FieldRow
         if (Entities.Count == 0) return default;
         var first = ValueOn(Entities[0]);
         var isMixed = false;
-        for (var index = 1; index < Entities.Count && !isMixed; index++) isMixed = !Same(first, ValueOn(Entities[index]));
-        return new(first, isMixed, Entities.Any(entity => WrittenOn(entity) is not null));
+        for (var index = 1; index < _unlike.Count && !isMixed; index++) isMixed = !Same(first, ValueOn(_unlike[index]));
+        return new(first, isMixed, _unlike.Any(entity => WrittenOn(entity) is not null));
     }
 
     private string? WrittenOn(Guid entity) => At(entity, Owner.Json);
