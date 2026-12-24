@@ -28,6 +28,20 @@ public sealed record Question(string Title, string? Text, params IReadOnlyList<s
 
 public sealed partial class Shell
 {
+    private (uint Dialog, TaskCompletionSource<IReadOnlyList<string>>? Answer) _askedFiles;
+
+    /// <summary>Has the person choose files, or folders where the options say so, in the system's own dialog.</summary>
+    /// <returns>Their whole paths; none where they thought better of it, where another dialog is open, or where the shell has
+    /// no window.</returns>
+    public Task<IReadOnlyList<string>> AskFiles(DialogOptions options)
+    {
+        if (_platform is not { } platform || _askedFiles.Answer is not null) return Task.FromResult<IReadOnlyList<string>>([]);
+        options.Window = _window;
+        var answer = new TaskCompletionSource<IReadOnlyList<string>>(TaskCreationOptions.RunContinuationsAsynchronously);
+        _askedFiles = (platform.OpenDialog(options), answer);
+        return answer.Task;
+    }
+
     /// <summary>What a question that was left with Escape is answered with.</summary>
     public const int NoAnswer = -1;
     private const string FindCommand = "fluxion.shell.search", CommandsCommand = "fluxion.shell.commands", SettingsCommand = "fluxion.shell.settings", CloseCommand = "fluxion.shell.close-tab", NextCommand = "fluxion.shell.next-tab", PreviousCommand = "fluxion.shell.previous-tab", ReopenCommand = "fluxion.shell.reopen-tab";

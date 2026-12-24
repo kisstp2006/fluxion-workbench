@@ -41,8 +41,13 @@ public interface IDocuments
     IDocument? OpenFile(string path);
     void Activate(IDocument document);
     /// <summary>Closes it, after asking what to do with what is not saved.</summary>
-    /// <returns>False where the person thought better of it.</returns>
-    bool Close(IDocument document);
+    /// <returns>False where the person thought better of it. It is done at once where there is nothing to ask.</returns>
+    Task<bool> Close(IDocument document);
+    /// <summary>Closes all of them, after one question for all that is not saved; false leaves all of them open.</summary>
+    Task<bool> CloseAll();
+    /// <summary>Makes a new one of a kind, which is on the disk only when it is saved.</summary>
+    /// <param name="kind">The whole id of its <see cref="DocumentKindAttribute"/>, <c>fluxion.scene.scene</c>.</param>
+    IDocument? New(string kind);
 
     /// <summary>One was opened or closed.</summary>
     event Action? Changed;
@@ -56,6 +61,12 @@ public interface IDocuments
 public sealed class DocumentKindAttribute(string id, string endings) : Plugins.Kernel.RowAttribute(id)
 {
     public string Endings { get; } = endings;
+    /// <summary>The whole id of the panel that shows one, as <c>fluxion.view.view</c>. It is opened in a tab of its own for each
+    /// document, with the document's path as its <see cref="Workbench.Docking.DockTab.State"/>, and is best a
+    /// <see cref="DocumentPanel"/>. Where no plugin gives that panel, or none is named, a plain one stands in for it.</summary>
+    public string? Panel { get; set; }
+    /// <summary>Whether <see cref="IDocumentKind.New"/> makes one, so that the menu offers it.</summary>
+    public bool CanBeNew { get; set; }
 }
 
 public interface IDocumentKind
@@ -63,6 +74,31 @@ public interface IDocumentKind
     /// <summary>Whether it knows this file: an ending may belong to several kinds.</summary>
     bool Knows(string path);
     IDocument Open(string path);
+    /// <summary>A new one that is in no file yet; null where this kind cannot be made here.</summary>
+    IDocument? New() => null;
+}
+
+/// <summary>A panel that shows one document: which one its tab's state says. Its title, its dot for what is not saved and the
+/// question before it is closed are the document's.
+/// <code>
+/// [Panel("view", Several = true, Home = DockHome.Middle, KeyPlace = "view")]
+/// public sealed class ViewPanel(IDocuments documents) : DocumentPanel(documents)
+/// </code></summary>
+public abstract class DocumentPanel(IDocuments documents) : Workbench.Panel
+{
+    protected IDocuments Documents { get; } = documents;
+    /// <summary>What it shows; null when its document is closed, or not open yet.</summary>
+    public IDocument? Document => Documents.Open.FirstOrDefault(document => document.Path == Tab.State);
+    public override string? Title => Document?.Title;
+    public override bool IsChanged => Document?.IsChanged ?? false;
+
+    public override bool MayClose()
+    {
+        if (Document is not { } document) return true;
+        // Where there is something to ask, the documents close the tab when it is answered.
+        _ = Documents.Close(document);
+        return false;
+    }
 }
 
 /// <summary>A scene that is open: its file's text, which is the truth and what is saved, and a world made from it to look at,
@@ -71,6 +107,9 @@ public interface ISceneDocument : IDocument
 {
     /// <summary>The text. It is read freely, and changed through <see cref="Edit"/> alone, so that the world follows.</summary>
     SceneFile File { get; }
+    /// <summary>The files the scene names are still being read: the text is there, and the world is empty until
+    /// <see cref="SceneChanged"/> says that it was loaded.</summary>
+    bool IsLoading => false;
     /// <summary>What is seen. It is another object after the scene was loaded again: ask for it each time.</summary>
     GameWorld World { get; }
     ISelection Selection { get; }

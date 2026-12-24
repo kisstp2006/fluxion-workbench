@@ -18,8 +18,11 @@ public interface IProject
     string OwnFolder { get; }
 
     /// <summary>Opens a project in place of this one, after asking what to do with what is not saved.</summary>
-    /// <returns>False where the person thought better of it, or it is no project, which they are told.</returns>
-    bool Open(string folder);
+    /// <returns>False where the person thought better of it, or it is no project, which they are told. It is done at once where
+    /// there is nothing to ask.</returns>
+    Task<bool> Open(string folder);
+    /// <summary>Closes it and goes back to the start page, after the same question.</summary>
+    Task<bool> Close();
 
     /// <summary>Another one was opened, or none is.</summary>
     event Action? Changed;

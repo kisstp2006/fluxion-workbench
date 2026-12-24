@@ -143,6 +143,10 @@ public sealed partial class Shell : IDisposable
     /// <summary>Whether something is still to be drawn.</summary>
     internal bool WantsFrame => _needsFrame || !double.IsPositiveInfinity(_ui.WakeAt);
 
+    /// <summary>Another panel was gone to, or the one at front closed (<see cref="PanelAtFront"/>).</summary>
+    public event Action? FrontChanged;
+    private Panel? _toldFront;
+
     private double Now => _options.Clock ?? _clock.Elapsed.TotalSeconds;
 
     /// <summary>Has the window drawn again, from any thread. Several calls before the next frame make one frame.</summary>
@@ -208,6 +212,11 @@ public sealed partial class Shell : IDisposable
         Lay();
         Graphics.DrawFrame();
         FramesDrawn++;
+        if (PanelAtFront is var front && front != _toldFront)
+        {
+            _toldFront = front;
+            if (FrontChanged is { } told) Safely(told);
+        }
         LastFrameSeconds = Stopwatch.GetElapsedTime(began).TotalSeconds;
         if (_ui.Raw.Animating()) _ui.Wake(0);
         if (_layoutChanged && !_ui.PointerDown) SaveLayout();
@@ -369,6 +378,7 @@ public sealed partial class Shell : IDisposable
         // Who still waits for an answer gets none, so that nothing is left hanging.
         _dialog?.Answer.TrySetResult(NoAnswer);
         foreach (var waiting in _dialogs) waiting.Answer.TrySetResult(NoAnswer);
+        _askedFiles.Answer?.TrySetResult([]);
         Plugins.Dispose();
         Settings.Dispose();
         _surface.Dispose();
