@@ -22,6 +22,9 @@ public sealed class PartLookAttribute(string id) : RowAttribute(id)
     public string? Switch { get; set; }
     /// <summary>It is made by the engine from others, or of no use by itself, and is not offered to be added.</summary>
     public bool Unlisted { get; set; }
+    /// <summary>It has no card in the inspector: what a scene keeps beside a component and only a tool can change, as the cells of
+    /// a tile map.</summary>
+    public bool Hidden { get; set; }
 }
 
 /// <summary>On any class of the plugin, or on a card: something that can be added to a scene.
@@ -44,7 +47,7 @@ public sealed class AddableAttribute(string id, string json) : RowAttribute(id)
 public sealed record DraggedThings(ISceneDocument Scene, IReadOnlyList<Guid> Entities);
 
 /// <summary>How a part is shown.</summary>
-public sealed record PartLook(string Part, string Title, string Icon, int Order, int Rank, IReadOnlyList<string>? Common, string? Switch, bool IsListed);
+public sealed record PartLook(string Part, string Title, string Icon, int Order, int Rank, IReadOnlyList<string>? Common, string? Switch, bool IsListed, bool HasCard = true);
 
 /// <summary>Finds how parts are shown, by the rows of <see cref="PartLookAttribute"/>, and from their names in code where there is
 /// none.</summary>
@@ -81,7 +84,7 @@ public sealed class PartLooks
         var row = _rows.GetValueOrDefault(part);
         var title = (row is null ? null : _words.Find(row.Id + ".title")) ?? FromName(part);
         return _made[part] = new(part, title, row?.Icon ?? (isScript ? ScriptIcon : OtherIcon), row?.Order ?? 0, (int)(row?.Number("rank", 0) ?? 0),
-            row?.Text("common")?.Split(' ', StringSplitOptions.RemoveEmptyEntries), row?.Text("switch"), row?.Yes("unlisted") != true);
+            row?.Text("common")?.Split(' ', StringSplitOptions.RemoveEmptyEntries), row?.Text("switch"), row?.Yes("unlisted") != true, row?.Yes("hidden") != true);
     }
 
     /// <summary>"RayCast3D" is "Ray cast 3D".</summary>

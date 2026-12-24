@@ -149,7 +149,8 @@ public interface ISceneEdit : IDisposable
     void Set(Guid entity, string path, string json);
     /// <summary>Gives several fields of one object at once and takes away those that are null, as the chunks of a tile map's
     /// <c>cells</c>: the text is gone over once, however many there are.</summary>
-    void SetWithin(Guid entity, string path, IReadOnlyList<KeyValuePair<string, string?>> values)
+    /// <param name="isInWorld">The world has them already, as after a stroke that was painted there: it is not read again.</param>
+    void SetWithin(Guid entity, string path, IReadOnlyList<KeyValuePair<string, string?>> values, bool isInWorld = false)
     {
         foreach (var (field, json) in values)
             if (json is null) Remove(entity, $"{path}/{field}");
