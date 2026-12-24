@@ -4,6 +4,7 @@ using Fluxion.Platform;
 using Fluxion.Plugins.Kernel;
 using Fluxion.Rhi;
 using Fluxion.Workbench.Docking;
+using Fluxion.Workbench.Interface;
 
 namespace Fluxion.Editor.Api;
 
@@ -13,6 +14,8 @@ public sealed class ViewLookAttribute(string id) : RowAttribute(id)
 {
     /// <summary>The engine's plugin without which a project has no use for it: it is then not offered, nor its code loaded.</summary>
     public string? Needs { get; set; }
+    /// <summary>The components that make a scene one for this look, with a space between each: a scene opens in the look it has most of.</summary>
+    public string? Parts { get; set; }
 }
 
 /// <summary>On a <see cref="ViewTool"/>: a tool of the view.</summary>
@@ -58,6 +61,8 @@ public interface IView
     void UseLook(string id);
     /// <param name="id">The id of the tool's row; null for picking alone.</param>
     void UseTool(string? id);
+    /// <summary>Whether an overlay is switched on, by the id of its row.</summary>
+    bool Shows(string overlay);
     /// <summary>Has it drawn again. Nothing is drawn while nobody asks.</summary>
     void Redraw();
 }
@@ -87,6 +92,35 @@ public readonly record struct ViewBounds(Vector3 Least, Vector3 Most)
     public Vector3 Size => Most - Least;
     public ViewBounds With(ViewBounds other) => new(Vector3.Min(Least, other.Least), Vector3.Max(Most, other.Most));
 }
+
+/// <summary>Where a thing is, how it is turned and how large it is, in the world.</summary>
+/// <param name="Angle">Its turn in a flat look, in radians, clockwise on the screen; it counts past a whole turn.</param>
+public readonly record struct ViewPlace(Vector3 Position, Quaternion Rotation, Vector3 Scale, float Angle = 0)
+{
+    public static ViewPlace At(Vector3 position) => new(position, Quaternion.Identity, Vector3.One);
+}
+
+/// <summary>The place of one thing while it is moved: read once, and written for each moment of the drag, whatever it hangs
+/// from.</summary>
+public interface IViewPlacing
+{
+    /// <summary>Where it was when this was asked for.</summary>
+    ViewPlace Before { get; }
+    /// <summary>The room it takes in its own space, before it is turned and scaled; null for a thing without a size.</summary>
+    ViewBounds? Box { get; }
+    /// <summary>Whether a box that is dragged makes the thing itself larger, as a picture or a control has a width, by writing
+    /// <see cref="PutBox"/>; else it is scaled.</summary>
+    bool HasSize => false;
+    void PutBox(ISceneEdit edit, in ViewBounds box) { }
+    /// <summary>Writes only what is another than before.</summary>
+    void Put(ISceneEdit edit, in ViewPlace place);
+}
+
+/// <summary>How the world goes into a picture that has depth, without a jitter.</summary>
+public readonly record struct ViewLens(Matrix4x4 View, Matrix4x4 Projection);
+
+/// <summary>Words on a plate in the corner of a view, as which camera it is seen through.</summary>
+public readonly record struct ViewNote(string Icon, string Words, string? More = null, string? Ink = null);
 
 /// <summary>A way the camera of a view is moved by hand.</summary>
 public enum ViewMove { TurnAbout, Slide, Nearer, Look }
@@ -119,6 +153,32 @@ public abstract class ViewLook : IDisposable
     /// <summary>How long in the world a pixel is at a place, so that handles keep their size.</summary>
     public abstract float PixelAt(IView view, Vector3 place);
 
+    /// <summary>What handles are worked out with; null for a flat look.</summary>
+    public virtual ViewLens? LensOf(IView view) => null;
+
+    /// <summary>The place of a thing, to be moved; null for one that has none here, or is not written in the scene.</summary>
+    public virtual IViewPlacing? PlacingOf(IView view, Guid entity) => null;
+
+    /// <summary>The components that put a new thing at a place of the world, as members of its JSON: <c>"Transform2D": { … }</c>.</summary>
+    public virtual string? PlaceText(in ViewPlace place) => null;
+
+    /// <summary>How high the next thing below a box is, for it to be let down there; null where there is none, as in a flat look.</summary>
+    public virtual float? FloorBelow(IView view, Guid entity, ViewBounds bounds) => null;
+
+    /// <summary>Shows what is picked, over the picture that is done.</summary>
+    /// <param name="target">The picture, for a look that draws there by itself.</param>
+    public virtual void DrawPicked(IView view, IReadOnlyList<Guid> picked, Texture target, IViewPen pen) { }
+
+    /// <summary>How far away what is seen is at each pixel of the last picture, near things having the greater number; none
+    /// where that is not known, and lines of the world are then never hidden.</summary>
+    public virtual Texture Depth => default;
+
+    /// <summary>What stands on plates in the upper left corner.</summary>
+    public virtual IReadOnlyList<ViewNote> Notes(IView view) => [];
+
+    /// <summary>What can be chosen of it, for the menu beside its name: cameras, sizes of the screen.</summary>
+    public virtual IReadOnlyList<MenuItem> Choices(IView view) => [];
+
     /// <summary>Moves the camera.</summary>
     /// <param name="by">Pixels the pointer went, or notches of the wheel.</param>
     /// <param name="at">Where the pointer is: what is under it stays under it.</param>
@@ -126,6 +186,10 @@ public abstract class ViewLook : IDisposable
 
     /// <summary>Flies: right, up and forward in units a second. Flat looks need not.</summary>
     public virtual void Fly(IView view, Vector3 speed, float seconds) { }
+
+    /// <summary>Has the camera look from a side of the world at what it looks at now.</summary>
+    /// <param name="side">The way from there to the camera, one long.</param>
+    public virtual void LookFrom(IView view, Vector3 side) { }
 
     /// <summary>Has the camera look at a box, all of it in sight.</summary>
     public abstract void Frame(IView view, ViewBounds bounds);
@@ -154,7 +218,8 @@ public readonly record struct ViewPointer(ViewPointerKind Kind, Vector2 At, Vect
 /// <summary>A tool in hand: it is told of the pointer before the handles and picking.</summary>
 public abstract class ViewTool : IDisposable
 {
-    /// <summary>What the mouse and the held keys do now, for the line under the view; null for nothing to say.</summary>
+    /// <summary>What the mouse and the held keys do now, for the line under the view; null for nothing to say. Pairs
+    /// of keys and what they do: <c>Drag: move · Ctrl: without snapping</c>.</summary>
     public virtual string? Hint(IView view, Mods held) => null;
 
     public virtual void Begin(IView view) { }
@@ -195,6 +260,18 @@ public interface IViewOverlay
     void Draw(IView view, IViewPen pen);
 }
 
+/// <summary>On any class of the plugin, or on a card: what a file becomes that is dropped into a view.
+/// <code>[DroppedAs("picture", "picture", """{ "Sprite": { "texture": "$asset" } }""", Looks = "fluxion.view2d.2d")]</code></summary>
+/// <param name="kind">The kind of asset, as <see cref="AssetEntry.Kind"/>.</param>
+/// <param name="json">The new entity's components; <c>$asset</c> stands for the file's UUID.</param>
+[AttributeUsage(AttributeTargets.Class, Inherited = false, AllowMultiple = true)]
+public sealed class DroppedAsAttribute(string id, string kind, string json) : RowAttribute(id)
+{
+    public string Kind { get; } = kind;
+    public string Json { get; } = json;
+    public string? Looks { get; set; }
+}
+
 /// <summary>Draws over a view's picture, sharp at any size. Colours are the theme's, by their names.</summary>
 public interface IViewPen
 {
@@ -203,6 +280,8 @@ public interface IViewPen
     /// <param name="isHidden">It is drawn faintly where something stands before it, else as if nothing did.</param>
     void Line(Vector3 from, Vector3 to, Color colour, float width = 1, bool isHidden = false);
     void Triangle(Vector3 a, Vector3 b, Vector3 c, Color colour);
+    /// <summary>A triangle in the view.</summary>
+    void Triangle(Vector2 a, Vector2 b, Vector2 c, Color colour);
     /// <summary>A line in the view.</summary>
     void Line(Vector2 from, Vector2 to, Color colour, float width = 1);
     void Fill(PixelBox box, Color colour);

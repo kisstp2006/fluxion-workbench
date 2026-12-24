@@ -362,6 +362,14 @@ public sealed unsafe partial class PanelUi : IDisposable
         });
     }
 
+    /// <summary>Things at a place of the open part, over what is in it and without a ground; they stand about it when they are
+    /// centred.</summary>
+    public Part At(float x, float y, bool centred = false)
+    {
+        var place = new Floating { Attach = Attach.Parent, Offset = new Vector2(x, y), Anchor = centred ? new Anchor { ElementX = AlignX.CenterX, ElementY = AlignY.CenterY } : default, Clip = FloatClip.LikeChildren };
+        return Opened(new Declaration { Floating = &place, Gap = 4, AlignY = AlignY.CenterY, Passthrough = true });
+    }
+
     /// <summary>Words on a plate at a place of the open part, as over a view.</summary>
     public Part Plate(float x, float y)
     {
