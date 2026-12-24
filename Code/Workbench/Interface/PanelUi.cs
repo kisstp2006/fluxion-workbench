@@ -2,6 +2,7 @@
 using System.Numerics;
 using System.Runtime.InteropServices;
 using System.Runtime.CompilerServices;
+using Fluxion.Platform;
 using Fluxion.RendererCore.UI;
 using Fluxion.Workbench.Look;
 using UiColor = Fluxion.RendererCore.UI.Color;
@@ -72,6 +73,9 @@ public sealed unsafe partial class PanelUi : IDisposable
     /// <summary>Whether the button went down, or came up, since the last frame.</summary>
     public bool PointerPressed => _input.Pressed;
     public bool PointerReleased => _input.Released;
+    /// <summary>The pointer's shape in this frame where a panel wants another than what is under it has, as a cross to point at something: set it
+    /// while the pointer is over the part it is for.</summary>
+    public CursorShape? PointerShape { get; set; }
     internal bool EscapePressed => _input.Escape;
     internal bool EnterPressed => _input.Enter;
     public bool Control { get; internal set; }
@@ -93,7 +97,7 @@ public sealed unsafe partial class PanelUi : IDisposable
     internal void Begin(in FrameInput input)
     {
         _input = input;
-        (_again, WakeAt) = (false, double.PositiveInfinity);
+        (_again, WakeAt, PointerShape) = (false, double.PositiveInfinity, null);
         (_scope, _depth) = (FirstScope, 0);
         _scrolls.Clear();
         _lists.Clear();

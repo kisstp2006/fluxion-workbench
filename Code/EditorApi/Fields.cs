@@ -292,11 +292,13 @@ public sealed class FieldRow
     /// <summary>Leaves the field to what is below again, or to the code.</summary>
     public void PutBack(IFieldEdit edit)
     {
-        foreach (var entity in Entities)
-        {
-            foreach (var key in _keys) edit.Remove(entity, PathOf(key));
-            RemoveFormer(edit, entity);
-        }
+        foreach (var entity in Entities) PutBack(edit, entity);
+    }
+
+    public void PutBack(IFieldEdit edit, Guid entity)
+    {
+        foreach (var key in _keys) edit.Remove(entity, PathOf(key));
+        RemoveFormer(edit, entity);
     }
 
     /// <summary>A number as a scene has it: whole ones with all their digits, others no longer than a <see langword="float"/>

@@ -336,7 +336,7 @@ public sealed partial class Shell
     private void UseCursor(Window window)
     {
         var shape = _ui.Raw.Cursor();
-        window.CursorShape = shape == 0 ? CursorShape.Arrow : (CursorShape)(shape - 1);
+        window.CursorShape = _ui.PointerShape ?? (shape == 0 ? CursorShape.Arrow : (CursorShape)(shape - 1));
         if (window.TextInput != _ui.IsTyping) window.TextInput = _ui.IsTyping;
         if (_ui.IsTyping && _ui.Raw.Caret(out var caret)) window.SetTextInputArea((int)caret.X, (int)caret.Y, (uint)Math.Max(1, caret.Width), (uint)Math.Max(1, caret.Height));
     }

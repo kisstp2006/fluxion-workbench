@@ -156,8 +156,9 @@ public interface IFiles
     void Show(string path);
 
     /// <summary>Copies files and folders from anywhere on the computer into the project. A name that is taken gets a number.</summary>
-    /// <param name="folder">Where they go, from the project's folder; the shown one where it is left out.</param>
-    /// <returns>The assets that came of them.</returns>
+    /// <param name="folder">Where they go, from the project's folder. Where it is left out they go to the shown one, and what is in the project already
+    /// stays where it is.</param>
+    /// <returns>The assets that came of them. What cannot be copied is told to the person and is not among them.</returns>
     Task<IReadOnlyList<AssetEntry>> CopyIn(IReadOnlyList<string> files, string? folder = null);
 
     /// <summary>Something else is picked, or another folder is shown.</summary>
