@@ -115,6 +115,8 @@ public sealed class KeySetAttribute(string id, string file) : RowAttribute(id)
 public sealed class LayoutAttribute(string id, string file) : RowAttribute(id)
 {
     public string File { get; } = file;
+    /// <summary>It is not among those a person chooses from, as one of a page before anything is open.</summary>
+    public bool Unlisted { get; set; }
 }
 
 /// <summary>On a method that gives a text: a part of the line at the window's foot. Null shows nothing.</summary>

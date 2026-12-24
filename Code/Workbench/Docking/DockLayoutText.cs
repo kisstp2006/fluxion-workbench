@@ -15,7 +15,9 @@ public sealed partial class DockLayout
     /// <summary>The layout as JSON. A tab that is nothing but its panel is written as that panel's id.</summary>
     public string ToJson()
     {
-        var all = new JsonObject { ["root"] = Text(Root) };
+        var all = new JsonObject();
+        if (From is not null) all["from"] = From;
+        all["root"] = Text(Root);
         if (_closed.Count > 0) all["closed"] = new JsonArray([.. _closed.Select(closed => (JsonNode)new JsonObject
         {
             ["panel"] = closed.Panel, ["key"] = closed.Key, ["state"] = closed.State, ["beside"] = new JsonArray([.. closed.Beside.Select(key => (JsonNode)key)]),
@@ -36,6 +38,7 @@ public sealed partial class DockLayout
             if (layout.Root is DockStack only) layout.Tidy(only);
             foreach (var split in Splits(layout.Root).Reverse().ToArray()) layout.Straighten(split);
             layout.DropDoubles();
+            if (document.RootElement.TryGetProperty("from", out var from)) layout.From = from.GetString();
             if (document.RootElement.TryGetProperty("closed", out var closed))
                 foreach (var each in closed.EnumerateArray())
                     layout._closed.Add(new(Id(each.GetProperty("panel")), Id(each.GetProperty("key")), StateOf(each),

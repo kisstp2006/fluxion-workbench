@@ -330,8 +330,41 @@ public sealed partial class Shell : IDisposable
     public bool UseLayout(string id)
     {
         if (LayoutOf(id, _files) is not { } layout) return false;
-        UseLayout(layout);
+        layout.From = id;
+        Arrange(layout);
         return true;
+    }
+
+    /// <summary>Arranges the panels as a layout says. What is open and shows something of its own, as a scene, stays open and
+    /// goes to its middle.</summary>
+    public void Arrange(DockLayout layout)
+    {
+        KeepStates();
+        DockTab? front = null;
+        foreach (var tab in Layout.Tabs.Where(ShowsItsOwn).ToArray())
+        {
+            if (layout.Tabs.Any(other => other.Panel == tab.Panel && other.State == tab.State)) continue;
+            var moved = layout.Open(tab.Panel, DockHome.Middle, another: true);
+            moved.State = tab.State;
+            if (tab.IsActive && (front is null || tab.Stack.Home == DockHome.Middle)) front = moved;
+        }
+        if (front is not null) layout.Activate(front);
+        UseLayout(layout);
+    }
+
+    /// <summary>Whether a tab is of a kind that is open once for each thing it shows, as one for each scene.</summary>
+    private bool ShowsItsOwn(DockTab tab) => tab.State is not null && (Editor.FindRow(tab.Panel) is { } row ? row.Yes("several") && row.Choice("home", DockHome.Middle) == DockHome.Middle : tab.Stack.Home == DockHome.Middle);
+
+    /// <summary>The arrangement alone, to be kept under a name: without what was open in it and what was closed.</summary>
+    public string ArrangementText()
+    {
+        var bare = DockLayout.FromJson(LayoutText());
+        foreach (var tab in bare.Tabs.ToArray())
+            if (ShowsItsOwn(tab)) bare.Close(tab);
+            else tab.State = null;
+        bare.ForgetClosed();
+        bare.From = null;
+        return bare.ToJson();
     }
 
     /// <summary>Takes another layout. Panels that are in it too show what they showed; the others are let go of.</summary>
@@ -354,12 +387,16 @@ public sealed partial class Shell : IDisposable
         Redraw();
     }
 
+    /// <summary>The panels were moved, opened or closed, and the layout was written.</summary>
+    public event Action? LayoutKept;
+
     private void SaveLayout()
     {
         _layoutChanged = false;
         if (_layoutFile is not { } file) return;
         KeepStates();
         Safely(() => WholeFile.Write(file, Layout.ToJson()));
+        if (LayoutKept is { } kept) Safely(kept);
     }
 
     /// <summary>The layout as it is now, with what each panel shows, to take it again with <see cref="DockLayout.FromJson"/>.</summary>

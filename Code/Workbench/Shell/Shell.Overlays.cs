@@ -157,9 +157,9 @@ public sealed partial class Shell
         Icon = row.Icon, Order = row.Order, Menus = [WindowMenu], Group = PanelGroup, Tip = Words["fluxion.shell.a-panel"], Asked = () => CommandState.CanRun | (Layout.Of(row.Id).Any() ? CommandState.Ticked : 0),
     });
 
-    private IEnumerable<Command> LayoutCommands() => Editor.Rows<LayoutAttribute>().Select(row => new Command(LayoutCommand + row.Id, row.Title(Words), () => UseLayout(row.Id))
+    private IEnumerable<Command> LayoutCommands() => Editor.Rows<LayoutAttribute>().Where(row => !row.Yes("unlisted")).Select(row => new Command(LayoutCommand + row.Id, row.Title(Words), () => UseLayout(row.Id))
     {
-        Icon = row.Icon, Order = row.Order, Menus = [WindowMenu], Group = LayoutGroup, Tip = Words["fluxion.shell.a-layout"],
+        Icon = row.Icon, Order = row.Order, Menus = [WindowMenu], Group = LayoutGroup, Tip = Words["fluxion.shell.a-layout"], Asked = () => CommandState.CanRun | (Layout.From == row.Id ? CommandState.Ticked : 0),
     });
 
     // ---- The list that finds

@@ -20,6 +20,8 @@ public sealed partial class DockLayout
     public DockNode Root { get; private set; }
     public IEnumerable<DockStack> Stacks => Root.Stacks;
     public IEnumerable<DockTab> Tabs => Root.Tabs;
+    /// <summary>The whole id of the arrangement it was made from, to go back to it; null where it is of none.</summary>
+    public string? From { get; set; }
 
     /// <summary>Raised after each change, for the window to draw and the layout to be saved.</summary>
     public event Action? Changed;
@@ -107,6 +109,9 @@ public sealed partial class DockLayout
         Tidy(stack);
         Changed?.Invoke();
     }
+
+    /// <summary>Lets go of where closed panels stood.</summary>
+    public void ForgetClosed() => _closed.Clear();
 
     /// <summary>Brings a tab to the front of its stack.</summary>
     public void Activate(DockTab tab)
