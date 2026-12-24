@@ -95,7 +95,8 @@ public abstract class DocumentPanel(IDocuments documents) : Workbench.Panel
     protected IDocuments Documents { get; } = documents;
     /// <summary>What it shows; null when its document is closed, or not open yet.</summary>
     public IDocument? Document => Documents.Open.FirstOrDefault(document => document.Path == Tab.State);
-    public override string? Title => Document?.Title;
+    /// <summary>Before its document is open it is called as the file is.</summary>
+    public override string? Title => Document?.Title ?? (Tab.State is { Length: > 0 } file ? Path.GetFileName(file).Split('.')[0] : null);
     public override bool IsChanged => Document?.IsChanged ?? false;
 
     public override bool MayClose()
