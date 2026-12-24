@@ -18,6 +18,8 @@ namespace Fluxion.Workbench;
 public sealed partial class Shell : IDisposable
 {
     public const string LanguageSetting = "fluxion.look.language";
+    /// <summary>The ids of the plugins a person switched off, with a space between each.</summary>
+    public const string PluginsOffSetting = "fluxion.shell.plugins-off";
     private const string BasicsFolder = "Basics", SettingsFile = "settings.json", KeysFile = "keys.json", LayoutFile = "layout.json", LayoutsFolder = "layouts";
     private const uint LeastWidth = 900, LeastHeight = 560;
     /// <summary>No step of a moving thing is longer, though the window slept before it.</summary>
@@ -36,6 +38,7 @@ public sealed partial class Shell : IDisposable
     private readonly Stopwatch _clock = Stopwatch.StartNew();
     private readonly string? _layoutFile;
     private readonly RowFiles _files;
+    private readonly Setting<string> _pluginsOff = new(PluginsOffSetting, "");
     private double _lastFrame;
     private uint _width, _height;
     private float _screenScale = 1;
@@ -70,11 +73,15 @@ public sealed partial class Shell : IDisposable
 
         var basics = Path.Combine(AppContext.BaseDirectory, BasicsFolder);
         // The words are read at the start, before there are settings: their file is asked for the language alone.
-        var language = InUserFolder(SettingsFile) is { } file ? new SettingFile(file).Values.GetValueOrDefault(LanguageSetting)?.ToString() : null;
-        Plugins = PluginHost.Start(options.Plugins with { Language = language ?? options.Plugins.Language, Folders = [new(basics, FromSource: false, Ours: true), .. options.Plugins.Folders] });
+        var known = InUserFolder(SettingsFile) is { } file ? new SettingFile(file).Values : null;
+        var language = known?.GetValueOrDefault(LanguageSetting)?.ToString();
+        var choices = options.Plugins.Choices;
+        choices = choices with { Off = new HashSet<string>([.. choices.Off, .. IdsIn(known?.GetValueOrDefault(PluginsOffSetting)?.ToString())]) };
+        Plugins = PluginHost.Start(options.Plugins with { Language = language ?? options.Plugins.Language, Choices = choices, Folders = [new(basics, FromSource: false, Ours: true), .. options.Plugins.Folders] });
         (_ui.SquareName, _ui.WheelName) = (Words["fluxion.shell.square"], Words["fluxion.shell.wheel"]);
         var files = _files = new RowFiles(Plugins);
         Settings = new(InUserFolder(SettingsFile));
+        Settings.Add(_pluginsOff);
         Settings.Refresh(Plugins.Context, files, Words);
         Looks = new(Plugins.Context, files, Settings);
         Commands = new(Plugins.Context, () => Words);
@@ -160,6 +167,17 @@ public sealed partial class Shell : IDisposable
         _needsFrame = true;
         _platform?.Post();
     }
+
+    /// <summary>Switches a plugin on or off, now and whenever the program is started from then on.</summary>
+    public void SwitchPlugin(string id, bool on)
+    {
+        var off = IdsIn(_pluginsOff.Value).Where(other => other != id);
+        _pluginsOff.Set(string.Join(' ', on ? off : off.Append(id)));
+        if (on) Plugins.SwitchOn(id);
+        else Plugins.SwitchOff(id);
+    }
+
+    private static string[] IdsIn(string? text) => (text ?? "").Split(' ', StringSplitOptions.RemoveEmptyEntries);
 
     /// <summary>Told who asks for a frame, by the names of the methods, to find what keeps the window awake.</summary>
     public Action<string>? Watched { get; set; }

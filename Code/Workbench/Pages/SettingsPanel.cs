@@ -98,7 +98,7 @@ public sealed class SettingsPanel : Panel
             var place = _forProject ? 1 : 0;
             if (ui.Tabs("place", ref place, Shell.Words["fluxion.settings.for-me"], Shell.Words["fluxion.settings.for-project"])) _forProject = place == 1;
         }
-        var shown = Store.All.Where(setting => isFinding ? Fits(setting) : setting.Page == _page).OrderBy(setting => setting.Group, StringComparer.Ordinal).ThenBy(setting => setting.Order).ToArray();
+        var shown = Store.All.Where(setting => isFinding ? setting.Page.Length > 0 && Fits(setting) : setting.Page == _page).OrderBy(setting => setting.Group, StringComparer.Ordinal).ThenBy(setting => setting.Order).ToArray();
         var group = "";
         foreach (var setting in shown)
         {

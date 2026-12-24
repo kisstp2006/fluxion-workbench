@@ -9,6 +9,8 @@
     { "kind": "theme", "id": "high-contrast", "file": "Themes/high-contrast.json", "order": "3" },
     { "kind": "theme", "id": "light", "file": "Themes/light.json", "order": "4" },
 
+    { "kind": "staysOn", "id": "stays-on" },
+
     { "kind": "keySet", "id": "keys", "file": "Keys/fluxion.json", "order": "1" },
     { "kind": "keySet", "id": "keys-unity", "file": "Keys/unity.json", "order": "2" },
     { "kind": "keySet", "id": "keys-blender", "file": "Keys/blender.json", "order": "3" },

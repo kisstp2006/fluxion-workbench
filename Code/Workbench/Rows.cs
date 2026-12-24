@@ -75,6 +75,15 @@ public sealed class SettingAttribute(string id) : RowAttribute(id)
 [AttributeUsage(AttributeTargets.Class, Inherited = false, AllowMultiple = true)]
 public sealed class SettingPageAttribute(string id) : RowAttribute(id);
 
+/// <summary>On the plugin's class: the program is of no use without it, so it is not to be switched off by a person. It counts for plugins
+/// that come with the program alone.</summary>
+[AttributeUsage(AttributeTargets.Class, Inherited = false)]
+public sealed class StaysOnAttribute() : RowAttribute("")
+{
+    /// <summary>What it is called on the cards.</summary>
+    public const string Kind = "staysOn";
+}
+
 /// <summary>Draws the field of a setting.</summary>
 /// <param name="place">Whose choice it is to be: the user's or the project's.</param>
 public delegate void SettingDrawer(Interface.PanelUi ui, Settings.Setting setting, Settings.SettingPlace place);
