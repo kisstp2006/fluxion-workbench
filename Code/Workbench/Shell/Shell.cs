@@ -87,6 +87,7 @@ public sealed partial class Shell : IDisposable
         Running = new(Post, Redraw, () => Now);
         _surface = new(Graphics, _fonts, Drag);
         _ui = _surface.Panel;
+        _ui.WidthOf = words => WidthOf(words);
 
         var basics = Path.Combine(AppContext.BaseDirectory, BasicsFolder);
         // The words are read at the start, before there are settings: their file is asked for the language alone.

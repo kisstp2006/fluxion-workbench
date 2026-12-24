@@ -84,13 +84,45 @@ public sealed unsafe partial class PanelUi
                 if (ended && (look.Mixed || typed != TextOf(before, look, plain: true)) && TypedNumber.Read(typed) is { } number) (value, MovedBy) = (look.Held(number), null);
                 if (ended && look.Mixed && typed.Length > 0 && value == before) return true;
             }
-            else Fitting(look.Mixed ? MixedMark : letter is null ? TextOf(value, look) : TextOf(value, look) + look.Unit, look.ReadOnly || look.Mixed ? Shades.Quiet : Shades.Text);
+            else SayNumber(id, value, look, letter is null ? null : look.Unit);
             if (look.Unit is not null && letter is null) Say(look.Unit, Shades.Off, PlainFont, TextSize);
         }
         if (value.Equals(before)) return false;
         Again();
         return true;
     }
+
+    /// <summary>The number as it stands in its field. One that has more digits than there is room for is rounded to those that have it, and tells
+    /// them all when it is pointed at.</summary>
+    /// <param name="unit">What stands right behind the number; null where the field says its unit itself.</param>
+    private void SayNumber(ulong id, double value, in NumberLook look, string? unit)
+    {
+        var place = Sub(id, NumberWords);
+        var whole = look.Mixed ? MixedMark : TextOf(value, look) + unit;
+        var room = BoxOf(place)?.Width ?? float.PositiveInfinity;
+        var toPlaces = look with { Places = null };
+        var words = look.Mixed ? whole : Rounded(whole, value, number => TextOf(number, toPlaces) + unit, shorter => HasRoom(shorter, room));
+        using (Opened(new Declaration { Id = Name(place), Width = Sizing.Grow(), Clip = new Clip { Horizontal = true, NoDragScroll = true }, Passthrough = true }))
+            Say(words, look.ReadOnly || look.Mixed ? Shades.Quiet : Shades.Text, PlainFont, TextSize);
+        if (IsOver(id) && (words != whole || !HasRoom(whole, room))) TipOf(id, unit is null && look.Unit is not null ? $"{whole} {look.Unit}" : whole);
+    }
+
+    /// <summary>A number with as many places as there is room for. Digits before the point are never left out.</summary>
+    internal static string Rounded(string whole, double value, Func<double, string> textOf, Func<string, bool> hasRoom)
+    {
+        var words = whole;
+        for (var places = MostDigits; places >= 0 && !hasRoom(words); places--)
+            if (textOf(Math.Round(value, places)) is var shorter && shorter.Length < words.Length) words = shorter;
+        return words;
+    }
+
+    private bool HasRoom(string words, float room) => WidthOf is null || float.IsPositiveInfinity(room) || WidthOf(words) <= room;
+
+    /// <summary>The part of a field that its words are, beside those of a slider and of a vector.</summary>
+    private const uint NumberWords = 3;
+
+    /// <summary>How wide words are drawn, where no window is too small for them.</summary>
+    internal Func<string, float>? WidthOf { get; set; }
 
     private void DragNumber(ref double value, in NumberLook look)
     {
