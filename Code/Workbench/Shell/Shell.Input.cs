@@ -69,11 +69,28 @@ public sealed partial class Shell
                 Dropped?.Invoke([.. happened.Paths.ToArray()]);
                 Redraw();
                 break;
+            case EventKind.FileDialog when happened.Paths.Dialog == _askedFiles.Dialog && _askedFiles.Answer is { } asked:
+                _askedFiles = default;
+                asked.TrySetResult(happened.Paths.ToArray());
+                Redraw();
+                break;
         }
     }
 
     /// <summary>Files were dropped on the window from outside; where is what <see cref="PanelUi.Pointer"/> says.</summary>
     public event Action<IReadOnlyList<string>>? Dropped;
+
+    /// <summary>The text others can paste. Without a window it is the shell's own.</summary>
+    public string Clipboard
+    {
+        get => _platform?.ClipboardText ?? _clipboard;
+        set
+        {
+            if (_platform is null) _clipboard = value;
+            else _platform.ClipboardText = value;
+        }
+    }
+    private string _clipboard = "";
 
     // ---- What the window tells of. Tests and what drives the program from outside make it up. Places are in pixels.
 
