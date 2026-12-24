@@ -49,10 +49,13 @@ public readonly record struct Chord
 
     public static Chord Parse(string text) => TryParse(text, out var chord) ? chord : throw new FormatException($"\"{text}\" is no key: write it as Ctrl+Shift+P");
 
-    public override string ToString()
+    /// <summary>As it stands in a file; <see cref="KeyMap.Written"/> writes it for a person.</summary>
+    public override string ToString() => Written(act => act.ToString());
+
+    internal string Written(Func<PointerAct, string> nameOf)
     {
         var held = Held;
-        return string.Concat(HeldNames.Where(each => held.HasFlag(each.Held)).Select(each => each.Name + Between)) + (Pointer != PointerAct.None ? Pointer.ToString() : KeyNames.GetValueOrDefault(Key, "?"));
+        return string.Concat(HeldNames.Where(each => held.HasFlag(each.Held)).Select(each => each.Name + Between)) + (Pointer != PointerAct.None ? nameOf(Pointer) : KeyNames.GetValueOrDefault(Key, "?"));
     }
 
     private static Dictionary<Key, string> NamesOfKeys()

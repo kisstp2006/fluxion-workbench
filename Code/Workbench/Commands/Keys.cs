@@ -32,6 +32,8 @@ public sealed class Keys
     }
 
     public KeyMap Map { get; private set; }
+    /// <summary>What an act of the mouse is called where keys are shown.</summary>
+    internal Func<PointerAct, string>? PointerNames { get; set; }
     /// <summary>What the user changed.</summary>
     public KeySet Users { get; private set; }
     /// <summary>The sets there are to choose from.</summary>
@@ -56,7 +58,7 @@ public sealed class Keys
     private void MakeMap()
     {
         var chain = _settings.Find(SetSetting) is Setting<string> chosen ? KeyMap.Chain(chosen.Value, id => _editor.FindRow(id) is { } row && _files.PathOf(row) is { } file ? Read(file) : null) : [];
-        Map = new(_commands.All, [.. chain, Users]);
+        Map = new(_commands.All, [.. chain, Users]) { NameOf = act => PointerNames?.Invoke(act) ?? act.ToString() };
         Changed?.Invoke();
     }
 

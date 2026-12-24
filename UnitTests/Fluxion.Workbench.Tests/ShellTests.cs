@@ -256,6 +256,8 @@ static class ShellTests
         Check.Same(shell.Counted(1234567), "1\u00A0234\u00A0567");
         Check.Same((shell.Counted(12), shell.Written(6.94, 1), shell.Written(0.25)), ("12", "6.9", "0.25"));
 
+        Check.Same(shell.Keys.Map.Shown("fluxion.shell.what-is-this"), "Ctrl+Alt+click", "the mouse is spoken of in words");
+
         // A click with the keys held does nothing but say what is there.
         void SaysWhatItIs()
         {

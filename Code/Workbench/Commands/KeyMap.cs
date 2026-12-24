@@ -138,7 +138,13 @@ public sealed class KeyMap
     public string? Has(string place, Chord chord) => _commands.GetValueOrDefault((place, chord));
 
     /// <summary>The first chord of a command as text, for menus and tips; null where it has none.</summary>
-    public string? Shown(string command) => Of(command) is [var first, ..] ? first.ToString() : null;
+    public string? Shown(string command) => Of(command) is [var first, ..] ? Written(first) : null;
+
+    /// <summary>A chord for a person: what is done with the mouse in the words of their language.</summary>
+    public string Written(Chord chord) => chord.Written(NameOf ?? (act => act.ToString()));
+
+    /// <summary>What an act of the mouse is called in the person's language.</summary>
+    internal Func<PointerAct, string>? NameOf { get; init; }
 
     /// <summary>A set and all it stands on, the lowest first.</summary>
     /// <param name="find">A set by its id; null where there is none.</param>
