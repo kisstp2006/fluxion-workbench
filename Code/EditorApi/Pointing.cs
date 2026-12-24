@@ -73,5 +73,16 @@ public static class LinkedParts
 
         /// <summary>Whether a thing is in the scene, one inside an instance too.</summary>
         public bool IsThere(Guid thing) => scene.File.Find(thing) is not null || scene.InWorld(thing).IsAlive;
+
+        /// <summary>What a thing is called where nothing around tells which one is meant: one inside an instance with the name of the
+        /// instance, as each of its kind has one of that name.</summary>
+        public string? NameWithInstance(Guid thing)
+        {
+            var name = scene.NameOf(thing);
+            if (scene.File.Find(thing) is not null) return name;
+            for (var around = scene.InWorld(thing); around.IsAlive; around = around.Parent)
+                if (scene.File.Find(around.Uuid.ToGuid()) is { Instance: not null }) return $"{name} ({scene.NameOf(around.Uuid.ToGuid())})";
+            return name;
+        }
     }
 }
