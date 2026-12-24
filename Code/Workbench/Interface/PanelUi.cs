@@ -240,6 +240,18 @@ public sealed unsafe partial class PanelUi : IDisposable
 
     internal bool IsHeld(ulong id) => _held == id;
 
+    /// <summary>Whether a field is typed in or dragged, or one of the numbers that it is made of.</summary>
+    public bool IsWorkedIn(string id)
+    {
+        var field = IdOf(id);
+        bool Is(ulong part) => _typing == part || _held == part && PointerDown;
+        for (var number = 0u; number < FieldParts; number++)
+            if (Is(Sub(field, number))) return true;
+        return Is(field);
+    }
+    /// <summary>More parts than any field has.</summary>
+    private const uint FieldParts = 16;
+
     /// <summary>Whether it was clicked with the right button, for its menu: also a field, by its name, anywhere in its line.</summary>
     public bool RightClicked(string id) => _input.RightPressed && (IsWithin(IdOf(id)) || IsWithin(Sub(IdOf(id), FieldLine)));
 

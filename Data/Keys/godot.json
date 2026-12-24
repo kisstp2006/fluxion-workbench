@@ -11,11 +11,12 @@
     },
     "scene": {
       "fluxion.scene.add": "Ctrl+A",
-      "fluxion.scene.pick-all": null
-    },
-    "view": {
+      "fluxion.scene.pick-all": null,
       "fluxion.view.scale": ["S", "R"],
       "fluxion.view.space": "T",
+      "fluxion.view.box": null
+    },
+    "view": {
       "fluxion.view.look-2d": "Ctrl+F1",
       "fluxion.view.look-3d": "Ctrl+F2",
       "fluxion.view.look-screen": "Ctrl+F3",

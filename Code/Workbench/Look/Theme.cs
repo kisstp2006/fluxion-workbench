@@ -205,6 +205,8 @@ public static class Ink
     public const string X = "x", Y = "y", Z = "z", W = "w";
     /// <summary>Under words that stand over a picture.</summary>
     public const string Plate = "plate";
+    /// <summary>Under the compass of a view, which is seen through it.</summary>
+    public const string Compass = "compass";
     public const string Shadow = "shadow";
 
     internal static readonly string[] Meanings = [Done, Warning, Fault, Prefab, Copy];

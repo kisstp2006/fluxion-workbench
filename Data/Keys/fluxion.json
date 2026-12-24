@@ -25,7 +25,7 @@
       "fluxion.play.one-frame": "Shift+F7",
       "fluxion.play.stop": "Shift+F5"
     },
-    // Wherever things of a scene are: the views and the tree.
+    // Wherever things of a scene are, the views and the tree: a key does the same in both. In the tree End goes to the last row.
     "scene": {
       "fluxion.scene.add": "Shift+A",
       "fluxion.scene.cut": "Ctrl+X",
@@ -36,17 +36,18 @@
       "fluxion.scene.rename": "F2",
       "fluxion.scene.pick-all": "Ctrl+A",
       "fluxion.scene.pick-none": "Esc",
-      "fluxion.scene.hide": "H"
-    },
-    "view": {
+      "fluxion.scene.hide": "H",
       "fluxion.view.pick": "Q",
       "fluxion.view.move": "W",
       "fluxion.view.turn": "E",
       "fluxion.view.scale": "R",
+      "fluxion.view.box": "T",
       "fluxion.view.frame": "F",
       "fluxion.view.drop": "End",
       "fluxion.view.origin": "Z",
-      "fluxion.view.space": "X",
+      "fluxion.view.space": "X"
+    },
+    "view": {
       "fluxion.view.look-2d": "Ctrl+1",
       "fluxion.view.look-3d": "Ctrl+2",
       "fluxion.view.look-screen": "Ctrl+3",
@@ -75,6 +76,7 @@
       "fluxion.tiles.eraser": "5",
       "fluxion.tiles.turn": "Z",
       "fluxion.tiles.flip": "X",
+      "fluxion.tiles.flip-down": "Y",
       "fluxion.tiles.erase": "RightDrag"
     }
   }
