@@ -348,7 +348,8 @@ public sealed unsafe partial class PanelUi : IDisposable
     /// <param name="covers">It fills all of that, and what does not fit is cut off.</param>
     public void Picture(PictureId picture, float width = 0, float height = 0, float round = 0, bool covers = false)
     {
-        Open(new Declaration { Width = width > 0 ? Sizing.Fixed(width) : Sizing.Grow(), Height = height > 0 ? Sizing.Fixed(height) : Sizing.Grow() });
+        // One that covers its place is larger than that, and is cut at its edges.
+        Open(new Declaration { Width = width > 0 ? Sizing.Fixed(width) : Sizing.Grow(), Height = height > 0 ? Sizing.Fixed(height) : Sizing.Grow(), Clip = new Clip { Horizontal = covers, Vertical = covers, NoDragScroll = true } });
         Paint(picture, round, covers);
         Close();
     }
