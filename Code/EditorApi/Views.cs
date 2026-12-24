@@ -262,12 +262,12 @@ public interface IViewOverlay
 
 /// <summary>On any class of the plugin, or on a card: what a file becomes that is dropped into a view.
 /// <code>[DroppedAs("picture", "picture", """{ "Sprite": { "texture": "$asset" } }""", Looks = "fluxion.view2d.2d")]</code></summary>
-/// <param name="kind">The kind of asset, as <see cref="AssetEntry.Kind"/>.</param>
+/// <param name="asset">The kind of asset, as <see cref="AssetEntry.Kind"/>.</param>
 /// <param name="json">The new entity's components; <c>$asset</c> stands for the file's UUID.</param>
 [AttributeUsage(AttributeTargets.Class, Inherited = false, AllowMultiple = true)]
-public sealed class DroppedAsAttribute(string id, string kind, string json) : RowAttribute(id)
+public sealed class DroppedAsAttribute(string id, string asset, string json) : RowAttribute(id)
 {
-    public string Kind { get; } = kind;
+    public string Asset { get; } = asset;
     public string Json { get; } = json;
     public string? Looks { get; set; }
 }
