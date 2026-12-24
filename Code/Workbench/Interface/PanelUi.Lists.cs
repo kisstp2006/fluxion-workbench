@@ -25,6 +25,7 @@ public sealed unsafe partial class PanelUi
             _wanted = null;
             _scope = wanted.Scope;
             if (Raw.ScrollOf(_text[IdOf(wanted.Id)], out _)) Reveal(wanted.Id, wanted.Index, wanted.Height);
+            _wanted = null;
             _scope = FirstScope;
         }
         foreach (var list in _lists)
@@ -73,6 +74,8 @@ public sealed unsafe partial class PanelUi
             return;
         }
         var (top, bottom, seen) = (index * height * Scale, (index + 1) * height * Scale, scroll.Viewport.Height);
+        // A list that has just grown scrolls no further than it was long: once more when it is laid out.
+        if (bottom > scroll.Content.Height) _wanted = (id, index, height, _scope);
         if (top < scroll.Position.Y) Raw.ScrollTo(_text[IdOf(id)], 0, top);
         else if (bottom > scroll.Position.Y + seen) Raw.ScrollTo(_text[IdOf(id)], 0, bottom - seen);
         Again();
