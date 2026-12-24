@@ -13,6 +13,7 @@ namespace Fluxion.Editor.Api;
 [AttributeUsage(AttributeTargets.Class, Inherited = false, AllowMultiple = true)]
 public sealed class PartLookAttribute(string part) : RowAttribute(part)
 {
+    public string Part { get; } = part;
     /// <summary>Of all that a thing is made of, the part with the greatest rank gives the thing its icon.</summary>
     public int Rank { get; set; }
     /// <summary>The keys of the fields that are seen at once, with a space between each and in this order; the rest stands under
@@ -89,4 +90,45 @@ public sealed class PartLooks
 
     /// <summary>The name of one value of a choice.</summary>
     public string TitleOf(string part, ChoiceDescription choice) => (_rows.GetValueOrDefault(part) is { } row ? _words.Find($"{row.PluginId}.choice.{choice.Name}") : null) ?? FieldRow.TitleOf(choice.Name);
+}
+
+/// <summary>Follows the scene that is worked on, whichever it is, for panels that show something of it.</summary>
+public sealed class SceneWatch : IDisposable
+{
+    private readonly IDocuments _documents;
+    private readonly Action<SceneChange?> _changed;
+    private readonly Action _picked;
+
+    /// <param name="changed">The scene changed; with null it is another one, or none.</param>
+    /// <param name="picked">Something else is picked in it.</param>
+    public SceneWatch(IDocuments documents, Action<SceneChange?> changed, Action picked)
+    {
+        (_documents, _changed, _picked) = (documents, changed, picked);
+        documents.ActiveChanged += Follow;
+        documents.Changed += Follow;
+        documents.SelectionChanged += picked;
+        Follow();
+    }
+
+    /// <summary>The scene worked on last: it stays while another kind of document is in front, until it is closed.</summary>
+    public ISceneDocument? Scene { get; private set; }
+
+    public void Dispose()
+    {
+        _documents.ActiveChanged -= Follow;
+        _documents.Changed -= Follow;
+        _documents.SelectionChanged -= _picked;
+        if (Scene is not null) Scene.SceneChanged -= _changed;
+        Scene = null;
+    }
+
+    private void Follow()
+    {
+        var scene = _documents.ActiveScene ?? (Scene is not null && _documents.Open.Contains(Scene) ? Scene : null);
+        if (scene == Scene) return;
+        if (Scene is not null) Scene.SceneChanged -= _changed;
+        Scene = scene;
+        if (scene is not null) scene.SceneChanged += _changed;
+        _changed(null);
+    }
 }

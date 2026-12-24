@@ -10,6 +10,7 @@ namespace Fluxion.Editor.Api;
 
 /// <summary>On a <see cref="FieldView"/>: draws the fields of a shape, or only those with a hint or of a type. The one that asks
 /// for most wins.</summary>
+[AttributeUsage(AttributeTargets.Class, Inherited = false, AllowMultiple = true)]
 public sealed class FieldViewAttribute(string id) : RowAttribute(id)
 {
     public FieldShape Shape { get; set; }
@@ -28,6 +29,20 @@ public abstract class FieldView
 
     /// <summary>It takes a whole line under the name, as a list does.</summary>
     public virtual bool IsTall => false;
+}
+
+/// <summary>Changes fields as a person does: all that is done until the button is up again is one step to undo. Service.
+/// <code>if (ui.Tick(id, ref on)) edits.Change(ui, row, (edit, _) => row.Set(edit, on ? "true" : "false"));</code></summary>
+public interface IFieldEdits
+{
+    /// <param name="change">Is given the open edit, and what the field was on each entity when the button went down, for
+    /// <see cref="FieldRow.MoveBy"/>.</param>
+    void Change(PanelUi ui, FieldRow row, Action<ISceneEdit, IReadOnlyList<string?>> change);
+
+    /// <summary>Has the next thing that is picked, in the tree or in a view, given to a field, and the picked ones stay picked.</summary>
+    void Point(FieldRow row, Action<Guid> pointed);
+    /// <summary>Whether a thing is to be pointed at for this field.</summary>
+    bool IsPointing(FieldRow row);
 }
 
 /// <summary>On a <see cref="PartView"/>: draws a whole component or script in place of its plain rows.</summary>
