@@ -115,6 +115,25 @@ static class ShellTests
         // Where nothing happens nothing is to be drawn.
         Check.True(!shell.WantsFrame);
 
+        // What is carried over a tab for a moment brings its panel to the front.
+        var (front, behind) = (shell.Layout.Tabs.First(each => each.IsActive), shell.Layout.Tabs.First(each => !each.IsActive));
+        var over = shell.Ui.BoxOf("tab." + behind.Key)!.Value;
+        var thing = panel.Middle(shell.Ui, "thing");
+        shell.PointerMoved(thing.X, thing.Y);
+        shell.PointerButton(MouseButton.Left, true);
+        shell.Frame();
+        shell.PointerMoved(over.X + over.Width / 2, over.Y + 10);
+        shell.Frame();
+        shell.Frame();
+        Check.True(shell.Drag.Payload is not null && !behind.IsActive, "not at once");
+        for (var until = shell.Ui.Now + 0.7; shell.Ui.Now < until; shell.Frame()) Thread.Sleep(20);
+        Check.True(behind.IsActive, "after a moment");
+        shell.Drag.Cancel();
+        shell.PointerButton(MouseButton.Left, false);
+        shell.Layout.Activate(front);
+        shell.Frame();
+        shell.Frame();
+
         // A tab dropped at the right side of a stack stands beside it.
         var tab = shell.Ui.BoxOf("tab." + Second)!.Value;
         Drag(new(tab.X + tab.Width / 2, tab.Y + 10), new Vector2(900 - tab.X, 300));

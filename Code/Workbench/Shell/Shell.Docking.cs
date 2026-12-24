@@ -22,6 +22,9 @@ public sealed partial class Shell
     private Panel? _focused;
     /// <summary>The gap that is dragged, and where in it the pointer took hold.</summary>
     private (DockSplit Split, int Index, float Grip)? _divider;
+    /// <summary>Seconds that something is carried over a tab until its panel comes to the front, how often that is looked at, and how long it may have been elsewhere meanwhile.</summary>
+    private const double ForwardAfter = 0.5, ForwardStep = 0.1, LongestStop = 0.3;
+    private (DockTab? Tab, double Since, double Last) _carriedOver;
     /// <summary>What was closed, the last on top, to be opened again.</summary>
     private readonly Stack<(string Panel, string? State)> _closed = [];
 
@@ -302,6 +305,20 @@ public sealed partial class Shell
         }
     }
 
+    /// <summary>What is carried over a tab for a moment has its panel come to the front, for it to be dropped there.</summary>
+    private void ComeForward(PanelUi ui, DockTab tab)
+    {
+        if (_carriedOver.Tab != tab || ui.Now - _carriedOver.Last > LongestStop) _carriedOver = (tab, ui.Now, ui.Now);
+        _carriedOver.Last = ui.Now;
+        if (ui.Now - _carriedOver.Since < ForwardAfter)
+        {
+            ui.Wake(ForwardStep);
+            return;
+        }
+        Layout.Activate(tab);
+        ui.Again();
+    }
+
     private void DrawTabs(PanelUi ui, DockStack stack)
     {
         using var strip = ui.Opened(new Declaration { Width = Sizing.Grow(), Height = Sizing.Fixed(ui.Shades.TabHeight), Gap = 2, AlignY = AlignY.Bottom, Clip = new Clip { Horizontal = true, NoDragScroll = true } });
@@ -314,6 +331,7 @@ public sealed partial class Shell
             var title = TitleOf(tab, row, panel);
             ui.IsOf(number, tab.Panel, title);
             var isOver = ui.IsWithin(number) && Drag.Payload is null;
+            if (Drag.Payload is not (null or DockTab) && ui.IsWithin(number) && !tab.IsActive) ComeForward(ui, tab);
             if (ui.PointerPressed && ui.IsWithin(number) && !tab.IsActive)
             {
                 Layout.Activate(tab);
