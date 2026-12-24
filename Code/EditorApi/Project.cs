@@ -143,6 +143,9 @@ public readonly record struct AssetUse(string File, AssetId Asset, AssetUseKind 
 public interface IAssets
 {
     AssetDatabase Database { get; }
+    /// <summary>Done when the files' ids are known, be it from the last time the project was open: until then whoever asks the
+    /// <see cref="Database"/> has it look through the whole project, for which the window's thread is not to wait.</summary>
+    Task Known => Task.CompletedTask;
     IReadOnlyList<AssetEntry> All { get; }
     AssetEntry? Find(AssetId id);
     AssetEntry? Find(string path);
