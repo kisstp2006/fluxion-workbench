@@ -41,6 +41,9 @@ public interface IDocument
     /// and is saved, undone and asked about like the others.</summary>
     bool HasTab => true;
 
+    /// <summary>When it was changed last, in UTC, for what is undone to be the newest where two things are worked on at once; null where it does not say.</summary>
+    DateTime? ChangedAt => null;
+
     event Action? Changed;
 }
 
