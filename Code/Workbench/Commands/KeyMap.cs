@@ -128,6 +128,12 @@ public sealed class KeyMap
     public IReadOnlyList<Chord> Of(string command) =>
         _chords.TryGetValue(command, out var has) ? [.. has.Chords.Where(chord => _commands.GetValueOrDefault((has.Place, chord)) == command)] : [];
 
+    /// <summary>The place a command's keys count in.</summary>
+    public string PlaceOf(string command) => _chords.TryGetValue(command, out var has) ? has.Place : Everywhere;
+
+    /// <summary>The command that has a chord in this very place.</summary>
+    public string? Has(string place, Chord chord) => _commands.GetValueOrDefault((place, chord));
+
     /// <summary>The first chord of a command as text, for menus and tips; null where it has none.</summary>
     public string? Shown(string command) => Of(command) is [var first, ..] ? first.ToString() : null;
 

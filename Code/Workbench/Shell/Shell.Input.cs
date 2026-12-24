@@ -168,6 +168,13 @@ public sealed partial class Shell
             if (key is Key.Enter or Key.KpEnter) _pending = _pending with { Enter = true };
             return;
         }
+        if (NextChord is { } next && key is not Key.Unknown && !IsHolding(key))
+        {
+            NextChord = null;
+            _dropsLetter = true;
+            Safely(() => next(new(key, held)));
+            return;
+        }
         var chord = new Chord(key, held);
         // Letters alone are typed while a field takes them.
         if (_ui.IsTyping && (held & (Mods.Control | Mods.Alt)) == 0 && key is < Key.F1 or > Key.F25) return;
@@ -181,6 +188,12 @@ public sealed partial class Shell
         EndTyping();
         Commands.Run(command);
     }
+
+    /// <summary>Is given the next keys that are pressed, once, in place of the command they do: to choose keys for one.</summary>
+    public Action<Chord>? NextChord { get; set; }
+
+    /// <summary>Keys that only change what others mean.</summary>
+    private static bool IsHolding(Key key) => key is Key.LeftShift or Key.RightShift or Key.LeftControl or Key.RightControl or Key.LeftAlt or Key.RightAlt or Key.LeftSuper or Key.RightSuper;
 
     public void Typed(string letter)
     {
