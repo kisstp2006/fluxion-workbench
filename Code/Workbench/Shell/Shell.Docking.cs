@@ -312,13 +312,18 @@ public sealed partial class Shell
 
     private string IconOf(DockTab tab, PluginRow? row) => row?.Icon ?? (_ownPanels.TryGetValue(tab.Panel, out var own) ? own.Icon : Icons.QuestionCircle);
 
+    /// <summary>What each panel was called last: one whose plugin was switched off keeps its name on its tab.</summary>
+    private readonly Dictionary<string, string> _lastTitles = [];
+
     private string TitleOf(DockTab tab, PluginRow? row, Panel? panel)
     {
         string? own = null;
         if (panel is not null) Guarded(panel, each => (own = each.Title) is null);
         // What shows a file and was not looked at yet, as after a start, is called as the file is.
         if (own is null && Path.IsPathRooted(tab.State)) own = Path.GetFileName(tab.State).Split('.')[0];
-        return own ?? row?.Title(Words) ?? (_ownPanels.ContainsKey(tab.Panel) ? Words[tab.Panel + ".title"] : tab.Panel);
+        own ??= row?.Title(Words);
+        if (own is not null) _lastTitles[tab.Panel] = own;
+        return own ?? _lastTitles.GetValueOrDefault(tab.Panel) ?? (_ownPanels.ContainsKey(tab.Panel) ? Words[tab.Panel + ".title"] : tab.Panel);
     }
 
     private IReadOnlyList<MenuItem> TabMenu(DockTab tab) =>
