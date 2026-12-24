@@ -74,6 +74,10 @@ public interface IFieldEdits
     void Point(FieldRow row, Action<Guid> pointed, Func<Guid, bool>? fits = null);
     /// <summary>Whether a thing is to be pointed at for this field.</summary>
     bool IsPointing(FieldRow row);
+
+    /// <summary>To be asked at the end of each frame of a panel that draws fields: a drag that ended is then a step, and whatever else
+    /// is changed next is another.</summary>
+    void EndIfDone(PanelUi ui) { }
 }
 
 /// <summary>On a <see cref="PartView"/>: draws a whole component or script in place of its plain rows.</summary>
@@ -193,7 +197,9 @@ public sealed class FieldRow
     public string? StandardOn(Guid entity) => At(entity, Owner.Below) is not { } below ? _within?.PartOn(entity, _keys) ?? Field.Default : _keys.Length > 1 ? Filled(below, Field.Default) : below;
 
     /// <summary>What the numbers of a colour are called here, red first: a script has the names of the code, a component small ones.</summary>
-    public IReadOnlyList<string> ColourKeys => (Members(Field.Default) is { } standard ? standard.ContainsKey(CodeColour[0]) : Holder.StartsWith(PartOf.Scripts + "/", StringComparison.Ordinal)) ? CodeColour : SmallColour;
+    public IReadOnlyList<string> ColourKeys => (Members(Field.Default) is { } standard ? standard.ContainsKey(CodeColour[0]) : IsNamedAsInCode) ? CodeColour : SmallColour;
+    /// <summary>What a script has and what a connection gives goes by the names of the code.</summary>
+    private bool IsNamedAsInCode => Holder.StartsWith(PartOf.Scripts + "/", StringComparison.Ordinal) || Holder.StartsWith(LinkedParts.Connections + "/", StringComparison.Ordinal);
     private static readonly string[] CodeColour = ["R", "G", "B", "A"], SmallColour = ["r", "g", "b", "a"];
 
     /// <summary>Gives all the entities a value, in an edit that is open, as while a number is dragged.</summary>
@@ -398,6 +404,9 @@ public sealed class FieldRow
         foreach (var key in _formerKeys)
             if (Owner.Json(entity, PathOf(key)) is not null) edit.Remove(entity, PathOf(key));
     }
+
+    /// <summary>The least a scene can hold for the field, for one that has to be given and has no value yet.</summary>
+    public string Empty => EmptyOf(Field);
 
     /// <summary>What an item begins as: what the code says, or the least a scene can hold.</summary>
     private string NewItem() => Field.Item is { } item ? item.Default ?? EmptyOf(item) : "null";

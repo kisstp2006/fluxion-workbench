@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
+using Fluxion.Plugins.Scripting;
+
 namespace Fluxion.Editor.Api;
 
 /// <summary>Asks a person to click on a thing of a scene, in a view or in the tree, as to link a door to a switch. What is picked
@@ -43,4 +45,26 @@ public interface ILinks
     /// <summary>The fields that name a thing, as far as they are known: they are looked for beside the window.</summary>
     IReadOnlyList<LinkUse> UsesOf(ISceneDocument scene, Guid thing);
     event Action? Changed;
+}
+
+/// <summary>What a field asks of the thing it names.</summary>
+public static class LinkedParts
+{
+    /// <summary>The key of a thing that lists what its messages have called (<see cref="Core.Scenes.SceneConnections"/>).</summary>
+    public const string Connections = "connections";
+
+    /// <summary>The component or script a thing must have for the field to name it, as a <c>Component&lt;Timer&gt;</c> in code; null where
+    /// any thing will do.</summary>
+    public static string? PartFor(FieldDescription field) => field.Hints.GetValueOrDefault("pointsAt");
+
+    extension(ISceneDocument scene)
+    {
+        /// <summary>Whether a thing has a component or script, one inside an instance too.</summary>
+        /// <param name="code">Knows what a script was called before.</param>
+        public bool Has(Guid thing, string part, ICode? code = null) =>
+            scene.PartsOf(thing).Any(each => !each.IsTakenOff && (each.Name == part || each.IsScript && code?.Find(each.Name)?.Name == part));
+
+        /// <summary>Whether a thing is in the scene, one inside an instance too.</summary>
+        public bool IsThere(Guid thing) => scene.File.Find(thing) is not null || scene.InWorld(thing).IsAlive;
+    }
 }
