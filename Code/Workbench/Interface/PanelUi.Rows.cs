@@ -66,6 +66,8 @@ public sealed unsafe partial class PanelUi
     private float FieldRowHeight => Shades.RowHeight + 2;
     private float SectionHeadHeight => Shades.RowHeight + 4;
     private int Indent => Shades.Indent;
+    /// <summary>What a field's line is called below its name, which its value may be called too.</summary>
+    private const uint FieldLine = 6;
 
     private readonly Dictionary<ulong, bool> _folds = [];
 
@@ -75,31 +77,36 @@ public sealed unsafe partial class PanelUi
     /// <summary>A row with a name and room for a field: <c>using (ui.Field("Reach")) ui.Number("reach", ref reach);</c>.</summary>
     public Part Field(string name, FieldLook look = default)
     {
-        var number = Sub(IdOf(name), 6);
+        var number = Sub(IdOf(name), FieldLine);
         var row = Opened(new Declaration
         {
             Id = Name(number), Width = Sizing.Grow(), Height = Sizing.Fit(FieldRowHeight), Padding = new Padding { Left = (ushort)(10 + look.Depth * Indent), Right = 8, Top = 1, Bottom = 1 }, AlignY = AlignY.CenterY,
         });
-        if (look.Mark is { } mark)
-        {
-            var place = new Floating { Attach = Attach.Parent, Offset = new Vector2(0, 3), Clip = FloatClip.LikeChildren };
-            unsafe { Raw.Empty(new Declaration { Width = Sizing.Fixed(3), Height = Sizing.Fixed(20), BackgroundColor = Of(mark), Floating = &place, Passthrough = true }); }
-        }
+        if (look.Mark is { } mark) MarkAtLeft(mark);
         var words = Sub(number, 1);
         WantsReset = false;
         using (Opened(new Declaration { Id = Name(words), Width = Sizing.Percent(look.Several && Room.X < NarrowPanel ? NarrowNameShare : NameShare), Gap = 5, AlignY = AlignY.CenterY, Clip = new Clip { Horizontal = true, NoDragScroll = true } }))
         {
             Say(name, Shades.Quiet, PlainFont, TextSize);
-            if (look.Changed)
-            {
-                var dot = Sub(number, 2);
-                WantsReset = Clicks(dot);
-                using (Opened(new Declaration { Id = Name(dot), Width = Sizing.Fixed(11), Height = Sizing.Fixed(16), AlignX = AlignX.CenterX, AlignY = AlignY.CenterY, Capture = true, Cursor = Cursor.PointingHand })) Spot(IsOver(dot) ? Shades.Accent : Shades.Text, 5);
-            }
+            if (look.Changed) Dot(number);
         }
         TipOf(words, look.Tip);
         Open(new Declaration { Width = Sizing.Grow(), Gap = 4, AlignY = AlignY.CenterY });
         return row;
+    }
+
+    private void MarkAtLeft(Color mark)
+    {
+        var place = new Floating { Attach = Attach.Parent, Offset = new Vector2(0, 3), Clip = FloatClip.LikeChildren };
+        Raw.Empty(new Declaration { Width = Sizing.Fixed(3), Height = Sizing.Fixed(20), BackgroundColor = Of(mark), Floating = &place, Passthrough = true });
+    }
+
+    /// <summary>Says that a field has another value than it comes with; a click asks for a reset.</summary>
+    private void Dot(ulong field)
+    {
+        var dot = Sub(field, 2);
+        WantsReset = Clicks(dot);
+        using (Opened(new Declaration { Id = Name(dot), Width = Sizing.Fixed(11), Height = Sizing.Fixed(16), AlignX = AlignX.CenterX, AlignY = AlignY.CenterY, Capture = true, Cursor = Cursor.PointingHand })) Spot(IsOver(dot) ? Shades.Accent : Shades.Text, 5);
     }
 
     /// <summary>A card with a head: <c>using var place = ui.Section("place", "Place", Icons.Move); if (place.IsOpen) …</c>.</summary>
@@ -137,16 +144,27 @@ public sealed unsafe partial class PanelUi
     }
 
     /// <summary>A line that folds what is under it, as "More (7)". True while that is open.</summary>
-    public bool Fold(string id, string words, bool opens = false)
+    public bool Fold(string id, string words, bool opens = false) => Fold(id, words, default, opens);
+
+    /// <summary>The same for a field of several lines, as a list: it can have the dot of what differs, the mark at its left and a tip.</summary>
+    public bool Fold(string id, string words, FieldLook look, bool opens = false)
     {
         var number = IdOf(id);
         var isOpen = _folds.GetValueOrDefault(number, opens);
         if (Clicks(number)) _folds[number] = isOpen = !isOpen;
         using (Opened(new Declaration { Id = Name(number), Width = Sizing.Grow(), Height = Sizing.Fixed(FieldRowHeight), Padding = Padding.Xy(10, 0), Gap = 0, AlignY = AlignY.CenterY, Capture = true }))
         {
+            if (look.Mark is { } mark) MarkAtLeft(mark);
             Icon(isOpen ? Icons.ChevronDown : Icons.ChevronRight);
             Say(words, IsOver(number) ? Shades.Text : Shades.Quiet, PlainFont, TextSize);
+            WantsReset = false;
+            if (look.Changed)
+            {
+                Space(5);
+                Dot(number);
+            }
         }
+        TipOf(number, look.Tip);
         return isOpen;
     }
 

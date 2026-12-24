@@ -217,8 +217,8 @@ public sealed unsafe partial class PanelUi : IDisposable
 
     internal bool IsHeld(ulong id) => _held == id;
 
-    /// <summary>Whether it was clicked with the right button, for its menu.</summary>
-    public bool RightClicked(string id) => _input.RightPressed && IsWithin(IdOf(id));
+    /// <summary>Whether it was clicked with the right button, for its menu: also a field, by its name, anywhere in its line.</summary>
+    public bool RightClicked(string id) => _input.RightPressed && (IsWithin(IdOf(id)) || IsWithin(Sub(IdOf(id), FieldLine)));
 
     // ---- Lying out
 

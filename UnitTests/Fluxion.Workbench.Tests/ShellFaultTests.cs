@@ -73,6 +73,7 @@ static class ShellFaultTests
             Check.Same(main.Changes, 0, "a number that is none does not change by being drawn");
             FaultsAreTold(shell, main);
             ButtonsAndKeys(shell, main);
+            FieldMenu(shell, main);
             Pictures(shell, main, Path.Combine(folder, "picture.png"));
             Lists(shell, main);
 
@@ -220,6 +221,27 @@ static class ShellFaultTests
         Check.True(question.Wait(1000));
         main.Takes = null;
         shell.Frame();
+    }
+
+    private static void FieldMenu(Shell shell, MainPanel main)
+    {
+        var (asked, name) = (0, "Door");
+        main.Also = ui =>
+        {
+            using (ui.Row(width: 200))
+            using (ui.Field("Speed")) ui.TextField("speed", ref name);
+            if (ui.RightClicked("Speed")) asked++;
+        };
+        shell.Redraw();
+        Frames(shell);
+        var at = Middle(shell, main, "speed");
+        shell.PointerMoved(at.X, at.Y);
+        shell.PointerButton(MouseButton.Right, true);
+        Frames(shell);
+        shell.PointerButton(MouseButton.Right, false);
+        Frames(shell);
+        main.Also = null;
+        Check.Same(asked, 1);
     }
 
     private static void Pictures(Shell shell, MainPanel main, string file)
