@@ -47,12 +47,12 @@ public sealed unsafe partial class PanelUi
         return clicked;
     }
 
-    /// <summary>Words that lead somewhere.</summary>
-    public bool WordLink(string id, string words, string? icon = null, string? tip = null)
+    /// <summary>Words that lead somewhere, in the accent colour unless another ink is given.</summary>
+    public bool WordLink(string id, string words, string? icon = null, string? tip = null, Color? ink = null)
     {
         var number = IdOf(id);
         var clicked = Clicks(number);
-        var color = IsOver(number) ? Color.Mix(Shades.Accent, Shades.Text, 0.4f) : Shades.AccentText;
+        var color = IsOver(number) ? Color.Mix(ink ?? Shades.Accent, Shades.Text, 0.4f) : ink ?? Shades.AccentText;
         using (Opened(new Declaration { Id = Name(number), Capture = true, Gap = 6, AlignY = AlignY.CenterY, Cursor = Cursor.PointingHand }))
         {
             if (icon is not null) Icon(icon, color);
