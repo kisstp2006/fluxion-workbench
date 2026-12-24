@@ -168,6 +168,12 @@ public interface ISceneDocument : IFieldOwner
     /// edit.Commit();
     /// </code></summary>
     new ISceneEdit Edit(string name);
+
+    /// <summary>Has the files be read beside the window that things are made of which are about to be added, so that the window does not stand
+    /// still when they are.</summary>
+    /// <param name="things">As <see cref="ISceneEdit.Add"/> will be given them.</param>
+    /// <returns>What holds them once they are there, to be let go of when they were added; null where there is nothing to hold.</returns>
+    Task<IDisposable?> ReadAheadAsync(string things) => Task.FromResult<IDisposable?>(null);
     IFieldEdit IFieldOwner.Edit(string name) => Edit(name);
 
     /// <summary>What this scene says at a path of one of its things, or of one inside an instance.</summary>
