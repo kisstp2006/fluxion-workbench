@@ -36,6 +36,9 @@ public abstract class FieldView
 /// a UUID: a thing of the scene, an asset.</summary>
 public interface IFieldOwner : IDocument
 {
+    /// <summary>The scene its fields are of, in which things are pointed at and dropped from; null for what is of no scene.</summary>
+    ISceneDocument? Scene => this as ISceneDocument;
+
     /// <summary>What this document itself says at a path such as <c>SpotLight3D/intensity</c>; null where it says nothing.</summary>
     string? Json(Guid key, string path);
 
@@ -158,7 +161,7 @@ public sealed class FieldRow
 
     public IFieldOwner Owner { get; }
     /// <summary>The scene it is of; null for a field of something else, as of a file's settings.</summary>
-    public ISceneDocument? Scene => Owner as ISceneDocument;
+    public ISceneDocument? Scene => Owner.Scene;
     public IReadOnlyList<Guid> Entities { get; }
     public string Holder { get; }
     public FieldDescription Field { get; }
