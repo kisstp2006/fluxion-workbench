@@ -244,7 +244,7 @@ public readonly record struct PartOf(string Path, string Name, bool IsScript, bo
     public static string ByType(string type, int nth) => nth == 0 ? $"{Scripts}/{type}" : $"{Scripts}/{type}{NumberMark}{nth + 1}";
 
     /// <summary>What a path made by <see cref="ByType"/> leads to, with the rest of the path; null for any other path.</summary>
-    public static (string Type, int Nth, string Rest)? ScriptIn(string path)
+    public static (string Type, int Nth, string Field)? ScriptIn(string path)
     {
         if (!path.StartsWith(Scripts + "/", StringComparison.Ordinal)) return null;
         var name = path[(Scripts.Length + 1)..];
