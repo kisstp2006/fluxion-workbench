@@ -65,6 +65,13 @@ public sealed class PartLooks
     /// <summary>The part a row is of: its id without the plugin's.</summary>
     public static string PartOf(PluginRow row) => row.Id[(row.PluginId.Length + 1)..];
 
+    /// <summary>The least rank with which a part says what a thing is, rather than something about it.</summary>
+    private const int TellingRank = 40;
+
+    /// <summary>The icon that stands in a view for a thing with nothing to be seen, as a lamp or a camera; null where no part of it
+    /// says what it is.</summary>
+    public string? MarkOf(SceneText.SceneEntity thing) => thing.Parts.Where(Knows).Select(part => Of(part)).Where(look => look.Rank >= TellingRank).MaxBy(look => look.Rank)?.Icon;
+
     /// <summary>Whether a row tells of it: it is then one that the engine or a plugin knows, rather than the game's own.</summary>
     public bool Knows(string part) => _rows.ContainsKey(part);
 
