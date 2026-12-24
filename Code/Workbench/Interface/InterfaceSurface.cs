@@ -38,7 +38,7 @@ internal sealed unsafe class InterfaceSurface : IDisposable
         _renderer.Batcher.SetFallbacks([PanelUi.PlainFont, PanelUi.IconFont]);
         var pictures = new PictureStore(graphics, _renderer.Batcher);
         _renderer.DrawCustom = pictures.DrawOpaque;
-        Panel = new PanelUi(_ui, pictures, drag);
+        Panel = new PanelUi(_ui, pictures, drag) { Faces = fonts.Faces };
         graphics.AddLayer(_layer = new Layer(this));
     }
 

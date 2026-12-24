@@ -19,6 +19,8 @@ public abstract class Panel : IDisposable
 
     /// <summary>What its tab says; the title of its row where it is null.</summary>
     public virtual string? Title => null;
+    /// <summary>The icon in its tab; that of its row where it is null.</summary>
+    public virtual string? Icon => null;
     /// <summary>Something in it is not saved: a dot stands in its tab.</summary>
     public virtual bool IsChanged => false;
     /// <summary>Where its keys are looked up now, the nearest first; the place its row names where it is empty.</summary>

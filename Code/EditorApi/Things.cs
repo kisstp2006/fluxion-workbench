@@ -84,6 +84,11 @@ public sealed record PartLook(string Part, string Title, string Icon, int Order,
     public (string Field, IReadOnlyDictionary<string, string> Icons)? IconBy { get; init; }
 }
 
+/// <summary>On any class of the plugin, or on a card: the icon of the things in a group, whatever they are else, as of the player.</summary>
+/// <param name="group">The group's name.</param>
+[AttributeUsage(AttributeTargets.Class, Inherited = false, AllowMultiple = true)]
+public sealed class GroupLookAttribute(string group) : RowAttribute(group);
+
 /// <summary>What a scene keeps of a thing for whoever works on it, and the game takes no notice of.</summary>
 public static class SceneTools
 {
@@ -127,12 +132,15 @@ public sealed class PartLooks
 
     private readonly Dictionary<string, PluginRow> _rows = [];
     private readonly Dictionary<string, PartLook> _made = [];
+    /// <summary>The icons of groups, by a group's name as it is written.</summary>
+    private readonly Dictionary<string, string> _ofGroups = [];
     private readonly Words _words;
 
     public PartLooks(IEditorContext editor, Words words)
     {
         _words = words;
         foreach (var row in editor.Rows<PartLookAttribute>()) _rows.TryAdd(PartOf(row), row);
+        foreach (var row in editor.Rows<GroupLookAttribute>()) _ofGroups.TryAdd($"\"{PartOf(row)}\"", IconNames.Letter(row.Icon ?? OtherIcon));
     }
 
     /// <summary>The part a row is of: its id without the plugin's.</summary>
@@ -160,6 +168,9 @@ public sealed class PartLooks
     public string IconOf(SceneText.SceneEntity? text, bool isInstance, string otherwise = Icons.Midpoint)
     {
         if (text?.Json(SceneTools.Icon) is { Length: > 2 } own) return IconNames.Letter(own.Trim('"'));
+        if (text?.Json(SceneGroups.Groups) is { } groups)
+            foreach (var (group, icon) in _ofGroups)
+                if (groups.Contains(group, StringComparison.Ordinal)) return icon;
         if (isInstance || text is null) return Icons.Cube;
         PartLook? most = null;
         foreach (var part in text.Parts)

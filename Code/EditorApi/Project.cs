@@ -147,6 +147,12 @@ public interface IAssets
     /// <see cref="Database"/> has it look through the whole project, for which the window's thread is not to wait.</summary>
     Task Known => Task.CompletedTask;
     IReadOnlyList<AssetEntry> All { get; }
+    /// <summary>The files are gone through for the first time, and one that is not found may be there.</summary>
+    bool IsReading => false;
+    /// <summary>The icon of a file: that of its kind, but for a scene that others are made of, which has the icon of an instance; null for one of no
+    /// kind.</summary>
+    /// <param name="path">From the project's folder, or whole.</param>
+    string? IconOf(string path) => null;
     AssetEntry? Find(AssetId id);
     AssetEntry? Find(string path);
 
@@ -294,6 +300,8 @@ public sealed class AssetKindAttribute(string id, string endings) : RowAttribute
     public string? Types { get; set; }
     /// <summary>The name of the theme's colour that it is marked with, beside its icon.</summary>
     public string? Color { get; set; }
+    /// <summary>A name that a file ending in <c>.json</c> has near its beginning when it is one of these: other data ends so too.</summary>
+    public string? Mark { get; set; }
 }
 
 /// <summary>On a class that is an <see cref="IThumbnail"/>: makes the small pictures of a kind of asset.</summary>

@@ -7,7 +7,7 @@ namespace Fluxion.Editor.Api;
 /// <summary>The groups a thing of a scene is in, which a script can ask for.</summary>
 public static class SceneGroups
 {
-    private const string Groups = "groups";
+    internal const string Groups = "groups";
     /// <summary>The groups an instance's own file puts it in and the scene takes it out of.</summary>
     private const string TakenOut = "removed_groups";
 

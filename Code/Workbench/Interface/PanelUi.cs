@@ -5,6 +5,7 @@ using System.Runtime.CompilerServices;
 using Fluxion.Platform;
 using Fluxion.RendererCore.UI;
 using Fluxion.Workbench.Look;
+using FontFace = Fluxion.RendererCore.Fonts.Font;
 using UiColor = Fluxion.RendererCore.UI.Color;
 using UiImage = Fluxion.RendererCore.UI.Image;
 
@@ -311,6 +312,17 @@ public sealed unsafe partial class PanelUi : IDisposable
     public void Rule() => Raw.Empty(new Declaration { Width = Sizing.Grow(), Height = Sizing.Fixed(1), BackgroundColor = Of(Shades.Line) });
 
     // ---- Words, icons, pictures
+
+    internal FontFace[] Faces { get; init; } = [];
+
+    /// <summary>How wide words are drawn, where no window is too small for them.</summary>
+    public float WidthOf(string words, bool strong = false)
+    {
+        const int MostBytesOfALetter = 3;
+        Span<byte> text = stackalloc byte[words.Length * MostBytesOfALetter];
+        var font = Faces[strong ? StrongFont : PlainFont];
+        return MathF.Ceiling(font.Measure(font.ScaleFor(Shades.TextSize), text[..System.Text.Encoding.UTF8.GetBytes(words, text)]));
+    }
 
     /// <summary>Words on one line.</summary>
     /// <param name="color">Their colour; that of ordinary words where it is left out.</param>
