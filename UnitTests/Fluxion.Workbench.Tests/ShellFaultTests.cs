@@ -85,6 +85,13 @@ static class ShellFaultTests
             main.Also = null;
             Frames(shell);
 
+            // What was closed is found again among the commands, which say whether it is open.
+            Check.True(shell.UseLayout("fluxion.paint") && !shell.UseLayout("fluxion.nowhere"));
+            Check.True(shell.Commands.Find(Shell.LayoutCommand + "fluxion.build") is { } build && build.Menus.Contains(Shell.WindowMenu) && shell.Commands.Run(build.Id));
+            Check.True(shell.MenuOf(Shell.WindowMenu).Count >= 2 && shell.Layout.Find(Main) is null);
+            shell.UseLayout(With(Main, Side));
+            Frames(shell);
+
             main.Kept = "where it was";
             shell.CloseTab(shell.Layout.Find(Main)!);
             main.Kept = "";

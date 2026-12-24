@@ -72,6 +72,7 @@ public sealed partial class Shell : IDisposable
         // The words are read at the start, before there are settings: their file is asked for the language alone.
         var language = InUserFolder(SettingsFile) is { } file ? new SettingFile(file).Values.GetValueOrDefault(LanguageSetting)?.ToString() : null;
         Plugins = PluginHost.Start(options.Plugins with { Language = language ?? options.Plugins.Language, Folders = [new(basics, FromSource: false, Ours: true), .. options.Plugins.Folders] });
+        (_ui.SquareName, _ui.WheelName) = (Words["fluxion.shell.square"], Words["fluxion.shell.wheel"]);
         var files = _files = new RowFiles(Plugins);
         Settings = new(InUserFolder(SettingsFile));
         Settings.Refresh(Plugins.Context, files, Words);

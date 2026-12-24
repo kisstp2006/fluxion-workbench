@@ -204,7 +204,7 @@ public sealed unsafe partial class PanelUi
         using (Opened(new Declaration
         {
             Width = Sizing.Grow(), Height = Sizing.Fixed(height), CornerRadius = Corners.All(4), BackgroundColor = Of(isPointedAt ? Color.Mix(Shades.Well, Shades.Hover, 0.6f) : Shades.Well), AlignX = AlignX.CenterX, AlignY = AlignY.CenterY,
-            Border = picked || _dropTarget == number ? new Border { Color = Of(Shades.Accent), Width = Padding.All(2), Position = BorderPosition.Outside } : default,
+            Border = picked || _dropTarget == number ? new Border { Color = Of(Shades.Accent), Width = Padding.All(2) } : default,
         }))
         {
             if (!picture.IsNone) Paint(picture, 4);

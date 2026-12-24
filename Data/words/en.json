@@ -37,6 +37,8 @@
   "settings.changed": "Changed by you",
   "settings.put-back": "Put back",
   "window.title": "Window",
+  "shell.square": "Square",
+  "shell.wheel": "Wheel",
   "shell.a-panel": "Panel",
   "shell.a-layout": "Layout of the window",
   "shell.find": "Find anything: files, things, commands",

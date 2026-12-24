@@ -37,6 +37,8 @@
   "settings.changed": "Amit megváltoztattál",
   "settings.put-back": "Visszaállítás",
   "window.title": "Ablak",
+  "shell.square": "Négyzet",
+  "shell.wheel": "Kör",
   "shell.a-panel": "Panel",
   "shell.a-layout": "Az ablak elrendezése",
   "shell.find": "Bármi megkeresése: fájlok, dolgok, parancsok",
