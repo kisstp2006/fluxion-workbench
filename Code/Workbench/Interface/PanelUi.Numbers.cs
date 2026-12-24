@@ -24,6 +24,10 @@ public readonly record struct NumberLook
     public bool ReadOnly { get; init; }
     /// <summary>Its width; 0 takes the room there is.</summary>
     public float Width { get; init; }
+    /// <summary>The ends of its slider are only where it usually is: any other number can be typed.</summary>
+    public bool GoesBeyond { get; init; }
+    /// <summary>Its slider is finer the nearer it is to the least, as for the strength of a light.</summary>
+    public bool IsCurved { get; init; }
 
     internal double Held(double value)
     {
@@ -35,7 +39,10 @@ public readonly record struct NumberLook
 public sealed unsafe partial class PanelUi
 {
     private const float SliderNumberWidth = 66, KnobSize = 12;
+    private const float NumberBeside = 24, MostSliderNumberWidth = 96;
     private const int MostDigits = 7;
+    /// <summary>How a curved slider goes: half its way is an eighth of its range.</summary>
+    private const float Curve = 3;
 
     /// <summary>What a number that is dragged would be without its steps and limits.</summary>
     private double _dragged;
@@ -74,9 +81,9 @@ public sealed unsafe partial class PanelUi
             if (IsHeld(id) && _pulled) DragNumber(ref value, look);
             else if (WantsTyping(id)) isTyping = StartTyping(id, look.Mixed ? "" : TextOf(value, look, plain: true));
         }
-        using (FieldBox(id, isTyping || IsHeld(id) && _pulled, look.Width, FieldHeight, look.ReadOnly, false, look.ReadOnly ? (byte)Cursor.Arrow : (byte)Cursor.ResizeEw, tight: letter is not null))
+        using (FieldBox(id, isTyping || IsHeld(id) && _pulled, look.Width, FieldHeight, look.ReadOnly, false, look.ReadOnly ? (byte)Cursor.Arrow : (byte)Cursor.ResizeEw, tight: letter is not null, bare: letter is ""))
         {
-            if (letter is not null) Say(letter, color, StrongFont, TextSize);
+            if (letter is { Length: > 0 }) Say(letter, color, StrongFont, TextSize);
             if (isTyping)
             {
                 var typed = Type(id, null, false, false, out var ended);
@@ -84,13 +91,16 @@ public sealed unsafe partial class PanelUi
                 if (ended && (look.Mixed || typed != TextOf(before, look, plain: true)) && TypedNumber.Read(typed) is { } number) (value, MovedBy) = (look.Held(number), null);
                 if (ended && look.Mixed && typed.Length > 0 && value == before) return true;
             }
-            else SayNumber(id, value, look, letter is null ? null : look.Unit);
+            else SayNumber(id, value, look, letter is null ? null : Behind(look.Unit));
             if (look.Unit is not null && letter is null) Say(look.Unit, Shades.Off, PlainFont, TextSize);
         }
         if (value.Equals(before)) return false;
         Again();
         return true;
     }
+
+    /// <summary>A unit as it stands right behind a number: with a narrow gap, but for the signs that touch it.</summary>
+    private static string? Behind(string? unit) => unit is null or "°" or "%" ? unit : "\u2009" + unit;
 
     /// <summary>The number as it stands in its field. One that has more digits than there is room for is rounded to those that have it, and tells
     /// them all when it is pointed at.</summary>
@@ -116,13 +126,10 @@ public sealed unsafe partial class PanelUi
         return words;
     }
 
-    private bool HasRoom(string words, float room) => WidthOf is null || float.IsPositiveInfinity(room) || WidthOf(words) <= room;
+    private bool HasRoom(string words, float room) => Faces.Length == 0 || float.IsPositiveInfinity(room) || WidthOf(words) <= room;
 
     /// <summary>The part of a field that its words are, beside those of a slider and of a vector.</summary>
     private const uint NumberWords = 3;
-
-    /// <summary>How wide words are drawn, where no window is too small for them.</summary>
-    internal Func<string, float>? WidthOf { get; set; }
 
     private void DragNumber(ref double value, in NumberLook look)
     {
@@ -140,7 +147,10 @@ public sealed unsafe partial class PanelUi
     /// <summary>A number between two others, on a line and in a field beside it.</summary>
     public bool Slider(string id, ref double value, double least, double most, NumberLook look = default)
     {
-        look = look with { Least = look.Least ?? least, Most = look.Most ?? most, Width = look.Width > 0 ? look.Width : SliderNumberWidth };
+        // As wide as its longest number, so that it does not jump while it is dragged.
+        var longest = WidthOf(FormattableString.Invariant($"{Math.Round(most)} {look.Unit}")) + NumberBeside;
+        look = look with { Width = look.Width > 0 ? look.Width : Math.Clamp(longest, SliderNumberWidth, MostSliderNumberWidth) };
+        if (!look.GoesBeyond) look = look with { Least = look.Least ?? least, Most = look.Most ?? most };
         var number = IdOf(id);
         var changed = Track(Sub(number, 2), ref value, least, most, look);
         Space(0);
@@ -168,10 +178,12 @@ public sealed unsafe partial class PanelUi
         if (IsHeld(id) && PointerDown && BoxOf(id) is { Width: > KnobSize } box)
         {
             var share = Math.Clamp((Pointer.X - box.X - KnobSize / 2) / (box.Width - KnobSize), 0, 1);
-            var next = look.Held(look.Step > 0 ? least + (most - least) * share : Rounded(least + (most - least) * share, (most - least) / 300));
-            (value, MovedBy) = (next, null);
+            var way = (most - least) * (look.IsCurved ? Math.Pow(share, Curve) : share);
+            var fine = look.IsCurved ? Math.Max(way / 50, (most - least) / 10_000) : (most - least) / 300;
+            (value, MovedBy) = (look.Held(look.Step > 0 ? least + way : Rounded(least + way, fine)), null);
         }
         var at = most > least && double.IsFinite(value) ? (float)Math.Clamp((value - least) / (most - least), 0, 1) : 0;
+        if (look.IsCurved) at = MathF.Pow(at, 1 / Curve);
         var isLit = IsHeld(id) || IsOver(id);
         using (Opened(new Declaration { Id = Name(id), Width = Sizing.Grow(), Height = Sizing.Fixed(FieldHeight), AlignY = AlignY.CenterY, Capture = true, Cursor = look.ReadOnly ? (byte)Cursor.Arrow : (byte)Cursor.PointingHand }))
         {
@@ -216,6 +228,30 @@ public sealed unsafe partial class PanelUi
         if (!Vector(id, parts, look, mixed)) return false;
         value = new(parts[0], parts[1], parts[2]);
         return true;
+    }
+
+    /// <summary>From where to where a number may be: "4 – 9 s" in one box. Each is dragged or typed, and neither goes past the other.</summary>
+    /// <param name="mixed">Which of them differ among the things it is of: 1 for the least, 2 for the most.</param>
+    /// <returns>Whether one changed; <see cref="ChangedPart"/> says which.</returns>
+    public bool Span(string id, ref float least, ref float most, NumberLook look = default, int mixed = 0)
+    {
+        const string Between = "–";
+        const uint LeastPart = 8, MostPart = 9;
+        var number = IdOf(id);
+        bool Is(uint part) => _typing == Sub(number, part) || IsHeld(Sub(number, part)) && _pulled;
+        var edge = Is(LeastPart) || Is(MostPart) ? new Border { Color = Of(Shades.Accent), Width = Padding.All(2), Position = BorderPosition.Middle } : EdgeOf(true);
+        using var box = Opened(new Declaration
+        {
+            Id = Name(number), Width = look.Width > 0 ? Sizing.Fixed(look.Width) : Sizing.Grow(), Height = Sizing.Fixed(FieldHeight), Padding = Padding.Xy(2, 0), Gap = 2, AlignY = AlignY.CenterY,
+            BackgroundColor = Of(Shades.Well), CornerRadius = Corners.All(Shades.FieldRound), Border = edge,
+        });
+        var inside = look with { Unit = null, Width = 0 };
+        var changed = Number(Sub(number, LeastPart), ref least, inside with { Most = Math.Min(look.Most ?? double.PositiveInfinity, most), Mixed = (mixed & 1) != 0 }, "", default);
+        if (changed) ChangedPart = 0;
+        Say(Between, Shades.Off, PlainFont, TextSize);
+        if (Number(Sub(number, MostPart), ref most, inside with { Least = Math.Max(look.Least ?? double.NegativeInfinity, least), Mixed = (mixed & 2) != 0 }, "", default)) (ChangedPart, changed) = (1, true);
+        if (look.Unit is not null) Say(look.Unit, Shades.Off, PlainFont, TextSize);
+        return changed;
     }
 
     /// <summary>Which number of a vector changed last, 0 for X.</summary>

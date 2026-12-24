@@ -99,5 +99,14 @@
   "shell.panel-failed": "This panel failed",
   "shell.try-again": "Try again",
   "shell.failed": "{what} failed: {why}",
+  "shell.color.white": "White",
+  "shell.color.black": "Black",
+  "shell.color.grey": "Grey",
+  "shell.color.red": "Red",
+  "shell.color.green": "Green",
+  "shell.color.blue": "Blue",
+  "shell.color.yellow": "Yellow",
+  "shell.color.cyan": "Cyan",
+  "shell.color.magenta": "Magenta",
   "shell.one-file": "Only one file fits here."
 }

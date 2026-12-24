@@ -25,6 +25,15 @@ public sealed class PartLookAttribute(string id) : RowAttribute(id)
     public string? Switch { get; set; }
     /// <summary>It is made by the engine from others, or of no use by itself, and is not offered to be added.</summary>
     public bool Unlisted { get; set; }
+    /// <summary>The parts it does nothing without, with a space between each: they are added with it where a thing lacks them. Of several
+    /// that would do, as a place in 2D or on a screen, <c>|</c> stands between them, and the first comes where there is none.</summary>
+    public string? Needs { get; set; }
+    /// <summary>A part that stands as one row in the card of this one, with a tick that adds it or switches it, as the shadows of a lamp.
+    /// The rest of its fields are among those under "More".</summary>
+    public string? Joined { get; set; }
+    /// <summary>What its icon goes by: a field, and an icon for each value that has its own, as
+    /// <c>shape Sphere=Circle Cylinder=Database</c>.</summary>
+    public string? Icons { get; set; }
     /// <summary>It has no card in the inspector: what a scene keeps beside a component and only a tool can change, as the cells of
     /// a tile map.</summary>
     public bool Hidden { get; set; }
@@ -56,6 +65,8 @@ public sealed class AddableAttribute(string id, string json) : RowAttribute(id)
 [AttributeUsage(AttributeTargets.Class, Inherited = false, AllowMultiple = true)]
 public sealed class SceneStartAttribute(string id, string json) : RowAttribute(id)
 {
+    /// <summary>Behind a row's whole id, the command that puts its things into the open scene, for one that has nothing yet.</summary>
+    public const string Begin = ".begin";
     public string Json { get; } = json;
     /// <summary>The engine's plugin without which it is not offered.</summary>
     public string? Needs { get; set; }
@@ -65,7 +76,55 @@ public sealed class SceneStartAttribute(string id, string json) : RowAttribute(i
 public sealed record DraggedThings(ISceneDocument Scene, IReadOnlyList<Guid> Entities);
 
 /// <summary>How a part is shown.</summary>
-public sealed record PartLook(string Part, string Title, string Icon, int Order, int Rank, IReadOnlyList<string>? Common, string? Switch, bool IsListed, bool HasCard = true);
+public sealed record PartLook(string Part, string Title, string Icon, int Order, int Rank, IReadOnlyList<string>? Common, string? Switch, bool IsListed, bool HasCard = true)
+{
+    /// <summary>What it does nothing without: of each, one of the parts that would do.</summary>
+    public IReadOnlyList<IReadOnlyList<string>> Needs { get; init; } = [];
+    /// <summary>The part that stands in its card; null for none.</summary>
+    public string? Joined { get; init; }
+    /// <summary>The field its icon goes by, and the icons of the values that have their own.</summary>
+    public (string Field, IReadOnlyDictionary<string, string> Icons)? IconBy { get; init; }
+}
+
+/// <summary>On any class of the plugin, or on a card: the icon of the things in a group, whatever they are else, as of the player.</summary>
+/// <param name="group">The group's name.</param>
+[AttributeUsage(AttributeTargets.Class, Inherited = false, AllowMultiple = true)]
+public sealed class GroupLookAttribute(string group) : RowAttribute(group);
+
+/// <summary>What a scene keeps of a thing for whoever works on it, and the game takes no notice of.</summary>
+public static class SceneTools
+{
+    /// <summary>A click in a view passes over the thing and what hangs from it.</summary>
+    public const string Locked = "locked";
+    /// <summary>The icon it has instead of that of its parts, by its name.</summary>
+    public const string Icon = "icon";
+
+    /// <summary>Whether a thing is locked itself.</summary>
+    public static bool IsLocked(this ISceneDocument scene, Guid thing) => scene.ValueOf(thing, Locked) == "true";
+
+    /// <summary>Whether a thing or one that it hangs from is locked.</summary>
+    public static bool IsHeldFast(this ISceneDocument scene, Guid thing)
+    {
+        for (Guid? each = thing; each is { } now; each = scene.Above(now))
+            if (scene.IsLocked(now)) return true;
+        return false;
+    }
+
+    /// <summary>What a thing hangs from, in the scene or inside an instance; null where that is the scene.</summary>
+    public static Guid? Above(this ISceneDocument scene, Guid thing)
+    {
+        if (scene.File.Find(thing) is { } own) return own.Parent;
+        return scene.InWorld(thing) is { IsAlive: true, Parent: { IsAlive: true } above } ? above.Uuid.ToGuid() : null;
+    }
+
+    /// <summary>Locks things or lets them go. What a thing is anyway is not written.</summary>
+    public static void Lock(this ISceneEdit edit, ISceneDocument scene, Guid thing, bool isLocked)
+    {
+        if (scene.IsLocked(thing) == isLocked) return;
+        if (scene.Json(thing, Locked) is not null) edit.PutBack(thing, Locked);
+        if (scene.IsLocked(thing) != isLocked) edit.Set(thing, Locked, isLocked ? "true" : "false");
+    }
+}
 
 /// <summary>Finds how parts are shown, by the rows of <see cref="PartLookAttribute"/>, and from their names in code where there is
 /// none.</summary>
@@ -75,12 +134,15 @@ public sealed class PartLooks
 
     private readonly Dictionary<string, PluginRow> _rows = [];
     private readonly Dictionary<string, PartLook> _made = [];
+    /// <summary>The icons of groups, by a group's name as it is written.</summary>
+    private readonly Dictionary<string, string> _ofGroups = [];
     private readonly Words _words;
 
     public PartLooks(IEditorContext editor, Words words)
     {
         _words = words;
         foreach (var row in editor.Rows<PartLookAttribute>()) _rows.TryAdd(PartOf(row), row);
+        foreach (var row in editor.Rows<GroupLookAttribute>()) _ofGroups.TryAdd($"\"{PartOf(row)}\"", IconNames.Letter(row.Icon ?? OtherIcon));
     }
 
     /// <summary>The part a row is of: its id without the plugin's.</summary>
@@ -98,6 +160,34 @@ public sealed class PartLooks
     public string IconOf(SceneText.SceneEntity? thing) => thing is null or { Instance: not null } ? Icons.Cube
         : thing.Parts.Where(Knows).Select(part => Of(part)).Where(look => look.Rank > 0).MaxBy(look => look.Rank) is { } most ? IconNames.Letter(most.Icon) : Icons.Midpoint;
 
+    /// <summary>The icon of a thing of a scene, or of one inside an instance, wherever it is shown: its own where it has one, a cube for an
+    /// instance, that of the part that says most of what it is, and a folder for one that is there only to hold others.</summary>
+    public string IconOf(ISceneDocument scene, Guid thing)
+    {
+        var icon = IconOf(scene.TextOf(thing), isInstance: scene.File.Find(thing) is { Instance: not null }, otherwise: "");
+        return icon.Length > 0 ? icon : scene.File.Entities.Any(each => each.Parent == thing) ? Icons.FolderClosed : Icons.Midpoint;
+    }
+
+    /// <param name="text">All that it has; null for one that is not there.</param>
+    /// <param name="isInstance">It is one of the scene's own instances.</param>
+    /// <param name="otherwise">What stands for a thing with nothing that tells what it is, as a folder for one that others hang from.</param>
+    public string IconOf(SceneText.SceneEntity? text, bool isInstance, string otherwise = Icons.Midpoint)
+    {
+        if (text?.Json(SceneTools.Icon) is { Length: > 2 } own) return IconNames.Letter(own.Trim('"'));
+        if (text?.Json(SceneGroups.Groups) is { } groups)
+            foreach (var (group, icon) in _ofGroups)
+                if (groups.Contains(group, StringComparison.Ordinal)) return icon;
+        if (isInstance || text is null) return Icons.Cube;
+        PartLook? most = null;
+        foreach (var part in text.Parts)
+            if (Knows(part) && Of(part) is { Rank: > 0 } look && look.Rank > (most?.Rank ?? 0)) most = look;
+        return most is null ? otherwise : IconNames.Letter(IconBy(most, text));
+    }
+
+    /// <summary>The icon of a part of a thing, which may go by one of its fields, as that of a shape.</summary>
+    private static string IconBy(PartLook look, SceneText.SceneEntity text) =>
+        look.IconBy is { } by && text.Json($"{look.Part}/{by.Field}")?.Trim('"') is { } value && by.Icons.TryGetValue(value.Replace("_", ""), out var icon) ? icon : look.Icon;
+
     /// <summary>Whether a row tells of it: it is then one that the engine or a plugin knows, rather than the game's own.</summary>
     public bool Knows(string part) => _rows.ContainsKey(part);
 
@@ -107,7 +197,31 @@ public sealed class PartLooks
         var row = _rows.GetValueOrDefault(part);
         var title = (row is null ? null : _words.Find(row.Id + ".title")) ?? FromName(part);
         return _made[part] = new(part, title, row?.Icon ?? (isScript ? ScriptIcon : OtherIcon), row?.Order ?? 0, (int)(row?.Number("rank", 0) ?? 0),
-            row?.Text("common")?.Split(' ', StringSplitOptions.RemoveEmptyEntries), row?.Text("switch"), row?.Yes("unlisted") != true, row?.Yes("hidden") != true);
+            row?.Text("common")?.Split(' ', StringSplitOptions.RemoveEmptyEntries), row?.Text("switch"), row?.Yes("unlisted") != true, row?.Yes("hidden") != true)
+        {
+            Needs = [.. (row?.Text("needs") ?? "").Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(need => need.Split('|'))],
+            Joined = row?.Text("joined"), IconBy = IconsIn(row?.Text("icons")),
+        };
+    }
+
+    /// <summary>"shape Sphere=Circle" as the field and the icons of its values.</summary>
+    private static (string, IReadOnlyDictionary<string, string>)? IconsIn(string? told) => told?.Split(' ', StringSplitOptions.RemoveEmptyEntries) is not [var field, .. var pairs] ? null
+        : (field, pairs.Select(pair => pair.Split('=')).Where(pair => pair.Length == 2).ToDictionary(pair => pair[0], pair => pair[1], StringComparer.OrdinalIgnoreCase));
+
+    /// <summary>The parts that are to come with one that is added: those of what it needs that a thing has none of, and what these need.</summary>
+    /// <param name="has">Whether the thing has a part.</param>
+    public IReadOnlyList<string> NeededBy(string part, Func<string, bool> has)
+    {
+        var needed = new List<string>();
+        var asked = new Stack<string>([part]);
+        while (asked.TryPop(out var next))
+            foreach (var ways in Of(next).Needs)
+                if (!ways.Any(way => has(way) || way == part || needed.Contains(way)))
+                {
+                    needed.Add(ways[0]);
+                    asked.Push(ways[0]);
+                }
+        return needed;
     }
 
     /// <summary>"RayCast3D" is "Ray cast 3D".</summary>
