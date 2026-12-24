@@ -120,6 +120,9 @@ public sealed class SettingStore : IDisposable
         return SettingPlace.Standard;
     }
 
+    /// <summary>The value that counts again once the one chosen at a place is put back.</summary>
+    internal JsonNode? Behind(Setting setting, SettingPlace place) => ValueWithout(setting, place);
+
     /// <summary>Gives a setting a value from its JSON, for a page that knows only its shape.</summary>
     public void Set(Setting setting, JsonNode? value, SettingPlace place)
     {
