@@ -33,7 +33,7 @@ public sealed partial class Shell
     /// <summary>Has the person choose files, or folders where the options say so, in the system's own dialog.</summary>
     /// <returns>Their whole paths; none where they thought better of it, where another dialog is open, or where the shell has
     /// no window.</returns>
-    public Task<IReadOnlyList<string>> AskFiles(DialogOptions options)
+    public Task<IReadOnlyList<string>> AskFiles(Platform.DialogOptions options)
     {
         if (_platform is not { } platform || _askedFiles.Answer is not null) return Task.FromResult<IReadOnlyList<string>>([]);
         options.Window = _window;
