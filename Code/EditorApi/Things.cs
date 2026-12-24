@@ -101,7 +101,7 @@ public sealed class SceneWatch : IDisposable
     private readonly Action<SceneChange?> _changed;
     private readonly Action _picked;
 
-    /// <param name="changed">The scene changed; with null it is another one, or none.</param>
+    /// <param name="changed">The scene changed; with null it is another one, or none. The one there is at first is not told of.</param>
     /// <param name="picked">Something else is picked in it.</param>
     public SceneWatch(IDocuments documents, Action<SceneChange?> changed, Action picked)
     {
@@ -109,7 +109,8 @@ public sealed class SceneWatch : IDisposable
         documents.ActiveChanged += Follow;
         documents.Changed += Follow;
         documents.SelectionChanged += picked;
-        Follow();
+        Scene = documents.ActiveScene;
+        if (Scene is not null) Scene.SceneChanged += changed;
     }
 
     /// <summary>The scene worked on last: it stays while another kind of document is in front, until it is closed.</summary>
