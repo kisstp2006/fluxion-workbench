@@ -16,6 +16,9 @@ public sealed class ViewLookAttribute(string id) : RowAttribute(id)
     public string? Needs { get; set; }
     /// <summary>The components that make a scene one for this look, with a space between each: a scene opens in the look it has most of.</summary>
     public string? Parts { get; set; }
+    /// <summary>The components its worlds are seen through, with a space between each. A scene that has one opens in this look even if it has more of
+    /// another's, as a game with much written over its world does.</summary>
+    public string? Cameras { get; set; }
 }
 
 /// <summary>On a <see cref="ViewTool"/>: a tool of the view.</summary>

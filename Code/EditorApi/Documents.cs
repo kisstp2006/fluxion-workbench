@@ -69,6 +69,8 @@ public interface IDocuments
     Task<IDocument?> OpenFileAsync(string path) => Task.FromResult(OpenFile(path));
     /// <summary>Whether <see cref="OpenFileAsync"/> is reading this file and its document is not there yet.</summary>
     bool IsReading(string path) => false;
+    /// <summary>The whole paths of what <see cref="OpenFileAsync"/> is reading and whose documents are not there yet.</summary>
+    IReadOnlyCollection<string> Reading => [];
     /// <summary>Opens a file and waits until all of it is there (<see cref="IDocument.Loading"/>), for who needs more of it than its text.</summary>
     /// <returns>Null where it cannot be opened, or was closed meanwhile.</returns>
     async Task<IDocument?> OpenWholeAsync(string path)
