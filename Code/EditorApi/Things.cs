@@ -56,6 +56,8 @@ public sealed class AddableAttribute(string id, string json) : RowAttribute(id)
 [AttributeUsage(AttributeTargets.Class, Inherited = false, AllowMultiple = true)]
 public sealed class SceneStartAttribute(string id, string json) : RowAttribute(id)
 {
+    /// <summary>Behind a row's whole id, the command that puts its things into the open scene, for one that has nothing yet.</summary>
+    public const string Begin = ".begin";
     public string Json { get; } = json;
     /// <summary>The engine's plugin without which it is not offered.</summary>
     public string? Needs { get; set; }
