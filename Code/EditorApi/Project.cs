@@ -77,6 +77,8 @@ public sealed class AssetKindAttribute(string id, string endings) : Plugins.Kern
     public string Endings { get; } = endings;
     /// <summary>The types of fields that take it, with a space between each, by their full names in code.</summary>
     public string? Types { get; set; }
+    /// <summary>The name of the theme's colour that it is marked with, beside its icon.</summary>
+    public string? Color { get; set; }
 }
 
 /// <summary>On a class that is an <see cref="IThumbnail"/>: makes the small pictures of a kind of asset.</summary>
@@ -98,6 +100,12 @@ public interface IEngine
     /// <summary>Null while no project is open, or while its plugins cannot be started; the person is told why. It is another one
     /// after another project was opened: let go of all that was made with the old one when <see cref="Leaving"/> is raised.</summary>
     Fluxion.Core.Application.GameApplication? Application { get; }
+
+    /// <summary>The engine's own folder, with its tools and templates; null where it is not on this computer, and then nothing can
+    /// be compiled or played.</summary>
+    string? Folder { get; }
+    /// <summary>Its tool <c>fluxion.dll</c>, which is run by <c>dotnet</c>; null where it is not there.</summary>
+    string? Tool { get; }
 
     /// <summary>The application is about to be disposed, and all worlds, renderers and pictures made with it before it.</summary>
     event Action? Leaving;
