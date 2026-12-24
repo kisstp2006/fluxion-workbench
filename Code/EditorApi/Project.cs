@@ -106,6 +106,19 @@ public sealed record AssetEntry(AssetId Id, string Kind, string Path, string? Pa
     public string Name => Part ?? System.IO.Path.GetFileNameWithoutExtension(Path);
 }
 
+/// <summary>Several files that are dragged together, as from the panel of the files into a view; one alone is carried as its <see cref="AssetEntry"/>.</summary>
+public sealed record DraggedAssets(IReadOnlyList<AssetEntry> Assets);
+
+public static class AssetDrops
+{
+    /// <summary>Takes one file that is dropped on what was just drawn, as on a field. Who drops several is told why none is taken.</summary>
+    public static bool DropsAsset(this PanelUi ui, Shell shell, string id, out AssetEntry dropped, Func<AssetEntry, bool>? takes = null)
+    {
+        if (ui.Drops<DraggedAssets>(id, out _)) shell.Notify(shell.Words["fluxion.shell.one-file"]);
+        return ui.Drops(id, out dropped, takes);
+    }
+}
+
 /// <summary>How a file names an asset.</summary>
 public enum AssetUseKind
 {

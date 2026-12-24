@@ -83,5 +83,6 @@
   "shell.no-panel": "Egyetlen bekapcsolt bővítmény sem adja ezt a panelt: {panel}",
   "shell.panel-failed": "Ez a panel hibára futott",
   "shell.try-again": "Újra",
-  "shell.failed": "{what} nem sikerült: {why}"
+  "shell.failed": "{what} nem sikerült: {why}",
+  "shell.one-file": "Ide csak egy fájl fér."
 }
