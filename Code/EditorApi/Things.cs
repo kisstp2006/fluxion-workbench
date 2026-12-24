@@ -1,0 +1,92 @@
+// SPDX-License-Identifier: MIT OR Apache-2.0
+using Fluxion.Plugins.Kernel;
+using Fluxion.Plugins.Scripting;
+using Fluxion.Workbench;
+
+namespace Fluxion.Editor.Api;
+
+/// <summary>On any class of the plugin, or on a card: how a component or script is shown wherever it is met.
+/// <code>[PartLook("SpotLight3D", Icon = "Lightbulb", Rank = 80, Common = "color intensity range angle")]</code>
+/// Its name for people is the text "SpotLight3D.title" of the plugin, those of its fields are "SpotLight3D.angle", and
+/// "field.angle" for a field that is called so in several.</summary>
+/// <param name="part">The name a scene has for it.</param>
+[AttributeUsage(AttributeTargets.Class, Inherited = false, AllowMultiple = true)]
+public sealed class PartLookAttribute(string part) : RowAttribute(part)
+{
+    /// <summary>Of all that a thing is made of, the part with the greatest rank gives the thing its icon.</summary>
+    public int Rank { get; set; }
+    /// <summary>The keys of the fields that are seen at once, with a space between each and in this order; the rest stands under
+    /// "More". All are seen at once where it is left out.</summary>
+    public string? Common { get; set; }
+    /// <summary>The key of the field that switches it on and off, shown in the head of its card.</summary>
+    public string? Switch { get; set; }
+    /// <summary>It is made by the engine from others, or of no use by itself, and is not offered to be added.</summary>
+    public bool Unlisted { get; set; }
+}
+
+/// <summary>On any class of the plugin, or on a card: something that can be added to a scene.
+/// <code>[Addable("box", """{ "PrimitiveMesh3D": {} }""", Icon = "Cube", Menu = "shapes", Looks = "3d", Needs = "Renderer3D")]</code></summary>
+/// <param name="json">The components of the new thing, or a list of things as a scene has them, where the first is the one the
+/// others hang from.</param>
+[AttributeUsage(AttributeTargets.Class, Inherited = false, AllowMultiple = true)]
+public sealed class AddableAttribute(string id, string json) : RowAttribute(id)
+{
+    public string Json { get; } = json;
+    /// <summary>The id of the <see cref="MenuAttribute"/> it stands in; the menu "Add" itself where it is left out.</summary>
+    public string? Menu { get; set; }
+    /// <summary>Which place it has: <c>2d</c>, <c>3d</c> or <c>screen</c>; none where it is left out.</summary>
+    public string? Look { get; set; }
+    /// <summary>The engine's plugin without which it is not offered.</summary>
+    public string? Needs { get; set; }
+}
+
+/// <summary>Things of a scene that are dragged, as from the tree onto a field.</summary>
+public sealed record DraggedThings(ISceneDocument Scene, IReadOnlyList<Guid> Entities);
+
+/// <summary>How a part is shown.</summary>
+public sealed record PartLook(string Part, string Title, string Icon, int Order, int Rank, IReadOnlyList<string>? Common, string? Switch, bool IsListed);
+
+/// <summary>Finds how parts are shown, by the rows of <see cref="PartLookAttribute"/>, and from their names in code where there is
+/// none.</summary>
+public sealed class PartLooks
+{
+    private const string ScriptIcon = "Code", OtherIcon = "ComponentAdd";
+
+    private readonly Dictionary<string, PluginRow> _rows = [];
+    private readonly Dictionary<string, PartLook> _made = [];
+    private readonly Words _words;
+
+    public PartLooks(IEditorContext editor, Words words)
+    {
+        _words = words;
+        foreach (var row in editor.Rows<PartLookAttribute>()) _rows.TryAdd(row.Text("part")!, row);
+    }
+
+    /// <summary>Whether a row tells of it: it is then one that the engine or a plugin knows, rather than the game's own.</summary>
+    public bool Knows(string part) => _rows.ContainsKey(part);
+
+    public PartLook Of(string part, bool isScript = false)
+    {
+        if (_made.TryGetValue(part, out var look)) return look;
+        var row = _rows.GetValueOrDefault(part);
+        var title = (row is null ? null : _words.Find(row.Id + ".title")) ?? FromName(part);
+        return _made[part] = new(part, title, row?.Icon ?? (isScript ? ScriptIcon : OtherIcon), row?.Order ?? 0, (int)(row?.Number("rank", 0) ?? 0),
+            row?.Text("common")?.Split(' ', StringSplitOptions.RemoveEmptyEntries), row?.Text("switch"), row?.Yes("unlisted") != true);
+    }
+
+    /// <summary>"RayCast3D" is "Ray cast 3D".</summary>
+    private static string FromName(string part)
+    {
+        var name = part[(part.LastIndexOf('.') + 1)..];
+        foreach (var end in (string[])["2D", "3D"])
+            if (name.Length > end.Length && name.EndsWith(end, StringComparison.Ordinal)) return FieldRow.TitleOf(name[..^end.Length]) + " " + end;
+        return FieldRow.TitleOf(name);
+    }
+
+    /// <summary>A field's name for people.</summary>
+    public string TitleOf(string part, FieldRow field) => _rows.GetValueOrDefault(part) is { } row
+        && (_words.Find($"{row.Id}.{field.Field.Key}") ?? _words.Find($"{row.PluginId}.field.{field.Field.Key}")) is { } title ? title : field.Title;
+
+    /// <summary>The name of one value of a choice.</summary>
+    public string TitleOf(string part, ChoiceDescription choice) => (_rows.GetValueOrDefault(part) is { } row ? _words.Find($"{row.PluginId}.choice.{choice.Name}") : null) ?? FieldRow.TitleOf(choice.Name);
+}

@@ -26,5 +26,6 @@ public sealed class Command(string id, string title, Action run)
     public string PluginId { get; init; } = "";
 
     internal Action Action { get; } = run;
-    internal Func<CommandState>? Asked { get; init; }
+    /// <summary>Whether it can be done now; it always can where nothing says so.</summary>
+    public Func<CommandState>? Asked { get; init; }
 }
