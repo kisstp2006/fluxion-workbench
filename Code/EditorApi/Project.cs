@@ -87,3 +87,16 @@ public interface IThumbnail
     /// <summary>Its picture as pixels, red, green, blue and alpha with a byte each; not called on the window's thread.</summary>
     Task<(byte[] Pixels, int Width, int Height)?> Make(AssetEntry asset, string file, int size, CancellationToken cancelled);
 }
+
+/// <summary>The engine with the open project's plugins and none of its code, which draws with the window's device: what still
+/// worlds, resources and renderers of views are made by. Service.</summary>
+public interface IEngine
+{
+    /// <summary>Null while no project is open, or while its plugins cannot be started; the person is told why. It is another one
+    /// after another project was opened: let go of all that was made with the old one when <see cref="Leaving"/> is raised.</summary>
+    Fluxion.Core.Application.GameApplication? Application { get; }
+
+    /// <summary>The application is about to be disposed, and all worlds, renderers and pictures made with it before it.</summary>
+    event Action? Leaving;
+    event Action? Changed;
+}

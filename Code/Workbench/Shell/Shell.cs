@@ -135,6 +135,10 @@ public sealed partial class Shell : IDisposable
     public double LastFrameSeconds { get; private set; }
     public float Scale => _options.Scale > 0 ? _options.Scale * (float)Looks.Theme.Choices.Scale : _screenScale * (float)Looks.Theme.Choices.Scale;
 
+    /// <summary>Whether another frame would show the same: nothing happened since the last one and nothing moves. A program that
+    /// has no window asks it before it saves a picture.</summary>
+    public bool IsStill => !_needsFrame && !_thread.HasWork && _ui.WakeAt > Now;
+
     internal PanelUi Ui => _ui;
     /// <summary>Whether something is still to be drawn.</summary>
     internal bool WantsFrame => _needsFrame || !double.IsPositiveInfinity(_ui.WakeAt);
