@@ -24,6 +24,9 @@ public interface IDocument
     bool Redo();
     void Save();
 
+    /// <summary>What it stood on is gone, as when its plugin was switched off: it is let go of without being asked anything.</summary>
+    bool IsGone => false;
+
     /// <summary>Its content, its title or whether it is saved has become another. Raised once for each step.</summary>
     event Action? Changed;
 }
