@@ -18,11 +18,14 @@ static class ShellTests
         public bool On;
         public int Chosen, Clicks, Taken, Drawn;
         public bool Throws;
+        /// <summary>How wide it found itself when it was drawn last.</summary>
+        public float WidthSeen;
         public string Dropped = "", Files = "";
 
         public override void Draw(PanelUi ui)
         {
             Drawn++;
+            WidthSeen = ui.BoxOf("all")?.Width ?? 0;
             if (Throws) throw new InvalidOperationException("broken on purpose");
             using (ui.Scroll("all"))
             {
@@ -324,6 +327,7 @@ static class ShellTests
             shell.Frame();
             var narrow = shell.Ui.BoxOf("panel." + First)!.Value.Width;
             Key(Fluxion.Platform.Key.F11);
+            Check.True(((TestPanel)shell.PanelAtFront!).WidthSeen > narrow * 1.5f, "a panel of another size knows that before it is shown");
             shell.Frame();
             Check.True(shell.Ui.BoxOf("panel." + First)!.Value.Width > narrow * 1.5f && shell.Ui.BoxOf("panel." + Second) is null, "one panel has the window");
             shell.Open(Second);
