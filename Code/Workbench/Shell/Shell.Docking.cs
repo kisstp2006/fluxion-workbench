@@ -316,6 +316,8 @@ public sealed partial class Shell
     {
         string? own = null;
         if (panel is not null) Guarded(panel, each => (own = each.Title) is null);
+        // What shows a file and was not looked at yet, as after a start, is called as the file is.
+        if (own is null && Path.IsPathRooted(tab.State)) own = Path.GetFileName(tab.State).Split('.')[0];
         return own ?? row?.Title(Words) ?? (_ownPanels.ContainsKey(tab.Panel) ? Words[tab.Panel + ".title"] : tab.Panel);
     }
 
