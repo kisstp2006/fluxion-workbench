@@ -362,6 +362,13 @@ public sealed partial class Shell : IDisposable
         Safely(() => WholeFile.Write(file, Layout.ToJson()));
     }
 
+    /// <summary>The layout as it is now, with what each panel shows, to take it again with <see cref="DockLayout.FromJson"/>.</summary>
+    public string LayoutText()
+    {
+        KeepStates();
+        return Layout.ToJson();
+    }
+
     /// <summary>Has every panel say what it needs to be made anew as it is.</summary>
     private void KeepStates()
     {

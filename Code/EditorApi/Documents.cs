@@ -48,6 +48,9 @@ public interface IDocuments
     /// <summary>Makes a new one of a kind, which is on the disk only when it is saved.</summary>
     /// <param name="kind">The whole id of its <see cref="DocumentKindAttribute"/>, <c>fluxion.scene.scene</c>.</param>
     IDocument? New(string kind);
+    /// <summary>Takes in and shows one that a plugin made in its own way, as out of work that was not saved.</summary>
+    /// <param name="kind">The whole id of its kind.</param>
+    void Take(string kind, IDocument document);
 
     /// <summary>One was opened or closed.</summary>
     event Action? Changed;
@@ -203,4 +206,19 @@ public static class Selections
             return [.. selection.Entities.Where(entity => !HangsFromOne(entity))];
         }
     }
+}
+
+/// <summary>Work on scenes that was not saved when the editor ended without being closed. Service.</summary>
+public interface ILostWork
+{
+    /// <param name="ownFolder">A project's <see cref="IProject.OwnFolder"/>, which need not be the open one's.</param>
+    /// <returns>What can be given back there, the newest first.</returns>
+    IReadOnlyList<LostWork> In(string ownFolder);
+
+    /// <summary>Opens a scene of the open project with that work done in it, not saved yet.</summary>
+    /// <param name="withoutLast">Without its last step, should that be what ended the editor.</param>
+    IDocument? Restore(LostWork work, bool withoutLast);
+
+    /// <summary>The scene stays as it is saved. The work is put aside and asked about no more.</summary>
+    void PutAside(LostWork work);
 }

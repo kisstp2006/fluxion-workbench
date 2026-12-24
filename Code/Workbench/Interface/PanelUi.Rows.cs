@@ -191,6 +191,24 @@ public sealed unsafe partial class PanelUi
 
     // ---- Tiles
 
+    /// <summary>A box that is pressed as a whole, for a few big choices: what is drawn in it stands side by side, or one below
+    /// the other.</summary>
+    /// <param name="fill">Its ground; that of a card where it is null.</param>
+    public RowPart Card(string id, float width, float height = 0, int gap = 0, int padding = 0, bool isColumn = false, bool picked = false, Color? fill = null)
+    {
+        var number = IdOf(id);
+        var clicked = Clicks(number);
+        var isPointedAt = IsWithin(number) && Drag.Payload is null;
+        var ground = fill ?? Shades.Card;
+        var card = Opened(new Declaration
+        {
+            Id = Name(number), Width = Sizing.Fixed(width), Height = height > 0 ? Sizing.Fixed(height) : Sizing.Fit(), Direction = isColumn ? (byte)Direction.TopToBottom : (byte)Direction.LeftToRight, Gap = (ushort)gap, Padding = Padding.All((ushort)padding),
+            AlignY = isColumn ? (byte)AlignY.Top : (byte)AlignY.CenterY, Capture = true, CornerRadius = Corners.All(Shades.Round), BackgroundColor = Of(isPointedAt && ground.A > 0 ? Color.Mix(ground, Shades.Hover, 0.6f) : ground),
+            Border = picked ? new Border { Color = Of(Shades.Accent), Width = Padding.All(2) } : default,
+        });
+        return new(card, clicked, false, _input.DoubleClicked && IsOver(number), _input.RightPressed && IsWithin(number), isPointedAt);
+    }
+
     /// <summary>A picture with a name under it, as of a file.</summary>
     /// <param name="picture">What it shows; its icon where there is none.</param>
     /// <param name="family">The colour of the stripe under the picture, which says what kind it is.</param>
