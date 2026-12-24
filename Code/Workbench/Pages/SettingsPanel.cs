@@ -13,6 +13,7 @@ namespace Fluxion.Workbench.Pages;
 public sealed class SettingsPanel : Panel
 {
     public const string Id = "fluxion.settings";
+    /// <summary>The plugins that come with the program: their pages stand first.</summary>
     private const string OwnPlugin = "fluxion";
     private const int PagePadding = 26;
     private const float ListWidth = 280, PageWidth = 760, NameWidth = 240, ControlWidth = 420, ListRow = 30, LeastRow = 38, WideList = 1000, LeastWithFile = 1300, NarrowList = 200, NarrowName = 150;
@@ -35,6 +36,9 @@ public sealed class SettingsPanel : Panel
         Editors[Looks.AccentSetting] = (ui, setting) => Accent(ui, (Setting<string>)setting);
         Editors[Fluxion.Workbench.Shell.LanguageSetting] = (ui, setting) => Language(ui, (Setting<string>)setting);
     }
+
+    private readonly Dictionary<PluginRow, SettingDrawer?> _drawers = [];
+    private readonly Dictionary<PluginRow, Action<PanelUi>?> _parts = [];
 
     private SettingStore Store => Shell.Settings;
     private SettingPlace Place => _forProject && Store.Project is not null ? SettingPlace.Project : SettingPlace.User;
@@ -68,10 +72,12 @@ public sealed class SettingsPanel : Panel
     private void DrawPages(PanelUi ui, PluginRow[] pages)
     {
         using (ui.Inset(12, 10, 12, 12)) ui.Search("find", ref _wanted, Shell.Words["fluxion.settings.search"], height: 28);
-        foreach (var page in pages.Where(row => row.PluginId == OwnPlugin)) PageRow(page);
-        if (pages.All(row => row.PluginId == OwnPlugin)) return;
+        foreach (var page in pages.Where(IsOwn)) PageRow(page);
+        if (pages.All(IsOwn)) return;
         using (ui.Inset(14, 16, 14, 6)) ui.Text(Shell.Words["fluxion.settings.from-plugins"], ui.Shades.Quiet, strong: true);
-        foreach (var page in pages.Where(row => row.PluginId != OwnPlugin)) PageRow(page);
+        foreach (var page in pages.Where(row => !IsOwn(row))) PageRow(page);
+
+        static bool IsOwn(PluginRow row) => row.PluginId == OwnPlugin || row.PluginId.StartsWith(OwnPlugin + ".", StringComparison.Ordinal);
 
         void PageRow(PluginRow page)
         {
@@ -101,7 +107,13 @@ public sealed class SettingsPanel : Panel
             group = setting.Group;
             DrawSetting(ui, setting);
         }
-        if (shown.Length == 0) ui.Quiet(Shell.Words["fluxion.shell.nothing-found"]);
+        var parts = isFinding ? [] : Shell.Editor.Rows<SettingPartAttribute>().Where(row => CommandTable.Whole(row, row.Text("page") ?? "") == _page).OrderBy(row => row.Order).ToArray();
+        foreach (var part in parts)
+        {
+            if (!_parts.TryGetValue(part, out var draw)) _parts[part] = draw = Shell.Editor.Make<Action<PanelUi>>(part);
+            using (ui.Scope(part.Id)) draw?.Invoke(ui);
+        }
+        if (shown.Length + parts.Length == 0) ui.Quiet(Shell.Words["fluxion.shell.nothing-found"]);
         foreach (var problem in Store.Problems)
             using (ui.Row(gap: 8))
             {
@@ -123,8 +135,17 @@ public sealed class SettingsPanel : Panel
             if (hint is not null) ui.Paragraph(hint, size: ui.Shades.SmallTextSize);
         }
         using (ui.Row(gap: 8, width: Math.Min(ControlWidth, ui.Room.X - (ui.Room.X >= WideList ? ListWidth + NameWidth : NarrowList + NarrowName) - PagePadding * 2 - 2)))
-            if (Editors.TryGetValue(setting.Id, out var editor)) editor(ui, setting);
+            if (DrawerOf(setting) is { } drawer) drawer(ui, setting, Place);
+            else if (Editors.TryGetValue(setting.Id, out var editor)) editor(ui, setting);
             else DrawField(ui, setting);
+    }
+
+    private SettingDrawer? DrawerOf(Setting setting)
+    {
+        var row = Shell.Editor.Rows<SettingFieldAttribute>().FirstOrDefault(row => CommandTable.Whole(row, row.Text("setting") ?? "") == setting.Id);
+        if (row is null) return null;
+        if (!_drawers.TryGetValue(row, out var drawer)) _drawers[row] = drawer = Shell.Editor.Make<SettingDrawer>(row);
+        return drawer;
     }
 
     private void DrawField(PanelUi ui, Setting setting)

@@ -73,6 +73,22 @@ public sealed class SettingAttribute(string id) : RowAttribute(id)
 [AttributeUsage(AttributeTargets.Class, Inherited = false, AllowMultiple = true)]
 public sealed class SettingPageAttribute(string id) : RowAttribute(id);
 
+/// <summary>Draws the field of a setting.</summary>
+/// <param name="place">Whose choice it is to be: the user's or the project's.</param>
+public delegate void SettingDrawer(Interface.PanelUi ui, Settings.Setting setting, Settings.SettingPlace place);
+
+/// <summary>On a method that is a <see cref="SettingDrawer"/>: draws a setting in place of the usual field of its shape.</summary>
+public sealed class SettingFieldAttribute(string setting) : RowAttribute("")
+{
+    public string Setting { get; } = setting;
+}
+
+/// <summary>On a method that takes a <see cref="Interface.PanelUi"/>: draws more on a page of the settings, below its fields.</summary>
+public sealed class SettingPartAttribute(string page) : RowAttribute("")
+{
+    public string Page { get; } = page;
+}
+
 /// <summary>A file of values for settings, others' too, that count until the user or the project says otherwise.</summary>
 [AttributeUsage(AttributeTargets.Class, Inherited = false, AllowMultiple = true)]
 public sealed class SettingValuesAttribute(string id, string file) : RowAttribute(id)

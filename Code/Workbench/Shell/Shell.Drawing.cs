@@ -65,6 +65,7 @@ public sealed partial class Shell
                 var isFirst = true;
                 foreach (var tool in Menus.Of(TitleMenu, Editor, Commands, Words))
                 {
+                    if (IsHidden(tool)) continue;
                     if (isFirst) ui.Space(TitleGap);
                     DrawTitleTool(ui, tool, isFirst);
                     isFirst = false;
@@ -171,7 +172,9 @@ public sealed partial class Shell
     /// <summary>The entries of a menu that plugins add to, by its whole id, for a menu of a panel.</summary>
     public IReadOnlyList<MenuItem> MenuOf(string menu) => ItemsOf(Menus.Of(menu, Editor, Commands, Words));
 
-    private IReadOnlyList<MenuItem> ItemsOf(IReadOnlyList<MenuEntry> entries) => [.. entries.Select(entry =>
+    private bool IsHidden(MenuEntry entry) => entry.Command is { } command && Commands.StateOf(command).HasFlag(CommandState.Hidden);
+
+    private IReadOnlyList<MenuItem> ItemsOf(IReadOnlyList<MenuEntry> entries) => [.. entries.Where(entry => !IsHidden(entry)).Select(entry =>
     {
         var state = entry.Command is { } command ? Commands.StateOf(command) : CommandState.CanRun;
         return new MenuItem(entry.Title, entry.Command is { } known ? () => Commands.Run(known.Id) : null)

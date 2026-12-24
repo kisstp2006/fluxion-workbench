@@ -22,6 +22,8 @@ public sealed record Question(string Title, string? Text, params IReadOnlyList<s
     public float Width { get; init; } = 440;
     /// <summary>Whether the last answer can be given now, as when a name is still empty.</summary>
     public Func<bool>? CanAnswer { get; init; }
+    /// <summary>Asked after the body was drawn: true gives the last answer at once, as after a double click on one of many.</summary>
+    public Func<bool>? AnswersNow { get; init; }
 }
 
 public sealed partial class Shell
@@ -271,6 +273,7 @@ public sealed partial class Shell
         }
         if (ui.EscapePressed) answer ??= NoAnswer;
         if (ui.EnterPressed && !question.IsDanger && canAnswer) answer ??= question.Answers.Count - 1;
+        if (canAnswer && question.AnswersNow is { } now && Asked(now)) answer ??= question.Answers.Count - 1;
         if (answer is not { } given) return;
         _dialog = _dialogs.TryDequeue(out var next) ? next : null;
         ui.Again();
