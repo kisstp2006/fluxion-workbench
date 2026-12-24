@@ -164,6 +164,16 @@ public interface ISceneDocument : IFieldOwner
     /// its own file gives.</summary>
     IReadOnlyList<PartOf> PartsOf(Guid entity) => PartOf.In(File.Find(entity));
 
+    /// <summary>The whole of a thing, as if the scene had all of it written: of an instance and of what is inside one also what its own file gives,
+    /// with the scene's changes done in it. Null where the thing is not there. What the scene's text itself says is in <see cref="File"/>.</summary>
+    SceneEntity? TextOf(Guid thing) => File.Find(thing);
+
+    /// <summary>The instance a thing is inside of, the outermost, which the scene's text has; null for what the text has itself.</summary>
+    Guid? InstanceAround(Guid thing) => null;
+
+    /// <summary>What the scene has an instance be without; it can be brought back with <see cref="ISceneEdit.PutBack"/>.</summary>
+    IReadOnlyList<TakenOut> TakenOutOf(Guid instance) => [];
+
     /// <summary>A step was done, undone or redone, or an open edit has moved something: what is in it, so that only what shows
     /// one of these is made anew.</summary>
     event Action<SceneChange>? SceneChanged;
@@ -197,13 +207,17 @@ public interface ISceneEdit : IFieldEdit
     /// <summary>Puts an item of a list, as <c>scripts</c>, to another place in it; the others keep every byte.</summary>
     void MoveItem(Guid entity, string path, int from, int to) => throw new NotSupportedException();
 
+    /// <summary>Has an instance, or a thing inside one, be as its own file says again: a field, a component or a script that was changed, added or taken
+    /// off, or with no path all of the thing. One that was taken out comes back. Where an instance stands and what it is called stays.</summary>
+    void PutBack(Guid thing, string path = "") => throw new NotSupportedException();
     /// <returns>Null when nothing was changed.</returns>
     new SceneStep? Commit();
     void IFieldEdit.Commit() => Commit();
 }
 
 /// <summary>A component or a script of a thing.</summary>
-/// <param name="Path">Where it is: <c>SpotLight3D</c>, <c>scripts/0</c>.</param>
+/// <param name="Path">Where it is: <c>SpotLight3D</c>, <c>scripts/0</c>. A script of an instance and of what is inside one goes by its type and by
+/// its number among those of the type, <c>scripts/Game.Door#2</c>, as the file it is from has no places in this one.</param>
 /// <param name="Name">What a scene names it by.</param>
 /// <param name="IsOwn">This scene has it, rather than the file of the instance.</param>
 /// <param name="IsTakenOff">The instance's file has it, and this scene takes it away.</param>
@@ -212,6 +226,7 @@ public readonly record struct PartOf(string Path, string Name, bool IsScript, bo
     public const string Scripts = "scripts", ScriptType = "type";
     /// <summary>What a script is called whose scene does not say what it is.</summary>
     public const string Unnamed = "?";
+    private const char NumberMark = '#';
     /// <summary>What stands beside the components of a thing and is none.</summary>
     private static readonly HashSet<string> NoComponents = [Scripts, "enabled", "groups", "removed", "children", "changes", "connections"];
 
@@ -222,6 +237,23 @@ public readonly record struct PartOf(string Path, string Name, bool IsScript, bo
         var parts = text.Parts.Where(part => !NoComponents.Contains(part)).Select(part => new PartOf(part, part, IsScript: false)).ToList();
         for (var index = 0; ScriptAt(text, index) is { } type; index++) parts.Add(new($"{Scripts}/{index}", type, IsScript: true));
         return parts;
+    }
+
+    /// <summary>The path of a script by its type, <c>scripts/Game.Door#2</c> for the second of it. Any thing's can be asked for so.</summary>
+    /// <param name="nth">0 for the first of its type.</param>
+    public static string ByType(string type, int nth) => nth == 0 ? $"{Scripts}/{type}" : $"{Scripts}/{type}{NumberMark}{nth + 1}";
+
+    /// <summary>What a path made by <see cref="ByType"/> leads to, with the rest of the path; null for any other path.</summary>
+    public static (string Type, int Nth, string Rest)? ScriptIn(string path)
+    {
+        if (!path.StartsWith(Scripts + "/", StringComparison.Ordinal)) return null;
+        var name = path[(Scripts.Length + 1)..];
+        var end = name.IndexOf('/');
+        var rest = end < 0 ? "" : name[(end + 1)..];
+        if (end >= 0) name = name[..end];
+        if (int.TryParse(name, out _)) return null;
+        var mark = name.LastIndexOf(NumberMark);
+        return mark > 0 && int.TryParse(name.AsSpan(mark + 1), out var number) && number > 0 ? (name[..mark], number - 1, rest) : (name, 0, rest);
     }
 
     /// <summary>What a script is, by its place among those of a thing; null where there is none.</summary>
