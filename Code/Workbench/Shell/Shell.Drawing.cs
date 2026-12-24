@@ -64,6 +64,7 @@ public sealed partial class Shell
             DrawWindowButtons(ui);
             return;
         }
+        _isTitleTight = IsTitleTight();
         using (ui.Row(gap: 0))
         {
             ui.Space(10);
@@ -158,6 +159,8 @@ public sealed partial class Shell
     }
 
     private const int MenuPadding = 10;
+    /// <summary>What <see cref="IsTitleTight"/> said for this frame, which each tool of the title goes by.</summary>
+    private bool _isTitleTight;
 
     /// <summary>How wide words are drawn, where no window is too small for them.</summary>
     private float WidthOf(string words, int face = PanelUi.PlainFont)
@@ -180,7 +183,7 @@ public sealed partial class Shell
         }
         var state = Commands.StateOf(command);
         // The first is what is pressed most: its words stay whole in a small window. A sign says more than what is left of a cut word.
-        var isAlone = state.HasFlag(CommandState.IconAlone) || !isMain && tool.Icon is not null && IsTitleTight();
+        var isAlone = state.HasFlag(CommandState.IconAlone) || !isMain && tool.Icon is not null && _isTitleTight;
         using var room = ui.Opened(new Declaration { Width = Sizing.Fit(isMain ? WidthOf(tool.Title, PanelUi.StrongFont) + MainToolBeside : 0) });
         if (ui.Tool(tool.Id, tool.Icon, isAlone ? null : tool.Title, on: state.HasFlag(CommandState.Ticked), raised: isAlone, enabled: state.HasFlag(CommandState.CanRun), tip: TipOf(command), main: isMain)) Commands.Run(command.Id);
     }
@@ -199,7 +202,7 @@ public sealed partial class Shell
         }))
         {
             ui.Icon(Icons.Search);
-            ui.Fitting(Words[IsTitleTight() ? "fluxion.shell.find-short" : "fluxion.shell.find"], ui.Shades.Quiet);
+            ui.Fitting(Words[_isTitleTight ? "fluxion.shell.find-short" : "fluxion.shell.find"], ui.Shades.Quiet);
             if (Keys.Map.Shown(FindCommand) is { } keys) ui.Badge(keys.Replace('+', ' '));
         }
     }

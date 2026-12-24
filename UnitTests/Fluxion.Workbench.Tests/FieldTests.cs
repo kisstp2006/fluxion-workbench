@@ -27,6 +27,7 @@ static class FieldTests
     public static void Run()
     {
         ReadsAndWrites();
+        AsksUnlikeOnes();
         PicksTopmost();
         ReadsBelow();
         WritesLetters();
@@ -36,6 +37,25 @@ static class FieldTests
 
     private static FieldDescription Field(string key, FieldShape shape, string? standard, Dictionary<string, string>? hints = null, params FieldDescription[] fields) =>
         new(key, key, shape, null, standard, null, [], hints ?? [], [], fields, null);
+
+    /// <summary>Of many things only those that are written otherwise are read, and a row says and writes the same for all.</summary>
+    private static void AsksUnlikeOnes()
+    {
+        var keys = Enumerable.Range(0, 6).Select(_ => Guid.NewGuid()).ToArray();
+        string[] lamps = ["{ \"power\": 5 }", "{ \"power\": 5 }", "{ \"power\": 5.0 }", "{ \"power\": 5 }", "{ \"power\": 7 }", "{ \"power\": 7 }"];
+        var scene = new Scene_("{ \"fluxion_scene\": 3, \"entities\": [" + string.Join(", ", keys.Select((key, index) => $"{{ \"uuid\": \"{key}\", \"Lamp\": {lamps[index]} }}")) + "] }");
+        var unlike = FieldRow.UnlikeOnes(scene, keys, "Lamp");
+        Check.Same(string.Join(' ', unlike), $"{keys[0]} {keys[2]} {keys[4]}");
+        var power = Field("power", FieldShape.Number, "1");
+        foreach (var count in (int[])[1, 2, 4, 6])
+        {
+            Guid[] some = [.. keys.Take(count)];
+            Check.Same(new FieldRow(scene, some, "Lamp", power, FieldRow.UnlikeOnes(scene, some, "Lamp")).Value, new FieldRow(scene, some, "Lamp", power).Value);
+        }
+        new FieldRow(scene, keys, "Lamp", power, unlike).Set("9", "all");
+        Check.True(keys.All(key => scene.File.Find(key)!.Json("Lamp/power") == "9"), "all are written");
+        Check.Same(FieldRow.UnlikeOnes(scene, keys, "Lamp").Count, 1);
+    }
 
     private static void ReadsAndWrites()
     {
