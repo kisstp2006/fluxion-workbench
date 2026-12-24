@@ -26,6 +26,13 @@
     "prefab": "#94A8FF",
     "copy": "#F2BDF7",
     "folder": "#CDB886",
+    // The line under a file's picture, which says what family it is of.
+    "family.picture": "#8FBF8F",
+    "family.model": "#C9A36A",
+    "family.material": "#D98FB0",
+    "family.sound": "#8FC7D9",
+    "family.animation": "#C99BE0",
+    "family.scene": "#777777",
     "x": "#FF7D7D",
     "y": "#C3EA6B",
     "z": "#7FB4FF",

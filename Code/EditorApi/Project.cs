@@ -181,6 +181,17 @@ public interface IFiles
     /// <returns>The assets that came of them. What cannot be copied is told to the person and is not among them.</returns>
     Task<IReadOnlyList<AssetEntry>> CopyIn(IReadOnlyList<string> files, string? folder = null);
 
+    /// <summary>Has a new file written, which goes again when that is taken back among the files, or with the step of a document that it was made for.</summary>
+    /// <param name="stepName">What the person did.</param>
+    /// <param name="path">The file, whole.</param>
+    /// <param name="write">Writes it, beside the window.</param>
+    /// <returns>Null where it could not be, which the person was told; else what is to be asked right after the document has its step.</returns>
+    async Task<Action<IDocument>?> Make(string stepName, string path, Action write)
+    {
+        await Task.Run(write);
+        return _ => { };
+    }
+
     /// <summary>Something else is picked, or another folder is shown.</summary>
     event Action? Changed;
 }

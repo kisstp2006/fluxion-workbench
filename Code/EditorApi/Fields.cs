@@ -174,6 +174,8 @@ public sealed class FieldRow
     public double? Least => Number("range.minimum");
     public double? Most => Number("range.maximum");
     public double? Step => Number("range.step") is > 0 and var step ? step : null;
+    /// <summary>From where to where it usually is; it may go beyond (<see cref="Core.Scripting.UsualAttribute"/>). Null where nobody says it.</summary>
+    public (double Least, double Most)? Usual => Number("usual.minimum") is { } least && Number("usual.maximum") is { } most ? (least, most) : null;
     public bool Has(string hint) => Field.Hints.Keys.Any(name => name == hint || name.StartsWith(hint + ".", StringComparison.Ordinal));
 
     /// <summary>What a shown number is times the kept one: an angle is kept in radians and shown in degrees, and so is how fast one turns.</summary>

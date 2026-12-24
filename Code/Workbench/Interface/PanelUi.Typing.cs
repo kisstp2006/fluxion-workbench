@@ -91,6 +91,13 @@ public sealed unsafe partial class PanelUi
             Icon(Fluxion.Core.Graphics.Icons.Search, Shades.Off);
             if (!isTyping) Fitting(words.Length > 0 ? words : hint, words.Length > 0 ? Shades.Text : Shades.Off);
             else if (Type(number, hint, false, false, out _) is var typed && typed != words) (words, changed) = (typed, true);
+            // The first Escape takes the words away, and the next one leaves the field.
+            if (isTyping) _clears = words.Length > 0;
+            if (isTyping && _clearsNow)
+            {
+                (words, changed, _fill, _clears) = ("", true, "", false);
+            }
+            _clearsNow &= !isTyping;
             if (words.Length > 0 && Mark(Sub(number, InputPart + 1), Fluxion.Core.Graphics.Icons.Cross, Shades.Off, null, TextSize))
             {
                 (words, changed) = ("", true);
@@ -108,18 +115,19 @@ public sealed unsafe partial class PanelUi
         Again();
     }
 
-    private Part FieldBox(ulong number, bool isTyping, float width, float height, bool readOnly, bool wrong, byte cursor, bool lines = false, bool tight = false)
+    private Part FieldBox(ulong number, bool isTyping, float width, float height, bool readOnly, bool wrong, byte cursor, bool lines = false, bool tight = false, bool bare = false)
     {
         var isOver = !readOnly && IsOver(number);
         var focus = new Focus();
         var target = _dropTarget == number;
-        var edge = wrong ? Shades.Fault : isTyping || target ? Shades.Accent : default;
+        // A part of a field has the ground and the edge of the whole.
+        var edge = bare ? default : wrong ? Shades.Fault : isTyping || target ? Shades.Accent : default;
         return Opened(new Declaration
         {
             Id = Name(number), Width = width > 0 ? Sizing.Fixed(width) : Sizing.Grow(), Height = Sizing.Fixed(height), Padding = Padding.Xy((ushort)(tight ? 5 : 7), (ushort)(lines ? 4 : 0)), Gap = (ushort)(tight ? 4 : 6),
             AlignY = lines ? (byte)AlignY.Top : (byte)AlignY.CenterY, Capture = true, PreserveFocus = isTyping || readOnly, Cursor = readOnly ? (byte)Cursor.Arrow : cursor, Focus = isTyping || readOnly ? null : &focus,
-            BackgroundColor = Of(isOver && !isTyping ? Color.Mix(Shades.Well, Shades.Hover, 0.45f) : Shades.Well), CornerRadius = Corners.All(Shades.FieldRound),
-            Border = edge.A > 0 ? new Border { Color = Of(edge), Width = Padding.All(2), Position = BorderPosition.Middle } : EdgeOf(true),
+            BackgroundColor = Of(isOver && !isTyping ? Color.Mix(Shades.Well, Shades.Hover, 0.45f) : bare ? default : Shades.Well), CornerRadius = Corners.All(Shades.FieldRound),
+            Border = edge.A > 0 ? new Border { Color = Of(edge), Width = Padding.All(2), Position = BorderPosition.Middle } : bare ? default : EdgeOf(true),
             Clip = new Clip { Horizontal = true, Vertical = true, NoDragScroll = true },
         });
     }
@@ -163,14 +171,18 @@ public sealed unsafe partial class PanelUi
     private void LeaveTyping()
     {
         if (Raw.IsFocused(_text[Sub(_typing, InputPart)])) Raw.ClearFocus();
-        (_typing, _fill) = (0, null);
+        (_typing, _fill, _clears, _clearsNow) = (0, null, false, false);
         Again();
     }
 
-    /// <summary>Leaves the field without what was typed.</summary>
+    /// <summary>The field that is typed in looks for something, and has words that Escape takes away.</summary>
+    private bool _clears, _clearsNow;
+
+    /// <summary>Leaves the field without what was typed. One to look for something in is emptied first.</summary>
     internal void CancelTyping()
     {
-        if (_typing != 0) LeaveTyping();
+        if (_typing != 0 && _clears) _clearsNow = true;
+        else if (_typing != 0) LeaveTyping();
     }
 
     /// <summary>Puts what a field begins with into it, now that it is there.</summary>

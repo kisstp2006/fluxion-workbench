@@ -145,18 +145,29 @@ public sealed unsafe partial class PanelUi
     // ---- Colours
 
     /// <summary>A colour, with a picker below it while that is open.</summary>
-    /// <param name="words">What stands beside it; its value where it is left out.</param>
-    public bool ColorField(string id, ref Color color, bool alpha = false, string? words = null, bool mixed = false, bool enabled = true)
+    /// <param name="words">What stands beside it; its name or its value where it is left out.</param>
+    /// <param name="isLight">It is that of a light, which may be given as how hot what glows so is.</param>
+    public bool ColorField(string id, ref Color color, bool alpha = false, string? words = null, bool mixed = false, bool enabled = true, bool isLight = false)
     {
         var number = IdOf(id);
         if (enabled && Clicks(number)) OpenPicker(number, color);
         using (FieldBox(number, _popup == number, 0, FieldHeight, !enabled, false, Cursor.PointingHand))
         {
             Raw.Empty(new Declaration { Width = Sizing.Fixed(30), Height = Sizing.Fixed(12), CornerRadius = Corners.All(2), BackgroundColor = Of(mixed ? Shades.Hover : color with { A = 1 }) });
-            Fitting(mixed ? MixedMark : words ?? color.ToHex().ToUpperInvariant(), Shades.Text);
+            Fitting(mixed ? MixedMark : words ?? WordsOf(color, isLight), Shades.Text);
         }
-        return PickerBelow(number, ref color, alpha);
+        return PickerBelow(number, ref color, alpha, isLight);
     }
+
+    /// <summary>A colour in words: the heat of a light, the name of a plain one, and else its code.</summary>
+    private string WordsOf(Color color, bool isLight)
+    {
+        if (color.ToHex() is var code && ColorNames.TryGetValue(code, out var name)) return name;
+        return isLight && LightColors.KelvinOf(color) is { } kelvin ? $"{kelvin:0}\u00A0{Kelvin}" : code.ToUpperInvariant();
+    }
+    private const string Kelvin = "K";
+    /// <summary>What the plain colours are called, by their codes.</summary>
+    internal IReadOnlyDictionary<string, string> ColorNames { get; set; } = new Dictionary<string, string>();
 
     /// <summary>A round spot of a colour, to choose among a few.</summary>
     public bool Swatch(string id, Color color, bool chosen)
@@ -184,11 +195,26 @@ public sealed unsafe partial class PanelUi
         _picker = Ui.PickerStateOf(Of(color));
     }
 
-    private unsafe bool PickerBelow(ulong number, ref Color color, bool alpha)
+    private unsafe bool PickerBelow(ulong number, ref Color color, bool alpha, bool isLight = false)
     {
         if (_popup != number) return false;
         using (PopupBox(number, 0, 8))
         {
+            if (isLight)
+            {
+                var known = LightColors.KelvinOf(color);
+                var kelvin = known ?? LightColors.Coldest;
+                var isGiven = false;
+                using (Row(FieldHeight + 6, 6, width: PickerSize))
+                    isGiven = Slider("kelvin", ref kelvin, LightColors.Coldest, LightColors.Hottest, new() { Unit = Kelvin, Step = 50, Mixed = known is null });
+                if (isGiven)
+                {
+                    color = LightColors.OfKelvin(kelvin) with { A = color.A };
+                    _picker = Ui.PickerStateOf(Of(color));
+                    MovedBy = null;
+                    return true;
+                }
+            }
             var changed = Raw.Picker(ref _picker, new PickerOptions
             {
                 Id = Name(Sub(number, PopupPart + 1)), Size = PickerSize, Alpha = alpha, SquareName = Str.Of(_text[SquareName]), WheelName = Str.Of(_text[WheelName]),

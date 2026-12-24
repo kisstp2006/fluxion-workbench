@@ -83,5 +83,14 @@
   "shell.no-panel": "Egyetlen bekapcsolt bővítmény sem adja ezt a panelt: {panel}",
   "shell.panel-failed": "Ez a panel hibára futott",
   "shell.try-again": "Újra",
-  "shell.failed": "{what} nem sikerült: {why}"
+  "shell.failed": "{what} nem sikerült: {why}",
+  "shell.color.white": "Fehér",
+  "shell.color.black": "Fekete",
+  "shell.color.grey": "Szürke",
+  "shell.color.red": "Piros",
+  "shell.color.green": "Zöld",
+  "shell.color.blue": "Kék",
+  "shell.color.yellow": "Sárga",
+  "shell.color.cyan": "Türkiz",
+  "shell.color.magenta": "Bíbor"
 }
