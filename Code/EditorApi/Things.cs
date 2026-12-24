@@ -159,8 +159,12 @@ public sealed class PartLooks
         : thing.Parts.Where(Knows).Select(part => Of(part)).Where(look => look.Rank > 0).MaxBy(look => look.Rank) is { } most ? IconNames.Letter(most.Icon) : Icons.Midpoint;
 
     /// <summary>The icon of a thing of a scene, or of one inside an instance, wherever it is shown: its own where it has one, a cube for an
-    /// instance, and else that of the part that says most of what it is.</summary>
-    public string IconOf(ISceneDocument scene, Guid thing) => IconOf(scene.TextOf(thing), isInstance: scene.File.Find(thing) is { Instance: not null });
+    /// instance, that of the part that says most of what it is, and a folder for one that is there only to hold others.</summary>
+    public string IconOf(ISceneDocument scene, Guid thing)
+    {
+        var icon = IconOf(scene.TextOf(thing), isInstance: scene.File.Find(thing) is { Instance: not null }, otherwise: "");
+        return icon.Length > 0 ? icon : scene.File.Entities.Any(each => each.Parent == thing) ? Icons.FolderClosed : Icons.Midpoint;
+    }
 
     /// <param name="text">All that it has; null for one that is not there.</param>
     /// <param name="isInstance">It is one of the scene's own instances.</param>
