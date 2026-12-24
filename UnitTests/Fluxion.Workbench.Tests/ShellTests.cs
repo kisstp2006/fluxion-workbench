@@ -183,6 +183,8 @@ static class ShellTests
         shell.Frame();
         shell.Frame();
         Type("setti");
+        // It looks for a short time in each frame, in which a busy computer may not have come to anything yet.
+        for (var turn = 0; turn < 100 && !shell.QuickFound.Any(); turn++) shell.Frame();
         Check.Same(shell.QuickFound.FirstOrDefault(), "Settings", "what was typed is what is found");
         Key(Fluxion.Platform.Key.Enter);
         Check.True(shell.Layout.Find(Pages.SettingsPanel.Id) is { IsActive: true });
@@ -191,6 +193,35 @@ static class ShellTests
         WholeWindow();
         FindsAmongMany();
         SaysWhatItIs();
+        PutsASettingBack();
+
+        // The right button on a setting gives it back what it was before it was chosen.
+        void PutsASettingBack()
+        {
+            const string Corner = "fluxion.look.corner";
+            var setting = (Settings.Setting<int>)shell.Settings.Find(Corner)!;
+            var before = setting.Value;
+            // So wide that what was changed stands beside the page, with what it was.
+            shell.Resize(1600, 700);
+            setting.Set(before + 2);
+            shell.ShowSettings(setting.Page);
+            shell.Frame();
+            shell.Frame();
+            var page = shell.PanelAtFront!;
+            Check.Same(page.Hints.Count, 2);
+            using var scope = shell.Ui.Scope(page.Tab.Key);
+            var box = shell.Ui.BoxOf(Corner)!.Value;
+            shell.PointerMoved(box.X + 4, box.Y + box.Height / 2);
+            shell.PointerButton(MouseButton.Right, true);
+            shell.PointerButton(MouseButton.Right, false);
+            shell.Frame();
+            Check.True(shell.Ui.IsMenuOpen);
+            Type("p");
+            Check.Same(setting.Value, before);
+            shell.CloseTab(page.Tab);
+            shell.Resize(1000, 700);
+            shell.Frame();
+        }
 
         // Many thousands of names are gone through bit by bit, and what Enter takes is the best of all of them.
         void FindsAmongMany()
