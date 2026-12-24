@@ -136,7 +136,7 @@ public sealed partial class Shell
             if (_closed.TryPop(out var last)) Open(last.Panel, another: true, last.State);
         });
         AddPanel(Pages.SettingsPanel.Id, Icons.Settings, () => new Pages.SettingsPanel());
-        Commands.Following = () => PanelCommands().Concat(LayoutCommands());
+        Commands.Following = () => PanelCommands().Concat(LayoutCommands()).Concat(OwnLayouts.Commands());
         Commands.Refresh();
 
         void GoToTab(int by)
@@ -152,7 +152,7 @@ public sealed partial class Shell
     }
 
     /// <summary>One for each panel there is, so that a closed one is found again. It is ticked while it is open.</summary>
-    private IEnumerable<Command> PanelCommands() => Editor.Rows<PanelAttribute>().Select(row => new Command(PanelCommand + row.Id, row.Title(Words), () => Open(row.Id))
+    private IEnumerable<Command> PanelCommands() => Editor.Rows<PanelAttribute>().Where(row => !row.Yes("unlisted")).Select(row => new Command(PanelCommand + row.Id, row.Title(Words), () => Open(row.Id))
     {
         Icon = row.Icon, Order = row.Order, Menus = [WindowMenu], Group = PanelGroup, Tip = Words["fluxion.shell.a-panel"], Asked = () => CommandState.CanRun | (Layout.Of(row.Id).Any() ? CommandState.Ticked : 0),
     });

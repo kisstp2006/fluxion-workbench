@@ -15,6 +15,8 @@ public sealed class PanelAttribute(string id) : RowAttribute(id)
     public bool Several { get; set; }
     /// <summary>The place its keys are looked up in, as <c>view</c>; its own id where none is given.</summary>
     public string? KeyPlace { get; set; }
+    /// <summary>It is opened by something else alone, as a page for one document, and stands in no list of panels.</summary>
+    public bool Unlisted { get; set; }
 }
 
 /// <summary>On a method without parameters: something a person can have done, from a menu, a key, a button or by its name.

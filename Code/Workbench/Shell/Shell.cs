@@ -18,7 +18,7 @@ namespace Fluxion.Workbench;
 public sealed partial class Shell : IDisposable
 {
     public const string LanguageSetting = "fluxion.look.language";
-    private const string BasicsFolder = "Basics", SettingsFile = "settings.json", KeysFile = "keys.json", LayoutFile = "layout.json";
+    private const string BasicsFolder = "Basics", SettingsFile = "settings.json", KeysFile = "keys.json", LayoutFile = "layout.json", LayoutsFolder = "layouts";
     private const uint LeastWidth = 900, LeastHeight = 560;
     /// <summary>No step of a moving thing is longer, though the window slept before it.</summary>
     private const double LongestStep = 0.05;
@@ -78,6 +78,7 @@ public sealed partial class Shell : IDisposable
         Settings.Refresh(Plugins.Context, files, Words);
         Looks = new(Plugins.Context, files, Settings);
         Commands = new(Plugins.Context, () => Words);
+        OwnLayouts = new(this, InUserFolder(LayoutsFolder));
         Commands.Refresh();
         AddCommands();
         Keys = new(Plugins.Context, files, Commands, Settings, InUserFolder(KeysFile));
@@ -123,6 +124,8 @@ public sealed partial class Shell : IDisposable
     public SettingStore Settings { get; }
     public Looks Looks { get; }
     public DockLayout Layout { get; private set; }
+    /// <summary>The layouts the person keeps under names of their own.</summary>
+    public OwnLayouts OwnLayouts { get; }
     public DragDrop Drag { get; } = new();
     public PictureStore Pictures => _surface.Panel.Pictures;
     /// <summary>What the title says beside the program's name, as the project's.</summary>
@@ -378,6 +381,13 @@ public sealed partial class Shell : IDisposable
         Layout.Changed -= NoteLayout;
         Layout = layout;
         Layout.Changed += NoteLayout;
+        NoteLayout();
+    }
+
+    /// <summary>The panels stay as they are, and count from now on as those of that arrangement.</summary>
+    internal void TakesFrom(string id)
+    {
+        Layout.From = id;
         NoteLayout();
     }
 
