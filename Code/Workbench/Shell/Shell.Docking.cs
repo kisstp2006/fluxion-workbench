@@ -15,7 +15,7 @@ public sealed partial class Shell
 
     private readonly Dictionary<DockTab, OpenPanel> _panels = [];
     /// <summary>Panels of the program itself, which no plugin gives.</summary>
-    private readonly Dictionary<string, (string Icon, Func<Panel> Make)> _ownPanels = [];
+    private readonly Dictionary<string, (string Icon, Func<Panel> Make, bool FillsWindow)> _ownPanels = [];
     private DockArrangement? _arrangement;
     /// <summary>The layout became another since it was arranged.</summary>
     private bool _arrangementIsOld;
@@ -34,14 +34,15 @@ public sealed partial class Shell
     }
 
     /// <summary>The panel that was used last, to which keys go.</summary>
-    public Panel? PanelAtFront => _focused is { } focused && focused.Tab.IsActive && _panels.ContainsKey(focused.Tab) ? focused
+    public Panel? PanelAtFront => StackAlone is { Active: { } alone } ? _panels.GetValueOrDefault(alone)?.Panel : _focused is { } focused && focused.Tab.IsActive && _panels.ContainsKey(focused.Tab) ? focused
         : Layout.Stacks.OrderByDescending(stack => stack.Home == DockHome.Middle).FirstOrDefault(stack => stack.Active is not null)?.Active is { } first ? _panels.GetValueOrDefault(first)?.Panel : null;
 
     /// <summary>All panels that were seen and are still open.</summary>
     public IEnumerable<Panel> Panels => _panels.Values.Select(open => open.Panel).OfType<Panel>();
 
     /// <summary>Adds a panel of the program itself. Its title is the word <c>id.title</c>.</summary>
-    public void AddPanel(string id, string icon, Func<Panel> make) => _ownPanels[id] = (icon, make);
+    /// <param name="fillsWindow">It is a page as wide as the window: while it is in front the other stacks are not seen.</param>
+    public void AddPanel(string id, string icon, Func<Panel> make, bool fillsWindow = false) => _ownPanels[id] = (icon, make, fillsWindow);
 
     /// <summary>Opens a panel where its row says it first stands, or goes to it where it is open.</summary>
     /// <param name="panel">The whole id of its row.</param>
@@ -53,6 +54,7 @@ public sealed partial class Shell
         var row = Editor.FindRow(panel);
         var tab = Layout.Open(row?.Id ?? panel, row?.Choice("home", DockHome.Middle) ?? DockHome.Middle, another && row?.Yes("several") == true);
         if (state is not null) tab.State = state;
+        MakeSeen(tab);
         var made = PanelOf(tab).Panel;
         _focused = made ?? _focused;
         Redraw();
@@ -83,6 +85,7 @@ public sealed partial class Shell
     private void DropPanels(string? of)
     {
         _status.Clear();
+        _hints.Clear();
         foreach (var (tab, open) in _panels.ToArray())
         {
             if (of is not null && !tab.Panel.StartsWith(of + ".", StringComparison.Ordinal)) continue;
@@ -154,6 +157,13 @@ public sealed partial class Shell
         var area = new PixelBox(padding, top, Math.Max(1, (int)_width - padding * 2), Math.Max(1, (int)_height - top - bottom));
         var sizes = new DockSizes(gap, (int)(LeastPanelWidth * Scale), (int)(LeastPanelHeight * Scale));
         _arrangement = new(Layout, area, sizes);
+        if (StackAlone is { } alone)
+        {
+            _arrangementIsOld = false;
+            using (ui.Opened(new Declaration { Width = Sizing.Grow(), Height = Sizing.Grow(), Padding = Padding.Xy(BodyPadding, 0) })) DrawStack(ui, alone, area);
+            if (_arrangementIsOld) ui.Again();
+            return;
+        }
         if (DragDivider(ui, _arrangement)) _arrangement = new(Layout, area, sizes);
         _arrangementIsOld = false;
         using (ui.Opened(new Declaration { Width = Sizing.Grow(), Height = Sizing.Grow(), Padding = Padding.Xy(BodyPadding, 0) })) DrawNode(ui, Layout.Root, _arrangement);
@@ -207,7 +217,7 @@ public sealed partial class Shell
 
     private void DrawStack(PanelUi ui, DockStack stack, PixelBox box)
     {
-        var hidesTabs = stack.Tabs.Count == 0 || stack.HidesOneTab && stack.Tabs.Count == 1;
+        var hidesTabs = stack.Tabs.Count == 0 || stack.HidesOneTab && stack.Tabs.Count == 1 && stack != _whole;
         var round = ui.Shades.Round;
         using var all = ui.Opened(new Declaration { Direction = Direction.TopToBottom, Width = Pixels(box.Width), Height = Pixels(box.Height) });
         if (!hidesTabs) DrawTabs(ui, stack);
@@ -229,6 +239,7 @@ public sealed partial class Shell
     private void DrawPanel(PanelUi ui, DockTab tab)
     {
         var open = PanelOf(tab);
+        ui.IsOf(BodyId(tab), tab.Panel, TitleOf(tab, Editor.FindRow(tab.Panel), open.Panel));
         using var scope = ui.Opened(new Declaration { Id = ui.Name(ui.IdOf(BodyId(tab))), Width = Sizing.Grow(), Height = Sizing.Grow(), Direction = Direction.TopToBottom });
         using (ui.Scope(tab.Key))
         {
@@ -283,6 +294,7 @@ public sealed partial class Shell
             var row = Editor.FindRow(tab.Panel);
             var panel = _panels.GetValueOrDefault(tab)?.Panel;
             var title = TitleOf(tab, row, panel);
+            ui.IsOf(number, tab.Panel, title);
             var isOver = ui.IsWithin(number) && Drag.Payload is null;
             if (ui.PointerPressed && ui.IsWithin(number) && !tab.IsActive)
             {
@@ -308,6 +320,7 @@ public sealed partial class Shell
                 else if (panel is not null && Guarded(panel, each => each.IsChanged)) ui.Spot(ui.Shades.Text);
             }
         }
+        if (stack == _whole) DrawWayBack(ui);
     }
 
     private string IconOf(DockTab tab, PluginRow? row) => row?.Icon ?? (_ownPanels.TryGetValue(tab.Panel, out var own) ? own.Icon : Icons.QuestionCircle);
@@ -333,6 +346,7 @@ public sealed partial class Shell
         {
             foreach (var other in tab.Stack.Tabs.Where(each => each != tab).ToArray()) CloseTab(other);
         }) { Enabled = tab.Stack.Tabs.Count > 1 },
+        new(Words[FullWindowCommand + ".title"], () => SwitchWhole(tab.Stack)) { Icon = Icons.Maximise, Keys = Keys.Map.Shown(FullWindowCommand), Ticked = _whole is not null, StartsGroup = true },
         .. Editor.FindRow(tab.Panel)?.Yes("several") == true
             ? (ReadOnlySpan<MenuItem>)[new(Words["fluxion.shell.another"], () => Open(tab.Panel, another: true)) { StartsGroup = true, Icon = Icons.Plus }] : [],
     ];

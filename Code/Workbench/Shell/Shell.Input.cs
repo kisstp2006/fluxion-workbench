@@ -127,6 +127,7 @@ public sealed partial class Shell
     {
         // One frame answers one press or one release: the one before it is answered first.
         if (_pending.Pressed || _pending.Released || _pending.RightPressed) Lay();
+        if (AsksWhatIsThis(button, down, held)) return;
         // What is typed in a field counts before what is pressed outside of it.
         if (down && !_ui.IsTypingAt()) EndTyping();
         // Where something is dropped the work goes on, as with a press.
@@ -177,6 +178,18 @@ public sealed partial class Shell
             return;
         }
         Redraw();
+        if (_ui.IsMenuOpen && key != Key.Escape)
+        {
+            _dropsLetter = key == Key.Space;
+            _barStep = _ui.MenuKey(key);
+            return;
+        }
+        if (_ui.ChoiceKey(key)) return;
+        if (_asksNext && key == Key.Escape)
+        {
+            _asksNext = false;
+            return;
+        }
         if (_ui.IsTyping && KeyInField(key, held)) return;
         if (QuickKey(key, action)) return;
         if (key == Key.Escape && (_dialog is not null || _quick is not null || _ui.IsMenuOpen || _ui.IsPopupOpen || Drag.Payload is not null))
@@ -220,7 +233,8 @@ public sealed partial class Shell
     {
         if (_dropsLetter || letter.Length == 0 || char.IsControl(letter[0])) return;
         Redraw();
-        if (_ui.IsTyping) _ui.Raw.TypeText(Encoding.UTF8.GetBytes(letter));
+        if (_ui.IsMenuOpen) _ui.MenuLetter(letter);
+        else if (_ui.IsTyping) _ui.Raw.TypeText(Encoding.UTF8.GetBytes(letter));
         else if (_dialog is null) Guarded(PanelAtFront, panel => panel.Handle(new(PanelInputKind.Typed, _pointer / Scale, Held, Letter: letter)));
     }
 
@@ -336,7 +350,7 @@ public sealed partial class Shell
     private void UseCursor(Window window)
     {
         var shape = _ui.Raw.Cursor();
-        window.CursorShape = _ui.PointerShape ?? (shape == 0 ? CursorShape.Arrow : (CursorShape)(shape - 1));
+        window.CursorShape = _asksNext ? CursorShape.PointingHand : _ui.PointerShape ?? (shape == 0 ? CursorShape.Arrow : (CursorShape)(shape - 1));
         if (window.TextInput != _ui.IsTyping) window.TextInput = _ui.IsTyping;
         if (_ui.IsTyping && _ui.Raw.Caret(out var caret)) window.SetTextInputArea((int)caret.X, (int)caret.Y, (uint)Math.Max(1, caret.Width), (uint)Math.Max(1, caret.Height));
     }

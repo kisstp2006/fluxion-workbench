@@ -37,6 +37,13 @@ static class ThemeTests
         var theme = Theme.Of("fluxion.dark", File_);
         foreach (var (name, drawn) in ((string, string)[])[(Ink.Window, "#111716"), (Ink.Panel, "#1C2423"), (Ink.Menu, "#212B29"), (Ink.Raised, "#263331"), (Ink.Around, "#0C1211")])
             Check.True(Apart(theme[name], drawn) < SameToTheEye, $"{name} is {theme[name].ToHex()}, and was drawn {drawn}");
+        // What the pointer is on, cards and their heads are of the same colour as the panels, not greyer.
+        var shades = new Interface.Shades(theme);
+        foreach (var (shade, drawn) in ((Color, string)[])[(shades.Raised, "#263331"), (shades.Hover, "#304240"), (shades.Card, "#1F2927"), (shades.CardHead, "#22302E"), (shades.Line, "#2F3F3D")])
+            Check.True(Apart(shade, drawn) < 0.008f, $"{shade.ToHex()} was drawn {drawn}");
+        // High contrast has words read well on every ground, and edges.
+        var high = Theme.Of("fluxion.dark", File_, new() { HighContrast = true });
+        Check.True(new Interface.Shades(high).Edges && OkLab.Contrast(high[Ink.Quiet], high[Ink.Raised]) >= 7 && OkLab.Contrast(high[Ink.Line], high[Ink.Panel]) >= 4.5);
         var plain = Theme.Of("fluxion.dark", File_, new() { Tint = 0 });
         Check.Same(plain[Ink.Panel].ToHex(), "#242424");
         // A grey accent gives no hue.

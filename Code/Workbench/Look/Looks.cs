@@ -10,11 +10,11 @@ public sealed class Looks
 {
     /// <summary>The ids of the settings it goes by.</summary>
     public const string ThemeSetting = "fluxion.look.theme", AccentSetting = "fluxion.look.accent", TintSetting = "fluxion.look.tint", CornerSetting = "fluxion.look.corner",
-        RoomSetting = "fluxion.look.room", ScaleSetting = "fluxion.look.scale";
+        RoomSetting = "fluxion.look.room", ScaleSetting = "fluxion.look.scale", EdgesSetting = "fluxion.look.edges", ContrastSetting = "fluxion.look.contrast";
     /// <summary>What stands before the name of a theme that the person made, in place of a plugin's id.</summary>
     public const string OwnStart = "own/";
     private const string OwnFolder = "themes", FileEnd = ".json";
-    private const string StandardTheme = "fluxion.dark", SettingStart = "fluxion.look.";
+    private const string StandardTheme = "fluxion.dark", SettingStart = "fluxion.look.", HighContrast = "high";
     private const double Percent = 100;
 
     private readonly IEditorContext _editor;
@@ -53,8 +53,16 @@ public sealed class Looks
         return file with
         {
             Accent = choices.Accent ?? file.Accent, Tint = choices.Tint ?? file.Tint,
-            Sizes = choices.Corner is { } corner ? new Dictionary<string, double>(file.Sizes) { [Size.Corner] = corner } : file.Sizes,
+            Sizes = Sizes(),
         };
+
+        IReadOnlyDictionary<string, double> Sizes()
+        {
+            var sizes = new Dictionary<string, double>(file.Sizes);
+            if (choices.Corner is { } corner) sizes[Size.Corner] = corner;
+            if (choices.Edges is { } edges) sizes[Size.FieldEdge] = edges ? 1 : 0;
+            return sizes;
+        }
     }
 
     /// <summary>Keeps what was chosen now as a theme of the person's own, and takes that one.</summary>
@@ -64,7 +72,7 @@ public sealed class Looks
         if (Folder is not { } folder) return;
         WholeFile.Write(Path.Combine(folder, name + FileEnd), AsFile().ToJson());
         _read.Remove(OwnStart + name);
-        foreach (var id in (string[])[AccentSetting, TintSetting, CornerSetting])
+        foreach (var id in (string[])[AccentSetting, TintSetting, CornerSetting, EdgesSetting])
             if (_settings.Find(id) is { } setting) _settings.PutBack(setting);
         if (_settings.Of<string>(ThemeSetting) is var theme && theme.Value == OwnStart + name) Refresh();
         else theme.Set(OwnStart + name);
@@ -100,9 +108,11 @@ public sealed class Looks
     {
         Accent = Color.TryParse(_settings.ValueOf(AccentSetting, ""), out var accent) ? accent : null,
         Tint = Chosen(TintSetting), Corner = Chosen(CornerSetting), Room = _settings.ValueOf(RoomSetting, "normal"), Scale = _settings.ValueOf(ScaleSetting, (int)Percent) / Percent,
+        Edges = IsChosen(EdgesSetting) ? _settings.ValueOf(EdgesSetting, false) : null, HighContrast = _settings.ValueOf(ContrastSetting, "") == HighContrast,
     };
 
-    private double? Chosen(string id) => _settings.Find(id) is Setting<int> setting && _settings.PlaceOf(setting) != SettingPlace.Standard ? setting.Value : null;
+    private double? Chosen(string id) => IsChosen(id) ? _settings.ValueOf(id, 0) : null;
+    private bool IsChosen(string id) => _settings.Find(id) is { } setting && _settings.PlaceOf(setting) != SettingPlace.Standard;
 
     private ThemeFile? Read(string id)
     {

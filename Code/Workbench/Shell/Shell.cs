@@ -95,7 +95,7 @@ public sealed partial class Shell : IDisposable
         var choices = options.Plugins.Choices;
         choices = choices with { Off = new HashSet<string>([.. choices.Off, .. IdsIn(known?.GetValueOrDefault(PluginsOffSetting)?.ToString())]) };
         Plugins = PluginHost.Start(options.Plugins with { Language = language ?? options.Plugins.Language, Choices = choices, Folders = [new(basics, FromSource: false, Ours: true), .. options.Plugins.Folders] });
-        (_ui.SquareName, _ui.WheelName) = (Words["fluxion.shell.square"], Words["fluxion.shell.wheel"]);
+        (_ui.SquareName, _ui.WheelName, _ui.DecimalSign) = (Words["fluxion.shell.square"], Words["fluxion.shell.wheel"], Words["fluxion.shell.decimal"]);
         var files = _files = new RowFiles(Plugins);
         Settings = new(InUserFolder(SettingsFile));
         Settings.Add(_pluginsOff);
@@ -391,6 +391,12 @@ public sealed partial class Shell : IDisposable
         if (LayoutOf(id, _files) is not { } layout) return false;
         layout.From = id;
         Arrange(layout);
+        // What it is for is taken up once its panels are there.
+        if (Editor.FindRow(id)?.Text("then") is { } then)
+            Post(() =>
+            {
+                if (Commands.Find(then) is { } command && Commands.StateOf(command).HasFlag(CommandState.CanRun)) Commands.Run(then);
+            });
         return true;
     }
 

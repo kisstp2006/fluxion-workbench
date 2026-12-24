@@ -25,10 +25,6 @@
       "fluxion.view.turn-about": "MiddleDrag",
       "fluxion.view.slide": "Shift+MiddleDrag",
       "fluxion.view.fly": "Shift+RightDrag"
-    },
-    "view.brush": {
-      "fluxion.view.brush-smaller": "[",
-      "fluxion.view.brush-larger": "]"
     }
   }
 }

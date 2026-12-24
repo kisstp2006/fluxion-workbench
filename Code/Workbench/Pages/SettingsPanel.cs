@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 using Fluxion.Core.Graphics;
 using Fluxion.Plugins.Kernel;
+using Fluxion.RendererCore.UI;
 using Fluxion.Workbench.Commands;
 using Fluxion.Workbench.Interface;
 using Fluxion.Workbench.Look;
@@ -15,7 +16,9 @@ public sealed class SettingsPanel : Panel
     public const string Id = "fluxion.settings";
     /// <summary>The plugins that come with the program: their pages stand first.</summary>
     private const string OwnPlugin = "fluxion";
-    private const int PagePadding = 26;
+    private const int PagePadding = 26, RowPadding = 5;
+    /// <summary>How much lower the words of a name begin than the field beside it.</summary>
+    private const float NameDrop = 3;
     private const float ListWidth = 280, PageWidth = 760, NameWidth = 240, ControlWidth = 420, ListRow = 30, LeastRow = 38, WideList = 1000, LeastWithFile = 1300, NarrowList = 200, NarrowName = 150;
 
     private static readonly Color[] Accents = [Color.Hex(0x2FD0C2), Color.Hex(0xFF9B57), Color.Hex(0x94A8FF), Color.Hex(0xF57FB0), Color.Hex(0xA2C63C), Color.Hex(0xE8E8E8)];
@@ -45,10 +48,15 @@ public sealed class SettingsPanel : Panel
 
     public override string? Save() => _page;
 
+    /// <summary>What on the page is to be looked at: a setting's id, or whatever a part of the page knows by one.</summary>
+    public string? Sought { get; private set; }
+    private bool _seeksIt;
+
     /// <summary>Goes to a page by the whole id of its row.</summary>
-    public void Show(string page)
+    /// <param name="sought">What on it is to be looked at.</param>
+    public void Show(string page, string? sought = null)
     {
-        (_page, _wanted) = (page, "");
+        (_page, _wanted, Sought, _seeksIt) = (page, "", sought, sought is not null);
         Redraw();
     }
 
@@ -63,6 +71,8 @@ public sealed class SettingsPanel : Panel
             ui.Upright();
             using (ui.Scroll("page"))
             using (ui.Column(padding: PagePadding)) DrawPage(ui, pages);
+            // What was found by its name is brought in sight, once, as soon as it is laid out.
+            if (_seeksIt && Sought is { } sought) _seeksIt = !ui.Reveal("page", sought);
             if (ui.Room.X < LeastWithFile) return;
             ui.Upright();
             using (ui.Column(ui.Room.X - ListWidth - PageWidth - 2, padding: PagePadding, gap: 12, fills: true)) DrawFile(ui);
@@ -126,10 +136,16 @@ public sealed class SettingsPanel : Panel
 
     private void DrawSetting(PanelUi ui, Setting setting)
     {
+        var isSought = Sought == setting.Id;
+        using var row = ui.Opened(new Declaration
+        {
+            Id = ui.Name(ui.IdOf(setting.Id)), Width = Sizing.Grow(), Height = Sizing.Fit(LeastRow), Padding = Padding.Xy(0, RowPadding), CornerRadius = Corners.All(ui.Shades.SmallRound), BackgroundColor = PanelUi.Of(isSought ? ui.Shades.Raised : default),
+        });
         using var scope = ui.Scope(setting.Id);
-        using var row = ui.Row(gap: 0, least: LeastRow);
         using (ui.Column(ui.Room.X >= WideList ? NameWidth : NarrowName, gap: 3))
         {
+            // The name stands on the first line of its field, however high that is.
+            ui.Space(NameDrop);
             ui.Text(setting.Title);
             var hint = setting.AfterRestart ? Shell.Words["fluxion.settings.after-restart"] : setting.Tip;
             if (hint is not null) ui.Paragraph(hint, size: ui.Shades.SmallTextSize);

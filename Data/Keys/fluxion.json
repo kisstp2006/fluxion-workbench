@@ -11,6 +11,7 @@
       "fluxion.shell.reopen-tab": "Ctrl+Shift+T",
       "fluxion.shell.full-window": "F11",
       "fluxion.shell.what-is-this": "Ctrl+Alt+LeftClick",
+      "fluxion.shell.menu-bar": "F10",
       "fluxion.project.open": "Ctrl+O",
       "fluxion.documents.new": "Ctrl+N",
       "fluxion.documents.save": "Ctrl+S",
@@ -22,7 +23,6 @@
       "fluxion.play.from-here": "Shift+F6",
       "fluxion.play.pause": "F7",
       "fluxion.play.one-frame": "Shift+F7",
-      "fluxion.play.free-camera": "F8",
       "fluxion.play.stop": "Shift+F5"
     },
     // Wherever things of a scene are: the views and the tree.
@@ -66,12 +66,6 @@
       "fluxion.view.fly-down": "Q",
       "fluxion.view.fly-up": "E",
       "fluxion.view.fly-speed": "Wheel"
-    },
-    "view.brush": {
-      "fluxion.view.brush-smaller": "[",
-      "fluxion.view.brush-larger": "]",
-      "fluxion.view.brush-weaker": "Shift+[",
-      "fluxion.view.brush-stronger": "Shift+]"
     },
     "view.tiles": {
       "fluxion.tiles.brush": "1",

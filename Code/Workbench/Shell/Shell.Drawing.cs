@@ -21,7 +21,9 @@ public sealed partial class Shell
     private const double RunningShownAfter = 0.3, RunningShownEach = 0.4;
     private const float RunningBarWidth = 90, RunningBarHeight = 4;
 
-    private readonly Dictionary<string, Func<string?>?> _status = [];
+    /// <summary>What gives the parts of the line at the foot, by their rows; null for one that failed.</summary>
+    private readonly Dictionary<string, Func<StatusWord?>?> _status = [];
+    private readonly Dictionary<string, Func<StatusHints?>?> _hints = [];
 
     /// <summary>The program's sign at the left of the title; its name where there is none.</summary>
     public PictureId Logo { get; set; }
@@ -56,14 +58,19 @@ public sealed partial class Shell
     private void DrawTitle(PanelUi ui)
     {
         using var title = ui.Row(ui.Shades.TitleHeight, 0);
+        if (IsAtFrontPage)
+        {
+            ui.Spring();
+            DrawWindowButtons(ui);
+            return;
+        }
         using (ui.Row(gap: 0))
         {
             ui.Space(10);
             if (!Logo.IsNone && Pictures.SizeOf(Logo) is { Height: > 0 } size) ui.Picture(Logo, LogoHeight * size.Width / size.Height, LogoHeight);
             else ui.Text(_options.Title, strong: true);
             ui.Space(6);
-            using (ui.Opened(new Declaration { Id = ui.Name(ui.IdOf(MenusId)), AlignY = AlignY.CenterY }))
-                foreach (var menu in Menus.Of(Menus.Bar, Editor, Commands, Words)) DrawMenuWord(ui, menu);
+            using (ui.Opened(new Declaration { Id = ui.Name(ui.IdOf(MenusId)), AlignY = AlignY.CenterY })) DrawMenuBar(ui);
             using (ui.Opened(new Declaration { Id = ui.Name(ui.IdOf(ToolsId)), AlignY = AlignY.CenterY, Gap = 4 }))
             {
                 var isFirst = true;
@@ -86,25 +93,45 @@ public sealed partial class Shell
         {
             if (Subtitle is { } subtitle) ui.Fitting(subtitle, ui.Shades.Quiet, right: true);
             ui.Space(14);
-            using (ui.Opened(new Declaration { Id = ui.Name(ui.IdOf(ButtonsId)) }))
-            {
-                if (WindowButton(ui, "least", Icons.Minus)) _window?.Iconify();
-                if (WindowButton(ui, "most", _window is { IsMaximized: true } ? Icons.WindowContent : Icons.Window) && _window is { } window)
-                {
-                    if (window.IsMaximized) window.Restore();
-                    else window.Maximize();
-                }
-                if (WindowButton(ui, "close", Icons.Cross, isClose: true)) Close();
-            }
+            DrawWindowButtons(ui);
         }
+    }
+
+    private void DrawWindowButtons(PanelUi ui)
+    {
+        using var buttons = ui.Opened(new Declaration { Id = ui.Name(ui.IdOf(ButtonsId)) });
+        if (WindowButton(ui, "least", Icons.Minus)) _window?.Iconify();
+        if (WindowButton(ui, "most", _window is { IsMaximized: true } ? Icons.WindowContent : Icons.Window) && _window is { } window)
+        {
+            if (window.IsMaximized) window.Restore();
+            else window.Maximize();
+        }
+        if (WindowButton(ui, "close", Icons.Cross, isClose: true)) Close();
+    }
+
+    /// <summary>Which way the keys go in the bar: 1 opens the next of its menus, or the first where none is open.</summary>
+    private int _barStep;
+
+    private void DrawMenuBar(PanelUi ui)
+    {
+        MenuEntry[] menus = [.. Menus.Of(Menus.Bar, Editor, Commands, Words).Where(menu => !IsHidden(menu))];
+        if (_barStep != 0 && menus.Length > 0)
+        {
+            var next = (Array.FindIndex(menus, menu => ui.HasMenu(menu.Id)) + _barStep + menus.Length) % menus.Length;
+            _barStep = 0;
+            ui.ShowMenu(ItemsOf(menus[next].Entries), menus[next].Id, MenusOwner);
+            ui.MarkFirst();
+        }
+        foreach (var menu in menus) DrawMenuWord(ui, menu);
     }
 
     private void DrawMenuWord(PanelUi ui, MenuEntry menu)
     {
         var number = ui.IdOf(menu.Id);
         var isOpen = ui.HasMenu(menu.Id);
+        ui.IsOf(number, menu.Id, menu.Title);
         // While one is open, the pointer goes from one to the next.
-        if (ui.Clicks(number) || ui.IsMenuFrom(MenusOwner) && !isOpen && ui.IsOver(number))
+        if (ui.Clicks(number) || ui.IsMenuFrom(MenusOwner) && !isOpen && ui.IsOver(number) && ui.PointerMoved)
         {
             if (isOpen) ui.CloseMenu();
             else ui.ShowMenu(ItemsOf(menu.Entries), menu.Id, MenusOwner);
@@ -120,6 +147,7 @@ public sealed partial class Shell
 
     private void DrawTitleTool(PanelUi ui, MenuEntry tool, bool isMain)
     {
+        ui.IsOf(tool.Id, tool.Id, tool.Title);
         if (tool.Command is not { } command)
         {
             if (ui.Mark(tool.Id, Icons.ChevronDown, ui.Shades.Off, tool.Title, 14)) ui.ShowMenu(ItemsOf(tool.Entries), tool.Id);
@@ -185,7 +213,7 @@ public sealed partial class Shell
         return new MenuItem(entry.Title, entry.Command is { } known ? () => Commands.Run(known.Id) : null)
         {
             Icon = entry.Icon, Keys = entry.Command is null ? null : Keys.Map.Shown(entry.Command.Id), Enabled = state.HasFlag(CommandState.CanRun), Ticked = state.HasFlag(CommandState.Ticked),
-            StartsGroup = entry.StartsGroup, Entries = ItemsOf(entry.Entries),
+            StartsGroup = entry.StartsGroup, Entries = ItemsOf(entry.Entries), Of = entry.Id,
         };
     })];
 
@@ -197,9 +225,14 @@ public sealed partial class Shell
     private void DrawStatus(PanelUi ui)
     {
         using var line = ui.Row(ui.Shades.StatusHeight, 14, 10);
-        IReadOnlyList<(string Keys, string Does)> hints = [];
-        Guarded(PanelAtFront, panel => (hints = panel.Hints).Count > 0);
-        foreach (var (keys, does) in hints)
+        var hints = HintsNow();
+        if (hints.Title.Length > 0)
+            using (ui.Row(grow: false))
+            {
+                ui.Icon(hints.Icon, ui.Shades.Accent, 14);
+                ui.Text(hints.Title, ui.Shades.Accent, strong: true, size: ui.Shades.SmallTextSize);
+            }
+        foreach (var (keys, does) in hints.Hints)
             using (ui.Row(grow: false))
             {
                 ui.Text(keys, strong: true, size: ui.Shades.SmallTextSize);
@@ -209,6 +242,27 @@ public sealed partial class Shell
         ui.Spring();
         DrawRunning(ui);
         foreach (var row in Editor.Rows<StatusAttribute>().OrderBy(row => row.Order).Where(row => row.Yes("atRight"))) DrawStatusPart(ui, row);
+    }
+
+    /// <summary>What the keys do now: for what goes on, else in the panel at front.</summary>
+    private StatusHints HintsNow()
+    {
+        foreach (var row in Editor.Rows<HintsAttribute>().OrderBy(row => row.Order))
+        {
+            if (!_hints.TryGetValue(row.Id, out var ask)) _hints[row.Id] = ask = Editor.Make<Func<StatusHints?>>(row);
+            try
+            {
+                if (ask?.Invoke() is { } now) return now;
+            }
+            catch (Exception fault)
+            {
+                _hints[row.Id] = null;
+                Failed(fault);
+            }
+        }
+        IReadOnlyList<(string Keys, string Does)> hints = [];
+        Guarded(PanelAtFront, panel => (hints = panel.Hints).Count > 0);
+        return new("", null, hints);
     }
 
     /// <summary>What goes on beside the window: the oldest, and the others in a list that opens over it.</summary>
@@ -247,23 +301,31 @@ public sealed partial class Shell
 
     private void DrawStatusPart(PanelUi ui, PluginRow row)
     {
-        if (!_status.TryGetValue(row.Id, out var ask)) _status[row.Id] = ask = Editor.Make<Func<string?>>(row);
-        string? text = null;
-        try { text = ask?.Invoke(); }
+        if (!_status.TryGetValue(row.Id, out var ask)) _status[row.Id] = ask = StatusOf(row);
+        StatusWord? word = null;
+        try { word = ask?.Invoke(); }
         catch (Exception fault)
         {
             _status[row.Id] = null;
             Failed(fault);
         }
-        if (string.IsNullOrEmpty(text)) return;
+        if (word is not { Text: { Length: > 0 } text }) return;
         var number = ui.IdOf(row.Id);
+        ui.IsOf(number, row.Id, text);
         var command = row.Text("command");
+        var ink = word.InkOf(ui.Shades);
         if (command is not null && ui.Clicks(number)) Commands.Run(CommandTable.Whole(row, command));
         using (ui.Opened(new Declaration { Id = ui.Name(number), Gap = 6, AlignY = AlignY.CenterY, Capture = true, Cursor = command is null ? (byte)Cursor.Arrow : (byte)Cursor.PointingHand }))
         {
-            if (row.Icon is { } icon) ui.Icon(icon, size: 14);
-            ui.Text(text, command is not null && ui.IsOver(number) ? ui.Shades.Text : ui.Shades.Quiet, size: ui.Shades.SmallTextSize);
+            if ((word.Icon ?? row.Icon) is { } icon) ui.Icon(icon, ink, 14);
+            ui.Text(text, command is not null && ui.IsOver(number) ? ui.Shades.Text : ink ?? ui.Shades.Quiet, size: ui.Shades.SmallTextSize);
         }
         ui.TipOf(number, row.Tip(Words));
+    }
+
+    private Func<StatusWord?>? StatusOf(PluginRow row)
+    {
+        if (row.Yes("toned")) return Editor.Make<Func<StatusWord?>>(row);
+        return Editor.Make<Func<string?>>(row) is { } ask ? () => ask() is { } text ? new(text) : null : null;
     }
 }

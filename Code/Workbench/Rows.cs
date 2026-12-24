@@ -17,6 +17,10 @@ public sealed class PanelAttribute(string id) : RowAttribute(id)
     public string? KeyPlace { get; set; }
     /// <summary>It is opened by something else alone, as a page for one document, and stands in no list of panels.</summary>
     public bool Unlisted { get; set; }
+    /// <summary>It is a page as wide as the window: while it is in front the other stacks are not seen.</summary>
+    public bool FillsWindow { get; set; }
+    /// <summary>It stands there before anything is open: the title then has no menus, buttons and search, whose keys go on working.</summary>
+    public bool FrontPage { get; set; }
 }
 
 /// <summary>On a method without parameters: something a person can have done, from a menu, a key, a button or by its name.
@@ -128,15 +132,23 @@ public sealed class LayoutAttribute(string id, string file) : RowAttribute(id)
     public string File { get; } = file;
     /// <summary>It is not among those a person chooses from, as one of a page before anything is open.</summary>
     public bool Unlisted { get; set; }
+    /// <summary>The whole id of a command that is done when a person takes this arrangement, where it can be done then: to take up the tool
+    /// it is for.</summary>
+    public string? Then { get; set; }
 }
 
 /// <summary>On a method that gives a text: a part of the line at the window's foot. Null shows nothing.</summary>
 public sealed class StatusAttribute(string id) : RowAttribute(id)
 {
     public bool AtRight { get; set; }
+    /// <summary>The method gives a <see cref="StatusWord"/>, which has a sign and a colour of its own.</summary>
+    public bool Toned { get; set; }
     /// <summary>What a click on it does.</summary>
     public string? Command { get; set; }
 }
+
+/// <summary>On a method that gives <see cref="StatusHints"/>: what the keys do while something goes on. Null while it does not.</summary>
+public sealed class HintsAttribute(string id) : RowAttribute(id);
 
 /// <summary>What a row says of itself, read from its card.</summary>
 public static class RowValues

@@ -188,12 +188,20 @@ public sealed unsafe partial class PanelUi
     /// <summary>Which number of a vector changed last, 0 for X.</summary>
     public int ChangedPart { get; private set; }
 
+    /// <summary>What stands before the parts of a whole in the chosen language. A person may type either sign.</summary>
+    public string DecimalSign { get; internal set; } = Point;
+    private const string Point = ".";
+
+    /// <summary>A number as people write it in the chosen language: with no more places than it needs, or with so many.</summary>
+    public string Written(double value, int? places = null) => TextOf(value, new() { Places = places });
+
     /// <summary>A number as it is shown.</summary>
     /// <param name="plain">As it is typed, without its unit and with an ordinary minus.</param>
-    private static string TextOf(double value, in NumberLook look, bool plain = false)
+    private string TextOf(double value, in NumberLook look, bool plain = false)
     {
         var text = look.Places is { } places ? value.ToString("F" + places, CultureInfo.InvariantCulture) : value.ToString("0.###", CultureInfo.InvariantCulture);
         if (text is "-0") text = "0";
+        text = text.Replace(Point, DecimalSign);
         return plain ? text : text.Replace('-', '−');
     }
 }

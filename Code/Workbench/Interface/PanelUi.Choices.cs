@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 using System.Numerics;
 using Fluxion.Core.Graphics;
+using Fluxion.Platform;
 using Fluxion.RendererCore.UI;
 
 namespace Fluxion.Workbench.Interface;
@@ -67,7 +68,11 @@ public sealed unsafe partial class PanelUi
     {
         var number = IdOf(id);
         var isKnown = !mixed && (uint)chosen < (uint)names.Count;
-        if (enabled && Clicks(number)) TogglePopup(number);
+        if (enabled && Clicks(number))
+        {
+            TogglePopup(number);
+            _choiceMark = isKnown ? chosen : -1;
+        }
         using (FieldBox(number, _popup == number, width, FieldHeight, !enabled, false, Cursor.PointingHand))
         {
             if (isKnown && icons?[chosen] is { } icon) Icon(icon);
@@ -76,12 +81,16 @@ public sealed unsafe partial class PanelUi
         }
         if (_popup != number) return false;
         var before = chosen;
+        _choiceCount = names.Count;
+        if (PointerMoved) _choiceByKeys = false;
         using (PopupBox(number, BoxOf(number)?.Width ?? 120))
             for (var index = 0; index < names.Count; index++)
             {
                 var entry = Sub(number, 16 + (uint)index);
-                var clicked = Clicks(entry);
-                using (EntryBox(entry, true))
+                var isMarked = _choiceByKeys && index == _choiceMark;
+                var clicked = Clicks(entry) || isMarked && _choiceTaken;
+                if (isMarked && _menuMarkMoved) _menuMarkMoved = !ShowIn(Sub(number, PopupPart), entry);
+                using (EntryBox(entry, true, isMarked, !_choiceByKeys))
                 {
                     if (icons?[index] is { } entryIcon) Icon(entryIcon, index == chosen ? Shades.Accent : Shades.Quiet);
                     Say(names[index], index == chosen && !mixed ? Shades.Accent : Shades.Text, PlainFont, TextSize);
@@ -90,7 +99,31 @@ public sealed unsafe partial class PanelUi
                 chosen = index;
                 ClosePopup();
             }
+        _choiceTaken = false;
         return chosen != before || mixed && _popup == 0;
+    }
+
+    /// <summary>How many entries the open list has, 0 where none is open; which one the keys are at; and whether that one is taken.</summary>
+    private int _choiceCount, _choiceMark = -1;
+    private bool _choiceByKeys, _choiceTaken;
+
+    /// <summary>What a key does in an open list of choices.</summary>
+    /// <returns>Whether one is open that takes it.</returns>
+    internal bool ChoiceKey(Key key)
+    {
+        if (_popup == 0 || _choiceCount == 0) return false;
+        switch (key)
+        {
+            case Key.Down: _choiceMark = (_choiceMark + 1) % _choiceCount; break;
+            case Key.Up: _choiceMark = (Math.Max(_choiceMark, 0) + _choiceCount - 1) % _choiceCount; break;
+            case Key.Home: _choiceMark = 0; break;
+            case Key.End: _choiceMark = _choiceCount - 1; break;
+            case Key.Enter or Key.KpEnter when _choiceMark >= 0: _choiceTaken = true; break;
+            default: return false;
+        }
+        (_choiceByKeys, _menuMarkMoved) = (true, true);
+        Again();
+        return true;
     }
 
     /// <summary>One value of an enum, by its names as they are in the code.</summary>
@@ -201,6 +234,7 @@ public sealed unsafe partial class PanelUi
     {
         _popup = _popup == number ? 0 : number;
         _popupSeen = true;
+        (_choiceCount, _choiceMark, _choiceByKeys, _choiceTaken) = (0, -1, false, false);
         Again();
     }
 
@@ -248,10 +282,12 @@ public sealed unsafe partial class PanelUi
         });
     }
 
-    internal Part EntryBox(ulong number, bool enabled) => Opened(new Declaration
+    /// <param name="marked">The keys are at it, or what it opens is open.</param>
+    /// <param name="byPointer">Whether the pointer counts now.</param>
+    internal Part EntryBox(ulong number, bool enabled, bool marked = false, bool byPointer = true) => Opened(new Declaration
     {
         Id = Name(number), Width = Sizing.Grow(), Height = Sizing.Fixed(Shades.RowHeight), Padding = Padding.Xy(8, 0), Gap = 8, AlignY = AlignY.CenterY, Capture = true, PreserveFocus = true,
-        CornerRadius = Corners.All(Shades.SmallRound), BackgroundColor = enabled && IsOver(number) ? Of(Shades.Hover) : default,
+        CornerRadius = Corners.All(Shades.SmallRound), BackgroundColor = enabled && (marked || byPointer && IsOver(number)) ? Of(Shades.Hover) : default,
     });
 
     /// <summary>A press beside what is open closes it.</summary>

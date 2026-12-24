@@ -16,6 +16,10 @@ public sealed record ThemeChoices
     public double? Corner { get; init; }
     /// <summary>The room between things: <c>compact</c>, <c>normal</c> or <c>roomy</c>, or another a theme names.</summary>
     public string Room { get; init; } = "normal";
+    /// <summary>Whether fields, buttons and cards have an edge drawn round them; null for as the theme says.</summary>
+    public bool? Edges { get; init; }
+    /// <summary>Words and lines stand out from their grounds more than they need to, and every edge is drawn.</summary>
+    public bool HighContrast { get; init; }
     /// <summary>The size of everything, from 1 to 2.</summary>
     public double Scale { get => field; init => field = Math.Clamp(value, SmallestScale, LargestScale); } = 1;
 }
@@ -25,11 +29,12 @@ public sealed record ThemeChoices
 public sealed class Theme
 {
     /// <summary>What a ground takes on at a tint of 100: so much of its lightness goes, and so much of the accent's colour
-    /// comes, more on a light ground than on a dark one.</summary>
-    private const float MostDarkening = 0.07f, MostChroma = 0.045f, ChromaOfBlack = 0.3f, ChromaByLightness = 0.6f;
+    /// comes. Among dark grounds the lighter ones, which are cards, buttons and what the pointer is on, take on far more of it than those
+    /// behind them; among light ones all take on the same.</summary>
+    private const float MostDarkening = 0.07f, MostChroma = 0.047f, ChromaOfBlack = 0.28f, ChromaByLightness = 15, ChromaOfLight = 0.83f;
     private const double WholeTint = 100;
-    /// <summary>What words need on their ground.</summary>
-    private const float ReadableContrast = 4.5f;
+    /// <summary>What words need on their ground, and what they have with high contrast.</summary>
+    private const float ReadableContrast = 4.5f, HighContrast = 7;
     private const string BuiltInFile = "Fluxion.Workbench.dark.json";
 
     private static ThemeFile? _builtIn;
@@ -54,6 +59,7 @@ public sealed class Theme
             if (file.Rooms.TryGetValue(choices.Room, out var room))
                 foreach (var (name, size) in room) _sizes[name] = size;
         if (choices.Corner is { } corner) _sizes[Size.Corner] = corner;
+        if ((choices.HighContrast ? true : choices.Edges) is { } edges) _sizes[Size.FieldEdge] = edges ? 1 : 0;
         var isLight = IsLight;
         foreach (var name in files.SelectMany(file => file.Tinted).Distinct())
             if (_colours.TryGetValue(name, out var ground)) _colours[name] = Tinted(ground, Accent, Tint / WholeTint, isLight);
@@ -63,7 +69,11 @@ public sealed class Theme
         _colours[Ink.Accent] = Accent;
         _colours[Ink.OnAccent] = Readable(this[Ink.OnAccent], [Accent], isLight);
         // The accent as words: itself where that is readable on all grounds words stand on.
-        _colours[Ink.AccentText] = Readable(Accent, [this[Ink.Panel], this[Ink.Raised], this[Ink.Menu], this[Ink.Window]], isLight);
+        ReadOnlySpan<Color> grounds = [this[Ink.Panel], this[Ink.Raised], this[Ink.Menu], this[Ink.Window]];
+        _colours[Ink.AccentText] = Readable(Accent, grounds, isLight);
+        if (!choices.HighContrast) return;
+        foreach (var name in (ReadOnlySpan<string>)[Ink.Text, Ink.Quiet, Ink.AccentText]) _colours[name] = Readable(this[name], grounds, isLight, HighContrast);
+        foreach (var name in (ReadOnlySpan<string>)[Ink.Off, Ink.Edge, Ink.Line]) _colours[name] = Readable(this[name], grounds, isLight);
     }
 
     public ThemeChoices Choices { get; }
@@ -121,7 +131,8 @@ public sealed class Theme
         var (grey, colour) = (OkLab.Of(ground), OkLab.Of(accent));
         // A grey accent has no hue to give.
         var most = Math.Min(MostChroma, colour.Chroma);
-        var chroma = most * (ChromaOfBlack + ChromaByLightness * grey.Lightness) * (float)tint;
+        var share = isLight ? ChromaOfLight : MathF.Min(1, ChromaOfBlack + ChromaByLightness * MathF.Pow(grey.Lightness, 3));
+        var chroma = most * share * (float)tint;
         return new OkLab(grey.Lightness * (isLight ? 1 : 1 - MostDarkening * (float)tint), chroma, colour.Hue).ToColor().WithAlpha(ground.A);
     }
 
@@ -148,7 +159,8 @@ public sealed class Theme
     }
 
     /// <summary>A colour for words, made lighter or darker only as far as they need on all of these grounds.</summary>
-    public static Color Readable(Color words, ReadOnlySpan<Color> grounds, bool isLight = false)
+    /// <param name="contrast">How well they are to be read, as <see cref="OkLab.Contrast"/> counts.</param>
+    public static Color Readable(Color words, ReadOnlySpan<Color> grounds, bool isLight = false, float contrast = ReadableContrast)
     {
         const float Step = 0.01f;
         static float Worst(Color colour, ReadOnlySpan<Color> grounds)
@@ -157,7 +169,7 @@ public sealed class Theme
             foreach (var ground in grounds) worst = MathF.Min(worst, OkLab.Contrast(colour, ground));
             return worst;
         }
-        if (Worst(words, grounds) >= ReadableContrast) return words;
+        if (Worst(words, grounds) >= contrast) return words;
         // Both ways are tried, as light words may be needed on a dark accent, and the nearer one that is enough is taken.
         var own = OkLab.Of(words);
         var steps = (int)(1 / Step);
@@ -167,7 +179,7 @@ public sealed class Theme
                 var lightness = own.Lightness + way * step * Step;
                 if (lightness is < 0 or > 1) continue;
                 var tried = new OkLab(lightness, own.Chroma * Math.Clamp(1 - step * Step, 0, 1), own.Hue).ToColor();
-                if (Worst(tried, grounds) >= ReadableContrast) return tried;
+                if (Worst(tried, grounds) >= contrast) return tried;
             }
         return Worst(Color.White, grounds) > Worst(Color.Black, grounds) ? Color.White : Color.Black;
     }
@@ -204,5 +216,7 @@ public static class Size
     public const string Row = "row", TitleBar = "titlebar", ToolBar = "toolbar", Status = "status", Tab = "tab";
     public const string Text = "text", SmallText = "text.small", HeadText = "text.head";
     public const string Icon = "icon", ToolIcon = "icon.tool", Indent = "indent", Corner = "corner", SmallCorner = "corner.small";
+    /// <summary>The edge round fields, buttons and cards; none where it is 0.</summary>
+    public const string FieldEdge = "field.edge";
     public const string Gap = "gap", CardGap = "gap.card", Margin = "margin", PickedEdge = "picked.edge", Divider = "divider", ScrollBar = "scrollbar";
 }

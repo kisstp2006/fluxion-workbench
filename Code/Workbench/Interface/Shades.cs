@@ -7,7 +7,7 @@ namespace Fluxion.Workbench.Interface;
 /// plugin's own colours are found by their names in <see cref="Theme"/>.</summary>
 public sealed class Shades(Theme theme)
 {
-    private const float CardShare = 0.3f, CardHeadShare = 0.7f, SideShare = 0.6f;
+    private const float CardShare = 0.33f, CardHeadShare = 0.8f, SideShare = 0.6f;
 
     public Theme Theme { get; } = theme;
 
@@ -61,5 +61,5 @@ public sealed class Shades(Theme theme)
     public int HeadTextSize { get; } = (int)theme.SizeOf(Size.HeadText);
     public int Indent { get; } = (int)theme.SizeOf(Size.Indent);
     /// <summary>Fields, buttons and cards have an edge drawn round them, as with high contrast.</summary>
-    public bool Edges { get; } = theme.SizeOf("field.edge") > 0;
+    public bool Edges { get; } = theme.SizeOf(Size.FieldEdge) > 0;
 }

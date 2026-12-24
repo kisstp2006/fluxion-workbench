@@ -70,6 +70,28 @@ public sealed unsafe partial class PanelUi : IDisposable
 
     public Vector2 Pointer => _input.Pointer;
     public bool PointerDown => _input.Down;
+    /// <summary>What was drawn in this frame that says which row it is of.</summary>
+    private readonly List<(ulong Drawn, string Id, string Title)> _owners = [];
+
+    /// <summary>Says of something that is drawn which row it is of, by its whole id, for a person who asks what it is.</summary>
+    /// <param name="id">What it was drawn with.</param>
+    public void IsOf(string id, string row, string title) => IsOf(IdOf(id), row, title);
+
+    internal void IsOf(ulong id, string row, string title) => _owners.Add((id, row, title));
+
+    /// <summary>The innermost of those under the pointer.</summary>
+    internal (string Id, string Title)? OwnerAtPointer
+    {
+        get
+        {
+            for (var index = _owners.Count - 1; index >= 0; index--)
+                if (IsWithin(_owners[index].Drawn)) return (_owners[index].Id, _owners[index].Title);
+            return null;
+        }
+    }
+
+    /// <summary>Whether it is elsewhere than in the last frame.</summary>
+    internal bool PointerMoved => _input.Pointer != _last;
     /// <summary>Whether the button went down, or came up, since the last frame.</summary>
     public bool PointerPressed => _input.Pressed;
     public bool PointerReleased => _input.Released;
@@ -101,6 +123,7 @@ public sealed unsafe partial class PanelUi : IDisposable
         (_scope, _depth) = (FirstScope, 0);
         _scrolls.Clear();
         _lists.Clear();
+        _owners.Clear();
         *_scrollbar = new Scrollbar
         {
             Width = 6, CornerRadius = 3, MinThumbSize = 24, ThumbColor = Of(Color.Mix(Shades.Hover, Shades.Off, 0.35f)),

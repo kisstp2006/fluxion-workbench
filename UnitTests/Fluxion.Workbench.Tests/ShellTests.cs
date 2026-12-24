@@ -168,6 +168,124 @@ static class ShellTests
         Key(Fluxion.Platform.Key.Enter);
         Check.True(shell.Layout.Find(Pages.SettingsPanel.Id) is { IsActive: true });
 
+        MenusByKeys();
+        WholeWindow();
+        FindsAmongMany();
+        SaysWhatItIs();
+
+        // Many thousands of names are gone through bit by bit, and what Enter takes is the best of all of them.
+        void FindsAmongMany()
+        {
+            const int Many = 200_000;
+            var taken = "";
+            IEnumerable<QuickItem> Things()
+            {
+                for (var index = 0; index < Many; index++) yield return new("Thing " + index, () => taken = "thing");
+                yield return new("Lamp post", () => taken = "lamp");
+            }
+            shell.QuickSources.Add(Things);
+            shell.OpenQuickList("lamp");
+            shell.Frame();
+            Check.True(shell.WantsFrame && !shell.QuickFound.Contains("Lamp post"), "a frame looks only at some of them");
+            Key(Fluxion.Platform.Key.Enter);
+            Check.Same(taken, "lamp");
+            shell.QuickSources.Remove(Things);
+            shell.OpenQuickList("round corn");
+            shell.Frame();
+            Check.Same(shell.QuickFound.FirstOrDefault(), "Round corners", "settings are found by their names");
+            Key(Fluxion.Platform.Key.Enter);
+            Check.True(shell.PanelAtFront is Pages.SettingsPanel { Sought: "fluxion.look.corner" });
+            shell.CloseTab(shell.PanelAtFront!.Tab);
+            shell.Frame();
+        }
+
+        // A click with the keys held does nothing but say what is there.
+        void SaysWhatItIs()
+        {
+            shell.Open(First);
+            shell.Frame();
+            shell.Frame();
+            var (at, before) = (panel.Middle(shell.Ui, "press"), panel.Clicks);
+            shell.PointerMoved(at.X, at.Y);
+            shell.PointerButton(MouseButton.Left, true, Mods.Control | Mods.Alt);
+            shell.PointerButton(MouseButton.Left, false, Mods.Control | Mods.Alt);
+            shell.Frame();
+            Check.True(shell.Ui.IsMenuOpen && panel.Clicks == before);
+            Type("c");
+            Check.Same(shell.Clipboard, First);
+        }
+
+        // A menu is gone through with the keys, which are for it alone while it is open.
+        void MenusByKeys()
+        {
+            var did = "";
+            IReadOnlyList<MenuItem> entries =
+            [
+                new("Apple", () => did += "a"), new("Off", null) { Enabled = false }, new("Bread", () => did += "b"),
+                new("More", null) { Entries = [new("Inner", () => did += "i"), new("Other", () => did += "o")] }, new("Beer", () => did += "e"),
+            ];
+            shell.PointerMoved(2, 600);
+            Open();
+            Key(Fluxion.Platform.Key.Down);
+            Key(Fluxion.Platform.Key.Down);
+            Key(Fluxion.Platform.Key.Enter);
+            Check.True(did == "b" && !shell.Ui.IsMenuOpen, "what cannot be done is stepped over");
+            Open();
+            Key(Fluxion.Platform.Key.Up);
+            Key(Fluxion.Platform.Key.Up);
+            Key(Fluxion.Platform.Key.Right);
+            Key(Fluxion.Platform.Key.Down);
+            Key(Fluxion.Platform.Key.Enter);
+            Check.Same(did, "bo", "a menu in a menu");
+            Open();
+            Type("i");
+            Check.True(did == "bo" && shell.Ui.IsMenuOpen, "no entry begins so");
+            Type("b");
+            Type("b");
+            Key(Fluxion.Platform.Key.Enter);
+            Check.Same(did, "boe", "several begin so, and are gone through");
+            Open();
+            Type("a");
+            Check.True(did == "boea" && !shell.Ui.IsMenuOpen, "the only one that begins so is done");
+            Open();
+            Key(Fluxion.Platform.Key.Escape);
+            Check.True(did == "boea" && !shell.Ui.IsMenuOpen);
+
+            void Open()
+            {
+                shell.Ui.ShowMenu(entries);
+                shell.Frame();
+            }
+        }
+
+        // F11 gives one stack the window, and what is opened elsewhere is seen again; a page takes the window while it is in front.
+        void WholeWindow()
+        {
+            shell.CloseTab(shell.Layout.Find(Pages.SettingsPanel.Id)!);
+            var layout = new DockLayout();
+            layout.Open(First, DockHome.Left);
+            layout.Open(Second, DockHome.Middle);
+            shell.UseLayout(layout);
+            shell.Open(First);
+            shell.Frame();
+            var narrow = shell.Ui.BoxOf("panel." + First)!.Value.Width;
+            Key(Fluxion.Platform.Key.F11);
+            shell.Frame();
+            Check.True(shell.Ui.BoxOf("panel." + First)!.Value.Width > narrow * 1.5f && shell.Ui.BoxOf("panel." + Second) is null, "one panel has the window");
+            shell.Open(Second);
+            shell.Frame();
+            shell.Frame();
+            Check.True(shell.Ui.BoxOf("panel." + First) is { } back && back.Width == narrow && shell.Ui.BoxOf("panel." + Second) is not null, "all are seen again");
+            shell.ShowSettings("");
+            shell.Frame();
+            shell.Frame();
+            Check.True(shell.Ui.BoxOf("panel." + First) is null && shell.Ui.BoxOf("panel." + Pages.SettingsPanel.Id)!.Value.Width > 900, "the settings are as wide as the window");
+            shell.Open(First);
+            shell.Frame();
+            shell.Frame();
+            Check.True(shell.Ui.BoxOf("panel." + First) is not null, "a panel elsewhere is gone to");
+        }
+
         void Click(string id, Vector2 beside = default)
         {
             var at = panel.Middle(shell.Ui, id) + beside;

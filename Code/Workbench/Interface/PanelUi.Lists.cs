@@ -81,6 +81,21 @@ public sealed unsafe partial class PanelUi
         Again();
     }
 
+    /// <summary>Scrolls a part as far as is needed for something in it to be seen.</summary>
+    /// <returns>Whether both are there already.</returns>
+    public bool Reveal(string scroll, string id) => ShowIn(IdOf(scroll), IdOf(id));
+
+    private bool ShowIn(ulong scroll, ulong shown)
+    {
+        const float Beside = 4;
+        if (BoxOf(scroll) is not { } room || BoxOf(shown) is not { } box) return false;
+        var (above, below) = (box.Y - room.Y - Beside, box.Y + box.Height - (room.Y + room.Height - Beside));
+        if (above >= 0 && below <= 0) return true;
+        Raw.ScrollBy(_text[scroll], 0, (above < 0 ? above : below) * Scale);
+        Again();
+        return true;
+    }
+
     /// <summary>Scrolls what is under the pointer. True where something could move.</summary>
     internal bool Wheel(Vector2 pixels)
     {
@@ -226,7 +241,7 @@ public sealed unsafe partial class PanelUi
     // ---- Hints
 
     private const double TipAfter = 0.5;
-    private const float TipWidth = 360;
+    private const float TipWidth = 360, MostTipped = 220;
     private ulong _tip;
     private double _tipSince;
     private string? _tipWords;
@@ -234,8 +249,10 @@ public sealed unsafe partial class PanelUi
     /// <summary>Says what a thing just drawn is for, once the pointer rests on it.</summary>
     public void Tip(string id, string words) => TipOf(IdOf(id), words);
 
-    internal void TipOf(ulong id, string? words)
+    /// <param name="has">The words that it has itself, which are not said twice.</param>
+    internal void TipOf(ulong id, string? words, string? has = null)
     {
+        if (words == has) return;
         if (string.IsNullOrEmpty(words) || !IsOver(id) || PointerDown || _popup != 0 || IsMenuOpen) return;
         if (_tip != id) (_tip, _tipSince) = (id, Now);
         _tipWords = words;
@@ -255,7 +272,9 @@ public sealed unsafe partial class PanelUi
             Wake(TipAfter - (Now - _tipSince) + 0.01);
             return;
         }
-        var place = new Floating { Attach = Attach.Root, Offset = Pointer + new Vector2(0, 20), ZIndex = Layer.Toast, KeepOnScreen = true };
+        // What is as high as a few lines, as a tile with its name, is not to be covered: the tip stands under it.
+        var from = BoxOf(_tip) is { } box && box.Height > Shades.RowHeight * 2 && box.Height < MostTipped ? new Vector2(box.X, box.Y + box.Height + 4) : Pointer + new Vector2(0, 20);
+        var place = new Floating { Attach = Attach.Root, Offset = from, ZIndex = Layer.Toast, KeepOnScreen = true };
         using (Opened(new Declaration
         {
             Floating = &place, Width = Sizing.Fit(0, TipWidth), Padding = Padding.Xy(9, 5), CornerRadius = Corners.All(Shades.FieldRound), BackgroundColor = Of(Shades.Menu), Passthrough = true,

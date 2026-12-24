@@ -25,7 +25,7 @@ public sealed unsafe partial class PanelUi
             if (icon is not null) Icon(icon, kind == ButtonKind.Plain && enabled ? Shades.Quiet : color);
             Say(words, color, kind == ButtonKind.Main ? StrongFont : PlainFont, TextSize);
         }
-        TipOf(number, tip);
+        TipOf(number, tip, words);
         return clicked;
     }
 
@@ -43,7 +43,7 @@ public sealed unsafe partial class PanelUi
             if (icon is not null) Icon(icon, main || on || !enabled ? color : Shades.Quiet);
             if (words is not null) Say(words, color, main ? StrongFont : PlainFont, TextSize);
         }
-        TipOf(number, tip);
+        TipOf(number, tip, words);
         return clicked;
     }
 
@@ -58,7 +58,7 @@ public sealed unsafe partial class PanelUi
             if (icon is not null) Icon(icon, color);
             Say(words, color, PlainFont, TextSize);
         }
-        TipOf(number, tip);
+        TipOf(number, tip, words);
         return clicked;
     }
 

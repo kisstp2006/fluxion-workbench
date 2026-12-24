@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
+using System.Diagnostics;
 using System.Numerics;
 using Fluxion.Core.Graphics;
 using Fluxion.Platform;
@@ -44,6 +45,7 @@ public sealed partial class Shell
 
     /// <summary>What a question that was left with Escape is answered with.</summary>
     public const int NoAnswer = -1;
+    private const string MenuBarCommand = "fluxion.shell.menu-bar", ExitCommand = "fluxion.shell.exit";
     private const string FindCommand = "fluxion.shell.search", CommandsCommand = "fluxion.shell.commands", SettingsCommand = "fluxion.shell.settings", CloseCommand = "fluxion.shell.close-tab", NextCommand = "fluxion.shell.next-tab", PreviousCommand = "fluxion.shell.previous-tab", ReopenCommand = "fluxion.shell.reopen-tab";
     /// <summary>The menu that has all panels and layouts; plugins may add to it.</summary>
     public const string WindowMenu = "fluxion.window";
@@ -54,6 +56,9 @@ public sealed partial class Shell
     private const float QuickWidth = 620, QuickRow = 30, DialogTop = 0.28f, NoticeWidth = 360;
     private const int QuickShown = 12, MostFound = 200;
     private const double NoticeSeconds = 6;
+    /// <summary>In seconds: how long one frame goes on finding. The next one goes on from there, so that among many thousands the window
+    /// stays quick.</summary>
+    private const double MostFinding = 0.006;
     /// <summary>How much of the window is darkened behind a question.</summary>
     private const float Dimming = 0.55f;
 
@@ -76,10 +81,14 @@ public sealed partial class Shell
         public bool Goes;
         public IReadOnlyList<QuickItem> Found = [];
         public string? FoundFor;
+        /// <summary>Goes through what is still to be looked at; null where all was.</summary>
+        public IEnumerator<QuickItem>? Left;
+        public readonly List<(QuickItem Item, int Score)> Fitting = [];
     }
 
     /// <summary>Gives what can be found by its name, besides the commands: files, the things of a scene. It is asked each time
-    /// something is typed, and gives all; what fits is chosen here.</summary>
+    /// something is typed, and gives all; what fits is chosen here. What it gives is gone through over several frames, so it is not to
+    /// change meanwhile.</summary>
     public List<Func<IEnumerable<QuickItem>>> QuickSources { get; } = [];
 
     /// <summary>Asks something and waits for the answer, which is the number of a button; <see cref="NoAnswer"/> for Escape.
@@ -115,6 +124,7 @@ public sealed partial class Shell
     private void CloseQuickList()
     {
         if (_quick is null) return;
+        _quick.Left?.Dispose();
         _quick = null;
         _ui.Raw.ClearFocus();
         Redraw();
@@ -135,7 +145,12 @@ public sealed partial class Shell
         {
             if (_closed.TryPop(out var last)) Open(last.Panel, another: true, last.State);
         });
-        AddPanel(Pages.SettingsPanel.Id, Icons.Settings, () => new Pages.SettingsPanel());
+        Add(FullWindowCommand, "F11", () => SwitchWhole(PanelAtFront?.Tab.Stack), Icons.Maximise, () => CommandState.CanRun | (_whole is null ? 0 : CommandState.Ticked));
+        Add(WhatIsThisCommand, "Ctrl+Alt+LeftClick", () => _asksNext = true, Icons.QuestionCircle);
+        Add(MenuBarCommand, "F10", () => _barStep = 1);
+        Add(ExitCommand, null, Close, Icons.ExitRight);
+        AddPanel(Pages.SettingsPanel.Id, Icons.Settings, () => new Pages.SettingsPanel(), fillsWindow: true);
+        QuickSources.Add(FoundSettings);
         Commands.Following = () => PanelCommands().Concat(LayoutCommands()).Concat(OwnLayouts.Commands());
         Commands.Refresh();
 
@@ -148,7 +163,15 @@ public sealed partial class Shell
             _focused = PanelOf(next).Panel;
         }
 
-        void Add(string id, string keys, Action run, string? icon = null) => Commands.Add(new(id, Words[id + ".title"], run) { Keys = [Chord.Parse(keys)], Icon = icon });
+        void Add(string id, string? keys, Action run, string? icon = null, Func<CommandState>? state = null) =>
+            Commands.Add(new(id, Words[id + ".title"], run) { Keys = keys is null ? [] : [Chord.Parse(keys)], Icon = icon, Asked = state });
+    }
+
+    /// <summary>Each setting that has a page, to be found by its name.</summary>
+    private IEnumerable<QuickItem> FoundSettings()
+    {
+        var pages = Editor.Rows<SettingPageAttribute>().ToDictionary(row => row.Id, row => row.Title(Words));
+        return [.. Settings.All.Where(setting => pages.ContainsKey(setting.Page)).Select(setting => new QuickItem(setting.Title, () => ShowSettings(setting.Page, setting.Id), $"{Words[SettingsCommand + ".title"]}, {pages[setting.Page]}", Icons.Settings))];
     }
 
     /// <summary>One for each panel there is, so that a closed one is found again. It is ticked while it is open.</summary>
@@ -188,17 +211,58 @@ public sealed partial class Shell
     /// <summary>What the open list has found, the best first.</summary>
     internal IEnumerable<string> QuickFound => _quick?.Found.Select(item => item.Title) ?? [];
 
-    private void Find(QuickList quick)
+    /// <summary>Looks at some more of all there is, and puts what fits in order.</summary>
+    /// <param name="toEnd">Does not stop before all was looked at, as when the best is to be taken now.</param>
+    private void Find(QuickList quick, bool toEnd)
     {
-        if (quick.FoundFor == quick.Typed) return;
-        quick.FoundFor = quick.Typed;
-        quick.Picked = 0;
         var onlyCommands = quick.Typed.StartsWith(CommandSign, StringComparison.Ordinal);
+        if (quick.FoundFor != quick.Typed)
+        {
+            (quick.FoundFor, quick.Picked) = (quick.Typed, 0);
+            quick.Fitting.Clear();
+            quick.Left?.Dispose();
+            quick.Left = All(onlyCommands).GetEnumerator();
+        }
+        if (quick.Left is not { } left) return;
         var typed = (onlyCommands ? quick.Typed[1..] : quick.Typed).Trim();
-        IEnumerable<QuickItem> all = Commands.All.Where(command => !command.Unlisted && Commands.StateOf(command).HasFlag(CommandState.CanRun))
-            .Select(command => new QuickItem(command.Title, () => Commands.Run(command.Id), command.Tip, command.Icon ?? Icons.Terminal, Keys.Map.Shown(command.Id)));
-        if (!onlyCommands) all = QuickSources.SelectMany(static source => source()).Concat(all);
-        quick.Found = [.. all.Select(item => (Item: item, Score: QuickMatch.Score(typed, item.Title))).Where(each => each.Score > 0).OrderByDescending(each => each.Score).ThenBy(each => each.Item.Title.Length).Take(MostFound).Select(each => each.Item)];
+        var began = Stopwatch.GetTimestamp();
+        var goesOn = true;
+        // The order is that of the best among all, so with nothing typed the first ones do.
+        while (goesOn && (toEnd || Stopwatch.GetElapsedTime(began).TotalSeconds < MostFinding))
+        {
+            goesOn = Asked(left.MoveNext) && (typed.Length > 0 || quick.Fitting.Count < MostFound);
+            if (goesOn && QuickMatch.Score(typed, left.Current.Title) is > 0 and var score) quick.Fitting.Add((left.Current, score));
+        }
+        var best = quick.Fitting.OrderByDescending(each => each.Score).ThenBy(each => each.Item.Title.Length).Take(MostFound).ToArray();
+        // Of what is there already only the best can still come to be shown.
+        if (quick.Fitting.Count > MostFound)
+        {
+            quick.Fitting.Clear();
+            quick.Fitting.AddRange(best);
+        }
+        quick.Found = [.. best.Select(each => each.Item)];
+        quick.Picked = Math.Clamp(quick.Picked, 0, Math.Max(0, quick.Found.Count - 1));
+        if (goesOn)
+        {
+            _ui.Wake(0);
+            return;
+        }
+        left.Dispose();
+        quick.Left = null;
+
+        IEnumerable<QuickItem> All(bool onlyCommands)
+        {
+            foreach (var command in Commands.All)
+                if (!command.Unlisted && Commands.StateOf(command).HasFlag(CommandState.CanRun))
+                    yield return new(command.Title, () => Commands.Run(command.Id), command.Tip, command.Icon ?? Icons.Terminal, Keys.Map.Shown(command.Id));
+            if (onlyCommands) yield break;
+            foreach (var source in QuickSources.ToArray())
+            {
+                IEnumerable<QuickItem> given = [];
+                Safely(() => given = source());
+                foreach (var item in given) yield return item;
+            }
+        }
     }
 
     private unsafe void DrawQuickList(PanelUi ui)
@@ -210,7 +274,7 @@ public sealed partial class Shell
             CloseQuickList();
             return;
         }
-        Find(quick);
+        Find(quick, toEnd: quick.Goes);
         if (quick.Goes && quick.Found.Count > 0)
         {
             var item = quick.Found[quick.Picked];
