@@ -176,8 +176,8 @@ public sealed class FieldRow
     public double? Step => Number("range.step") is > 0 and var step ? step : null;
     public bool Has(string hint) => Field.Hints.Keys.Any(name => name == hint || name.StartsWith(hint + ".", StringComparison.Ordinal));
 
-    /// <summary>What a shown number is times the kept one: an angle is kept in radians and shown in degrees.</summary>
-    public double Shown => Unit == "°" ? HalfTurn / Math.PI : 1;
+    /// <summary>What a shown number is times the kept one: an angle is kept in radians and shown in degrees, and so is how fast one turns.</summary>
+    public double Shown => Unit is "°" or "°/s" ? HalfTurn / Math.PI : 1;
 
     /// <summary>The rows of a group's own fields.</summary>
     public IReadOnlyList<FieldRow> Inner() => [.. Field.Fields.Select(field => new FieldRow(Owner, Entities, PathOf(Field.Key), field, this))];
