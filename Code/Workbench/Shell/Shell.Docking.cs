@@ -210,7 +210,11 @@ public sealed partial class Shell
             Width = Sizing.Grow(), Height = Sizing.Grow(), Direction = Direction.TopToBottom, BackgroundColor = PanelUi.Of(stack.Active is null ? ui.Shades.Around : ui.Shades.Panel), CornerRadius = corners,
             Clip = new Clip { Horizontal = true, Vertical = true, NoDragScroll = true },
         }))
-            if (stack.Active is { } tab) DrawPanel(ui, tab);
+            if (stack.Active is { } tab)
+            {
+                ui.Room = new Vector2(box.Width, box.Height) / Scale - new Vector2(0, hidesTabs ? 0 : ui.Shades.TabHeight);
+                DrawPanel(ui, tab);
+            }
     }
 
     private void DrawPanel(PanelUi ui, DockTab tab)

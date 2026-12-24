@@ -42,7 +42,7 @@ public sealed unsafe partial class PanelUi
     private bool _fillAtEnd;
 
     /// <summary>Whether a field is typed in, so that letters are no shortcuts.</summary>
-    public bool IsTyping => _typing != 0;
+    public bool IsTyping => _typing != 0 || Raw.FocusedEdit(out _);
     /// <summary>Whether the pointer is in the field that is typed in.</summary>
     internal bool IsTypingAt() => IsWithin(_typing);
     internal bool TypesLines { get; private set; }
@@ -104,7 +104,7 @@ public sealed unsafe partial class PanelUi
         Again();
     }
 
-    private Part FieldBox(ulong number, bool isTyping, float width, float height, bool readOnly, bool wrong, byte cursor, bool lines = false)
+    private Part FieldBox(ulong number, bool isTyping, float width, float height, bool readOnly, bool wrong, byte cursor, bool lines = false, bool tight = false)
     {
         var isOver = !readOnly && IsOver(number);
         var focus = new Focus();
@@ -112,7 +112,7 @@ public sealed unsafe partial class PanelUi
         var edge = wrong ? Shades.Fault : isTyping || target ? Shades.Accent : default;
         return Opened(new Declaration
         {
-            Id = Name(number), Width = width > 0 ? Sizing.Fixed(width) : Sizing.Grow(), Height = Sizing.Fixed(height), Padding = Padding.Xy(7, (ushort)(lines ? 4 : 0)), Gap = 6,
+            Id = Name(number), Width = width > 0 ? Sizing.Fixed(width) : Sizing.Grow(), Height = Sizing.Fixed(height), Padding = Padding.Xy((ushort)(tight ? 5 : 7), (ushort)(lines ? 4 : 0)), Gap = (ushort)(tight ? 4 : 6),
             AlignY = lines ? (byte)AlignY.Top : (byte)AlignY.CenterY, Capture = true, PreserveFocus = isTyping || readOnly, Cursor = readOnly ? (byte)Cursor.Arrow : cursor, Focus = isTyping || readOnly ? null : &focus,
             BackgroundColor = Of(isOver && !isTyping ? Color.Mix(Shades.Well, Shades.Hover, 0.45f) : Shades.Well), CornerRadius = Corners.All(Shades.FieldRound),
             Border = edge.A > 0 ? new Border { Color = Of(edge), Width = Padding.All(2), Position = BorderPosition.Middle } : EdgeOf(true),

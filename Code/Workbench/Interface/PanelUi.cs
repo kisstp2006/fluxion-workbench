@@ -60,6 +60,8 @@ public sealed unsafe partial class PanelUi : IDisposable
     public float Scale { get; internal set; } = 1;
     /// <summary>The window, in units.</summary>
     public Vector2 WindowSize { get; internal set; }
+    /// <summary>The panel that is drawn, in units: how much room there is for it.</summary>
+    public Vector2 Room { get; internal set; }
     /// <summary>Seconds since the program began.</summary>
     public double Now { get; internal set; }
 

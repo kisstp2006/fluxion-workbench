@@ -233,7 +233,11 @@ public sealed partial class Shell : IDisposable
         var (mostWidth, mostHeight) = (float.PositiveInfinity, float.PositiveInfinity);
         if ((uint)window.Monitor < monitors.Length) (mostWidth, mostHeight) = (monitors[window.Monitor].WorkArea.Width, monitors[window.Monitor].WorkArea.Height);
         window.SetSizeLimits((uint)Math.Min(LeastWidth * _screenScale, mostWidth), (uint)Math.Min(LeastHeight * _screenScale, mostHeight));
-        if (!window.IsMaximized) window.SetSize((uint)Math.Min(width * _screenScale, mostWidth), (uint)Math.Min(height * _screenScale, mostHeight));
+        if (window.IsMaximized) return;
+        var (wide, high) = ((uint)Math.Min(width * _screenScale, mostWidth), (uint)Math.Min(height * _screenScale, mostHeight));
+        window.SetSize(wide, high);
+        // It counts with a title of the system's, whose height the window has got instead.
+        if (window.FramebufferSize.Height is var got && got > high) window.SetSize(wide, high - (got - high));
     }
 
     private void ResizedInLoop(uint width, uint height)

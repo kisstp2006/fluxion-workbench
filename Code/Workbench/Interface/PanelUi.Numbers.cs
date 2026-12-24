@@ -74,13 +74,13 @@ public sealed unsafe partial class PanelUi
             if (IsHeld(id) && _pulled) DragNumber(ref value, look);
             else if (WantsTyping(id)) isTyping = StartTyping(id, look.Mixed ? "" : TextOf(value, look, plain: true));
         }
-        using (FieldBox(id, isTyping || IsHeld(id) && _pulled, look.Width, FieldHeight, look.ReadOnly, false, look.ReadOnly ? (byte)Cursor.Arrow : (byte)Cursor.ResizeEw))
+        using (FieldBox(id, isTyping || IsHeld(id) && _pulled, look.Width, FieldHeight, look.ReadOnly, false, look.ReadOnly ? (byte)Cursor.Arrow : (byte)Cursor.ResizeEw, tight: letter is not null))
         {
             if (letter is not null) Say(letter, color, StrongFont, TextSize);
             if (isTyping)
             {
                 var typed = Type(id, null, false, false, out var ended);
-                if (ended && Read(typed) is { } number) (value, MovedBy) = (look.Held(number), null);
+                if (ended && TypedNumber.Read(typed) is { } number) (value, MovedBy) = (look.Held(number), null);
                 if (ended && look.Mixed && typed.Length > 0 && value == before) return true;
             }
             else Fitting(look.Mixed ? MixedMark : letter is null ? TextOf(value, look) : TextOf(value, look) + look.Unit, look.ReadOnly || look.Mixed ? Shades.Quiet : Shades.Text);
@@ -195,14 +195,5 @@ public sealed unsafe partial class PanelUi
         var text = look.Places is { } places ? value.ToString("F" + places, CultureInfo.InvariantCulture) : value.ToString("0.###", CultureInfo.InvariantCulture);
         if (text is "-0") text = "0";
         return plain ? text : text.Replace('-', '−');
-    }
-
-    /// <summary>A number as somebody types it: with a point or a comma, and its unit or none.</summary>
-    private static double? Read(string text)
-    {
-        var digits = text.Trim().Replace(',', '.').Replace('−', '-');
-        var end = digits.Length;
-        while (end > 0 && !char.IsAsciiDigit(digits[end - 1]) && digits[end - 1] != '.') end--;
-        return double.TryParse(digits.AsSpan(0, end), NumberStyles.Float, CultureInfo.InvariantCulture, out var number) && double.IsFinite(number) ? number : null;
     }
 }

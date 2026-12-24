@@ -12,7 +12,7 @@ namespace Fluxion.Workbench;
 public enum NoticeKind { Plain, Done, Warning, Fault }
 
 /// <summary>A question in the middle of the window, over all else, which waits for an answer.</summary>
-/// <param name="Answers">The buttons from left to right; the last one is what Enter presses.</param>
+/// <param name="Answers">The buttons from left to right; the last one is what Enter presses, unless it takes something away.</param>
 public sealed record Question(string Title, string? Text, params IReadOnlyList<string> Answers)
 {
     /// <summary>Drawn between the text and the buttons: fields of a form.</summary>
@@ -241,7 +241,7 @@ public sealed partial class Shell
                 }
         }
         if (ui.EscapePressed) answer ??= NoAnswer;
-        if (ui.EnterPressed && question.CanAnswer?.Invoke() != false) answer ??= question.Answers.Count - 1;
+        if (ui.EnterPressed && !question.IsDanger && question.CanAnswer?.Invoke() != false) answer ??= question.Answers.Count - 1;
         if (answer is not { } given) return;
         _dialog = _dialogs.TryDequeue(out var next) ? next : null;
         ui.Again();

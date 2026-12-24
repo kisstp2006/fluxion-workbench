@@ -13,6 +13,8 @@ public readonly record struct FieldLook
     /// <summary>A bar at its left in this colour, as for what differs from a prefab.</summary>
     public Color? Mark { get; init; }
     public string? Tip { get; init; }
+    /// <summary>Several fields stand beside each other in it: in a narrow panel they get more of the room.</summary>
+    public bool Several { get; init; }
     /// <summary>How deep it lies in others.</summary>
     public int Depth { get; init; }
 }
@@ -60,7 +62,7 @@ public readonly struct SectionPart(Part part, bool isOpen, bool switched, bool w
 
 public sealed unsafe partial class PanelUi
 {
-    private const float NameShare = 0.4f;
+    private const float NameShare = 0.4f, NarrowNameShare = 0.25f, NarrowPanel = 320;
     private float FieldRowHeight => Shades.RowHeight + 2;
     private float SectionHeadHeight => Shades.RowHeight + 4;
     private int Indent => Shades.Indent;
@@ -85,7 +87,7 @@ public sealed unsafe partial class PanelUi
         }
         var words = Sub(number, 1);
         WantsReset = false;
-        using (Opened(new Declaration { Id = Name(words), Width = Sizing.Percent(NameShare), Gap = 5, AlignY = AlignY.CenterY, Clip = new Clip { Horizontal = true, NoDragScroll = true } }))
+        using (Opened(new Declaration { Id = Name(words), Width = Sizing.Percent(look.Several && Room.X < NarrowPanel ? NarrowNameShare : NameShare), Gap = 5, AlignY = AlignY.CenterY, Clip = new Clip { Horizontal = true, NoDragScroll = true } }))
         {
             Say(name, Shades.Quiet, PlainFont, TextSize);
             if (look.Changed)

@@ -36,7 +36,10 @@ if (Value("page") is { } page) shell.Commands.Run("fluxion.shell." + page);
 foreach (var problem in shell.Plugins.Problems) Console.Error.WriteLine($"{problem.PluginId}, {problem.Doing}: {problem.Fault.Message}");
 if (picture is null)
 {
+    // --for 5 closes the window after five seconds and tells how much it drew.
+    using var end = double.TryParse(Value("for"), CultureInfo.InvariantCulture, out var seconds) ? new Timer(_ => shell.Post(shell.Close), null, TimeSpan.FromSeconds(seconds), Timeout.InfiniteTimeSpan) : null;
     shell.Run();
+    if (end is not null) Console.WriteLine($"{shell.FramesDrawn} frames in {seconds} s, {Environment.CpuUsage.TotalTime.TotalSeconds:0.00} s of the processor");
     return;
 }
 // The second frame knows how large everything of the first one was.

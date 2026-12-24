@@ -29,6 +29,8 @@ public sealed unsafe partial class PanelUi
     private Vector2 _menuAt;
     private ulong _menuOwner;
     private string? _menuKin;
+    /// <summary>It was opened by the press that is answered now, which is not one beside it.</summary>
+    private bool _menuIsNew;
     /// <summary>Which entry is open at each depth.</summary>
     private readonly List<int> _menuPath = [];
 
@@ -52,7 +54,7 @@ public sealed unsafe partial class PanelUi
     private void ShowMenu(IReadOnlyList<MenuItem> entries, Vector2 at, ulong owner)
     {
         ClosePopup();
-        (_menu, _menuAt, _menuOwner) = (entries.Count > 0 ? entries : null, at, owner);
+        (_menu, _menuAt, _menuOwner, _menuIsNew) = (entries.Count > 0 ? entries : null, at, owner, true);
         _menuPath.Clear();
         Again();
     }
@@ -73,11 +75,12 @@ public sealed unsafe partial class PanelUi
         if (_menu is not { } entries) return;
         var isWithin = false;
         for (uint depth = 0; depth <= _menuPath.Count; depth++) isWithin |= IsWithin(Sub(MenuId, depth));
-        if ((_input.Pressed || _input.RightPressed) && !isWithin && (_menuKin is not null ? !IsWithin(_menuOwner) : true))
+        if ((_input.Pressed || _input.RightPressed) && !_menuIsNew && !isWithin && (_menuKin is not null ? !IsWithin(_menuOwner) : true))
         {
             CloseMenu();
             return;
         }
+        _menuIsNew = false;
         var place = new Floating { Attach = Attach.Root, Offset = _menuAt, ZIndex = Layer.ContextMenu, KeepOnScreen = true };
         DrawMenu(entries, 0, place);
     }

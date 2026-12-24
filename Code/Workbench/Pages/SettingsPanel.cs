@@ -14,7 +14,8 @@ public sealed class SettingsPanel : Panel
 {
     public const string Id = "fluxion.settings";
     private const string OwnPlugin = "fluxion";
-    private const float ListWidth = 280, PageWidth = 760, NameWidth = 240, ControlWidth = 420, ListRow = 30, LeastRow = 38, LeastWithFile = 1240, FileWidth = 420;
+    private const int PagePadding = 26;
+    private const float ListWidth = 280, PageWidth = 760, NameWidth = 240, ControlWidth = 420, ListRow = 30, LeastRow = 38, WideList = 1000, LeastWithFile = 1300, NarrowList = 200, NarrowName = 150;
 
     private static readonly Color[] Accents = [Color.Hex(0x2FD0C2), Color.Hex(0xFF9B57), Color.Hex(0x94A8FF), Color.Hex(0xF57FB0), Color.Hex(0xA2C63C), Color.Hex(0xE8E8E8)];
 
@@ -54,13 +55,13 @@ public sealed class SettingsPanel : Panel
         if (!pages.Any(row => row.Id == _page) && pages.Length > 0) _page = pages[0].Id;
         using (ui.Row(gap: 0, fills: true))
         {
-            using (ui.Column(Math.Min(ListWidth, ui.WindowSize.X * 0.25f), fills: true)) DrawPages(ui, pages);
+            using (ui.Column(ui.Room.X >= WideList ? ListWidth : NarrowList, fills: true)) DrawPages(ui, pages);
             ui.Upright();
             using (ui.Scroll("page"))
-            using (ui.Column(padding: 26, gap: 2)) DrawPage(ui, pages);
-            if (ui.WindowSize.X < LeastWithFile) return;
+            using (ui.Column(padding: PagePadding)) DrawPage(ui, pages);
+            if (ui.Room.X < LeastWithFile) return;
             ui.Upright();
-            using (ui.Column(Math.Max(FileWidth, ui.WindowSize.X - ListWidth - PageWidth - 90), padding: 26, gap: 12, fills: true)) DrawFile(ui);
+            using (ui.Column(ui.Room.X - ListWidth - PageWidth - 2, padding: PagePadding, gap: 12, fills: true)) DrawFile(ui);
         }
     }
 
@@ -115,13 +116,13 @@ public sealed class SettingsPanel : Panel
     {
         using var scope = ui.Scope(setting.Id);
         using var row = ui.Row(gap: 0, least: LeastRow);
-        using (ui.Column(NameWidth, gap: 3))
+        using (ui.Column(ui.Room.X >= WideList ? NameWidth : NarrowName, gap: 3))
         {
             ui.Text(setting.Title);
             var hint = setting.AfterRestart ? Shell.Words["fluxion.settings.after-restart"] : setting.Tip;
             if (hint is not null) ui.Paragraph(hint, size: ui.Shades.SmallTextSize);
         }
-        using (ui.Row(gap: 8, width: ControlWidth))
+        using (ui.Row(gap: 8, width: Math.Min(ControlWidth, ui.Room.X - (ui.Room.X >= WideList ? ListWidth + NameWidth : NarrowList + NarrowName) - PagePadding * 2 - 2)))
             if (Editors.TryGetValue(setting.Id, out var editor)) editor(ui, setting);
             else DrawField(ui, setting);
     }

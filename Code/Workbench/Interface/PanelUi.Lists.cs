@@ -124,7 +124,9 @@ public sealed unsafe partial class PanelUi
     /// <param name="payload">What is carried; made only when it is.</param>
     public void Drags(string id, Func<object> payload, string label, string? icon = null)
     {
-        if (!IsHeld(IdOf(id)) || !PointerDown || Drag.Payload is not null || Vector2.Distance(Pointer, _heldAt) < CarryStart) return;
+        var number = IdOf(id);
+        if (_input.Pressed && IsOver(number)) _held = number;
+        if (!IsHeld(number) || !PointerDown || Drag.Payload is not null || Vector2.Distance(Pointer, _heldAt) < CarryStart) return;
         Drag.Start(payload(), label, icon);
         _held = 0;
         Again();

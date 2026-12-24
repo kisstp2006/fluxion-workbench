@@ -44,9 +44,9 @@ public sealed class FieldsPanel : Panel
             using (var place = ui.Section("place", "Place", Icons.Move))
                 if (place.IsOpen)
                 {
-                    using (ui.Field("Place")) ui.Vector("place", ref _place);
-                    using (ui.Field("Turn")) ui.Vector("turn", ref _turn, new() { Unit = "°" });
-                    using (ui.Field("Scale")) ui.Vector("scale", ref _size);
+                    using (ui.Field("Place", new() { Several = true })) ui.Vector("place", ref _place);
+                    using (ui.Field("Turn", new() { Several = true })) ui.Vector("turn", ref _turn, new() { Unit = "°" });
+                    using (ui.Field("Scale", new() { Several = true })) ui.Vector("scale", ref _size);
                 }
             using (var light = ui.Section("light", "Spot light", Icons.Lightbulb, ref _lights))
                 if (light.IsOpen) DrawLight(ui);
