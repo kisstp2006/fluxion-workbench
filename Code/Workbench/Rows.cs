@@ -1,0 +1,159 @@
+// SPDX-License-Identifier: MIT OR Apache-2.0
+using System.Globalization;
+using Fluxion.Plugins.Kernel;
+using Fluxion.Workbench.Docking;
+
+namespace Fluxion.Workbench;
+
+/// <summary>On a panel's class: a panel of the window.
+/// <code>[Panel("tree", Title = "Tree", Icon = "list", Home = DockHome.Left)]</code></summary>
+public sealed class PanelAttribute(string id) : RowAttribute(id)
+{
+    /// <summary>Where it first stands.</summary>
+    public DockHome Home { get; set; } = DockHome.Middle;
+    /// <summary>It may be open more than once.</summary>
+    public bool Several { get; set; }
+    /// <summary>The place its keys are looked up in, as <c>view</c>; its own id where none is given.</summary>
+    public string? KeyPlace { get; set; }
+}
+
+/// <summary>On a method without parameters: something a person can have done, from a menu, a key, a button or by its name.
+/// <code>[Command("save", Title = "Save", Keys = "Ctrl+S", Menu = "fluxion.file")]</code></summary>
+public sealed class CommandAttribute(string id) : RowAttribute(id)
+{
+    /// <summary>The keys that do it unless a set of keys says otherwise, several with a space between them: <c>Ctrl+Y Ctrl+Shift+Z</c>.</summary>
+    public string? Keys { get; set; }
+    /// <summary>Where those keys count: a panel's or mode's place. Everywhere when it is left out.</summary>
+    public string? In { get; set; }
+    /// <summary>The menus it stands in, several with a space between them.</summary>
+    public string? Menu { get; set; }
+    /// <summary>Entries of a menu with the same group stand together, the groups in the order of their names.</summary>
+    public string? Group { get; set; }
+    /// <summary>It is not found by searching, as one that needs something under the pointer.</summary>
+    public bool Unlisted { get; set; }
+}
+
+/// <summary>On a method that gives a <see cref="Commands.CommandState"/>: whether a command can be done now, and is ticked.</summary>
+public sealed class CommandStateAttribute(string command) : RowAttribute("")
+{
+    public string Command { get; } = command;
+}
+
+/// <summary>On any class of the plugin: a menu, or with a <see cref="Command"/> an entry for that in a menu.</summary>
+[AttributeUsage(AttributeTargets.Class, Inherited = false, AllowMultiple = true)]
+public sealed class MenuAttribute(string id) : RowAttribute(id)
+{
+    /// <summary>The menu it stands in; <c>bar</c> is the window's own.</summary>
+    public string? In { get; set; }
+    public string? Command { get; set; }
+    public string? Group { get; set; }
+}
+
+/// <summary>On any class of the plugin: a value a person can choose. The page for it is made from this alone.
+/// <code>[Setting("tint", Of = SettingShape.Whole, Default = "50", Least = 0, Most = 100, Page = "look")]</code></summary>
+[AttributeUsage(AttributeTargets.Class, Inherited = false, AllowMultiple = true)]
+public sealed class SettingAttribute(string id) : RowAttribute(id)
+{
+    public Settings.SettingShape Of { get; set; }
+    public string Default { get; set; } = "";
+    public string? Page { get; set; }
+    public string? Group { get; set; }
+    public double Least { get; set; } = double.NegativeInfinity;
+    public double Most { get; set; } = double.PositiveInfinity;
+    public double Step { get; set; }
+    /// <summary>What stands behind the number, as <c>px</c>.</summary>
+    public string? Unit { get; set; }
+    /// <summary>What can be chosen, with a space between each. Their words are the setting's id, a dot and the choice.</summary>
+    public string? Choices { get; set; }
+    /// <summary>It counts only after the program is started again.</summary>
+    public bool AfterRestart { get; set; }
+}
+
+/// <summary>On any class of the plugin: a page of the settings, in the list at their left.</summary>
+[AttributeUsage(AttributeTargets.Class, Inherited = false, AllowMultiple = true)]
+public sealed class SettingPageAttribute(string id) : RowAttribute(id);
+
+/// <summary>A file of values for settings, others' too, that count until the user or the project says otherwise.</summary>
+[AttributeUsage(AttributeTargets.Class, Inherited = false, AllowMultiple = true)]
+public sealed class SettingValuesAttribute(string id, string file) : RowAttribute(id)
+{
+    public string File { get; } = file;
+}
+
+/// <summary>A theme in a file beside the card.</summary>
+[AttributeUsage(AttributeTargets.Class, Inherited = false, AllowMultiple = true)]
+public sealed class ThemeAttribute(string id, string file) : RowAttribute(id)
+{
+    public string File { get; } = file;
+}
+
+/// <summary>A set of keys in a file beside the card.</summary>
+[AttributeUsage(AttributeTargets.Class, Inherited = false, AllowMultiple = true)]
+public sealed class KeySetAttribute(string id, string file) : RowAttribute(id)
+{
+    public string File { get; } = file;
+}
+
+/// <summary>An arrangement of panels in a file beside the card.</summary>
+[AttributeUsage(AttributeTargets.Class, Inherited = false, AllowMultiple = true)]
+public sealed class LayoutAttribute(string id, string file) : RowAttribute(id)
+{
+    public string File { get; } = file;
+}
+
+/// <summary>On a method that gives a text: a part of the line at the window's foot. Null shows nothing.</summary>
+public sealed class StatusAttribute(string id) : RowAttribute(id)
+{
+    public bool AtRight { get; set; }
+    /// <summary>What a click on it does.</summary>
+    public string? Command { get; set; }
+}
+
+/// <summary>What a row says of itself, read from its card.</summary>
+public static class RowValues
+{
+    /// <summary>Of a text with a space between each.</summary>
+    internal static string[] Several(string? text) => text?.Split(' ', StringSplitOptions.RemoveEmptyEntries) ?? [];
+
+    extension(PluginRow row)
+    {
+        public string Id => row.Card.Id;
+        public string? Icon => row.Text("icon");
+        public int Order => (int)row.Number("order", 0);
+        public string? Text(string name) => row.Card.Values.GetValueOrDefault(name);
+        public bool Yes(string name) => row.Text(name) == "true";
+        public double Number(string name, double otherwise) =>
+            double.TryParse(row.Text(name), NumberStyles.Float, CultureInfo.InvariantCulture, out var number) ? number : otherwise;
+        public T Choice<T>(string name, T otherwise) where T : struct, Enum => Enum.TryParse<T>(row.Text(name), ignoreCase: true, out var choice) ? choice : otherwise;
+
+        /// <summary>The name for people in the words' language. Where no file has one it is made of the id, so that a new
+        /// row is never nameless.</summary>
+        public string Title(Words words) => words.Find(row.Id + ".title") ?? FromId(row.Id);
+
+        /// <summary>A sentence about it; null where there is none.</summary>
+        public string? Tip(Words words) => words.Find(row.Id + ".tip");
+    }
+
+    extension(Words words)
+    {
+        /// <summary>A text, or null where no file has it.</summary>
+        public string? Find(string id) => words[id] is var text && text != id ? text : null;
+    }
+
+    /// <summary><c>fluxion.tree.show-all</c> as "Show all".</summary>
+    internal static string FromId(string id)
+    {
+        var last = id[(id.LastIndexOf('.') + 1)..].Replace('-', ' ');
+        return last.Length == 0 ? id : char.ToUpperInvariant(last[0]) + last[1..];
+    }
+}
+
+/// <summary>Finds the files that rows without code name, which lie in the folders of their plugins.</summary>
+public sealed class RowFiles(Func<PluginOrder> order)
+{
+    public RowFiles(PluginHost host) : this(() => host.Order) { }
+
+    /// <summary>The whole path of the file a row names; null where it names none or its plugin is off.</summary>
+    public string? PathOf(PluginRow row) =>
+        row.Text("file") is { } file && order().Started.FirstOrDefault(card => card.Id == row.PluginId) is { } card ? Path.GetFullPath(Path.Combine(card.Folder, file)) : null;
+}

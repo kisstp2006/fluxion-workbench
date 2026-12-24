@@ -1,0 +1,48 @@
+{
+  // The look every other one stands on. The grounds are plain greys; "tint" says how much of the accent they take on.
+  "accent": "#2FD0C2",
+  "tint": 50,
+  "colours": {
+    "around": "#121212",
+    "window": "#191919",
+    "field": "#191919",
+    "panel": "#282828",
+    "menu": "#2E2E2E",
+    "raised": "#343434",
+    "hover": "#3E3E3E",
+    "pressed": "#202020",
+    "picked.away": "#343434",
+    "line": "#3D3D3D",
+    "picked": "#0F4A46",
+    "picked.hover": "#145752",
+    "accent.on": "#0B1F1D",
+    "text": "#ECECEC",
+    "quiet": "#B4B4B4",
+    "off": "#858585",
+    "edge": "#8E8E8E",
+    "done": "#A2C63C",
+    "warning": "#FFD466",
+    "fault": "#FF8A80",
+    "prefab": "#94A8FF",
+    "copy": "#F2BDF7",
+    "folder": "#CDB886",
+    "x": "#FF7D7D",
+    "y": "#C3EA6B",
+    "z": "#7FB4FF",
+    "w": "#F2BDF7",
+    "plate": "#121212D9",
+    "shadow": "#00000080"
+  },
+  "tinted": ["around", "window", "field", "panel", "menu", "raised", "hover", "pressed", "picked.away", "line"],
+  "withAccent": ["picked", "picked.hover", "accent.on"],
+  "sizes": {
+    "row": 24, "tab": 28, "titlebar": 34, "toolbar": 32, "status": 24,
+    "text": 12, "text.small": 11, "text.head": 14,
+    "icon": 16, "icon.tool": 20, "indent": 16, "corner": 8, "corner.small": 4,
+    "gap": 4, "gap.card": 8, "margin": 12, "picked.edge": 2, "divider": 4, "scrollbar": 10
+  },
+  "rooms": {
+    "compact": { "row": 20, "tab": 24, "titlebar": 30, "toolbar": 28, "status": 20, "text": 11, "text.small": 10, "text.head": 13, "margin": 8 },
+    "roomy": { "row": 30, "tab": 34, "titlebar": 40, "toolbar": 38, "status": 28, "text": 14, "text.small": 13, "text.head": 17, "margin": 16 }
+  }
+}

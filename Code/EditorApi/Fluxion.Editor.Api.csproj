@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>Fluxion.Editor.Api</RootNamespace>
+    <Description>What the writer of an editor's plugin works with: the project, open scenes, the selection, assets, views, tools, handles and fields.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <Using Include="Fluxion.Core.Graphics.Color" Alias="Color" />
+    <InternalsVisibleTo Include="Fluxion.Workbench.Tests" />
+    <ProjectReference Include="../Workbench/Fluxion.Workbench.csproj" />
+    <ProjectReference Include="$(FluxionEngine)Code/Tools/SceneText/Fluxion.SceneText.csproj" />
+  </ItemGroup>
+</Project>

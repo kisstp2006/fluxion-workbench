@@ -1,0 +1,113 @@
+// SPDX-License-Identifier: MIT OR Apache-2.0
+using Fluxion.Plugins.Kernel;
+
+namespace Fluxion.Workbench.Commands;
+
+/// <summary>All commands there are, by their ids: those the plugins' cards tell of, whose code is loaded when one is first
+/// done, and those added while running. A command that throws is told of and harms nothing else.</summary>
+public sealed class CommandTable
+{
+    private readonly IEditorContext _editor;
+    private readonly Func<Words> _words;
+    private readonly Dictionary<string, Command> _added = [];
+    private Dictionary<string, Command> _all = [];
+
+    /// <param name="words">The words now, <c>() => host.Words</c>: they are others after a change of language.</param>
+    public CommandTable(IEditorContext editor, Func<Words> words)
+    {
+        (_editor, _words) = (editor, words);
+        Refresh();
+    }
+
+    public IReadOnlyCollection<Command> All => _all.Values;
+
+    /// <summary>Raised when there are others, so that keys and menus are made anew.</summary>
+    public event Action? Changed;
+
+    /// <summary>A command was done, for a list of the last ones.</summary>
+    public event Action<Command>? Done;
+
+    /// <summary>A command threw, or could not say its state.</summary>
+    public event Action<Command, Exception>? Failed;
+
+    /// <summary>A command by its id, or by that of one it took the place of.</summary>
+    public Command? Find(string id) => _all.GetValueOrDefault(id) ?? (_editor.FindRow(id) is { } row ? _all.GetValueOrDefault(row.Id) : null);
+
+    /// <summary>Whether it can be done now, and is ticked. One that says nothing of it always can.</summary>
+    public CommandState StateOf(Command command)
+    {
+        if (command.Asked is null) return CommandState.CanRun;
+        try { return command.Asked(); }
+        catch (Exception error)
+        {
+            Failed?.Invoke(command, error);
+            return CommandState.CannotRun;
+        }
+    }
+
+    /// <summary>Does a command, unless there is none or it cannot be done now.</summary>
+    /// <returns>Whether it was done to its end.</returns>
+    public bool Run(string id)
+    {
+        if (Find(id) is not { } command || !StateOf(command).HasFlag(CommandState.CanRun)) return false;
+        try { command.Action(); }
+        catch (Exception error)
+        {
+            Failed?.Invoke(command, error);
+            return false;
+        }
+        Done?.Invoke(command);
+        return true;
+    }
+
+    /// <summary>Adds a command that is only known while running, as one for each recent file. Disposing what is returned
+    /// takes it away; a plugin hands that to <see cref="IEditorContext.Own(IDisposable)"/>.</summary>
+    public IDisposable Add(Command command)
+    {
+        _added[command.Id] = command;
+        Refresh();
+        return new Undoing(() =>
+        {
+            if (_added.GetValueOrDefault(command.Id) == command) _added.Remove(command.Id);
+            Refresh();
+        });
+    }
+
+    /// <summary>Reads the plugins' rows again, after one came, went or changed, or the language did.</summary>
+    public void Refresh()
+    {
+        var words = _words();
+        var states = new Dictionary<string, PluginRow>();
+        foreach (var row in _editor.Rows<CommandStateAttribute>())
+            if (row.Text("command") is { } command) states.TryAdd(Whole(row, command), row);
+        var all = new Dictionary<string, Command>();
+        foreach (var row in _editor.Rows<CommandAttribute>()) all[row.Id] = Of(row, states.GetValueOrDefault(row.Id), words);
+        foreach (var command in _added.Values) all[command.Id] = command;
+        _all = all;
+        Changed?.Invoke();
+    }
+
+    /// <summary>An id as a row of a plugin may write it, with or without its plugin's in front.</summary>
+    internal static string Whole(PluginRow row, string id) => id.Contains('.') ? id : row.PluginId + "." + id;
+
+    private Command Of(PluginRow row, PluginRow? state, Words words)
+    {
+        Action? run = null;
+        Func<CommandState>? asked = null;
+        return new(row.Id, row.Title(words), () => (run ??= _editor.Make<Action>(row))?.Invoke())
+        {
+            Tip = row.Tip(words), Icon = row.Icon, Order = row.Order, PluginId = row.PluginId, Unlisted = row.Yes("unlisted"),
+            Keys = [.. RowValues.Several(row.Text("keys")).Select(text => Chord.TryParse(text, out var chord) ? chord : (Chord?)null).OfType<Chord>()],
+            In = row.Text("in") ?? KeyMap.Everywhere, Menus = [.. RowValues.Several(row.Text("menu")).Select(menu => Whole(row, menu))], Group = row.Text("group") ?? "",
+            Asked = state is null ? null : () => (asked ??= _editor.Make<Func<CommandState>>(state))?.Invoke() ?? CommandState.CannotRun,
+        };
+    }
+}
+
+/// <summary>Does something once, when it is disposed.</summary>
+internal sealed class Undoing(Action undo) : IDisposable
+{
+    private Action? _undo = undo;
+
+    public void Dispose() => Interlocked.Exchange(ref _undo, null)?.Invoke();
+}

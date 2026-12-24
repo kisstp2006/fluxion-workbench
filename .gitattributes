@@ -1,0 +1,6 @@
+# Every text file has LF line ends in the repository and on disk, whatever core.autocrlf says, so tools and shaders
+# read the same bytes everywhere.
+* text=auto eol=lf
+
+# cmd reads a batch file by its CRLF line ends.
+*.bat text eol=crlf

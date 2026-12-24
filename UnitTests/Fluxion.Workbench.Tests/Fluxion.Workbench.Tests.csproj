@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+  </PropertyGroup>
+  <ItemGroup>
+    <Using Include="Fluxion.Core.Graphics.Color" Alias="Color" />
+    <ProjectReference Include="../../Code/EditorApi/Fluxion.Editor.Api.csproj" />
+    <AssemblyMetadata Include="RepositoryRoot" Value="$(MSBuildThisFileDirectory)../../" />
+  </ItemGroup>
+</Project>

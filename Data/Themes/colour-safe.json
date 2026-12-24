@@ -1,0 +1,5 @@
+{
+  // Done, warning and fault stay apart in eyes that mix up red and green.
+  "base": "fluxion.dark",
+  "colours": { "done": "#ECECEC", "warning": "#FFD84D", "fault": "#FF9055", "prefab": "#96AAFF", "copy": "#D9B8E8", "y": "#FFE680" }
+}

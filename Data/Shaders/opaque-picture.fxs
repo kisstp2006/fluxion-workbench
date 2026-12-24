@@ -1,0 +1,16 @@
+// SPDX-License-Identifier: MIT OR Apache-2.0
+// A picture over a part of the window, stretched to it, with whatever its alpha holds left out: a scene's picture keeps
+// other things there, and would let the window's ground through.
+
+texture2d picture : 0;
+varying vec2 place;
+
+vertex {
+    vec2 corner = vec2(float((vertex_index << 1) & 2), float(vertex_index & 2));
+    place = vec2(corner.x, 1.0 - corner.y);
+    position = vec4(corner * 2.0 - vec2(1.0), 0.0, 1.0);
+}
+
+fragment {
+    target = vec4(sample(picture, place).rgb, 1.0);
+}

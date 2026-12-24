@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <RootNamespace>Fluxion.Workbench</RootNamespace>
+    <Description>The window of a tool made of plugins: docked panels, commands, keys, menus, settings and themes. It knows no scene and no asset.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <Using Include="Fluxion.Core.Graphics.Color" Alias="Color" />
+    <!-- The look every other one can stand on is always there, even where no file is. -->
+    <EmbeddedResource Include="../../Data/Themes/dark.json" LogicalName="Fluxion.Workbench.dark.json" />
+    <InternalsVisibleTo Include="Fluxion.Workbench.Tests" />
+    <ProjectReference Include="$(FluxionEngine)Code/Engine/Core/Fluxion.Core.csproj" />
+    <ProjectReference Include="$(FluxionEngine)Code/EnginePlugins/UI/Fluxion.Interface.csproj" />
+    <ProjectReference Include="$(FluxionEngine)Code/Tools/PluginKernel/Fluxion.Plugins.Kernel.csproj" />
+  </ItemGroup>
+</Project>

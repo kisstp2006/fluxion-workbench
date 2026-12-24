@@ -1,0 +1,5 @@
+<Solution>
+  <Project Path="Code/Workbench/Fluxion.Workbench.csproj" />
+  <Project Path="Code/EditorApi/Fluxion.Editor.Api.csproj" />
+  <Project Path="UnitTests/Fluxion.Workbench.Tests/Fluxion.Workbench.Tests.csproj" />
+</Solution>
