@@ -158,6 +158,10 @@ public abstract class ViewLook : IDisposable
     /// what is made beside the window.</summary>
     public virtual double WaitsFor => 0;
 
+    /// <summary>Goes on for a little with making ready what it draws with. It is asked each frame while the scene is still being opened, when there
+    /// is nothing to draw yet, and the first picture is not held up then.</summary>
+    public virtual void Prepare(IView view) { }
+
     /// <summary>What is under a point, the nearest first, hidden things left out.</summary>
     public abstract IReadOnlyList<ViewHit> PickAt(IView view, Vector2 point);
 
