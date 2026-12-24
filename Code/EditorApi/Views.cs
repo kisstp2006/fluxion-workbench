@@ -310,10 +310,18 @@ public sealed class DroppedAsAttribute(string id, string asset, string json) : R
     public string Asset { get; } = asset;
     public string Json { get; } = json;
     public string? Looks { get; set; }
+    /// <summary>The endings of the files it is for, with a space between each, where a kind has files of several: <c>.frames</c>.</summary>
+    public string? Endings { get; set; }
     /// <summary>It is dropped on a thing that has this component, as a material on what has a mesh: the thing is given what
     /// <see cref="Json"/> has, and no new one is made.</summary>
     public string? On { get; set; }
 }
+
+/// <summary>What a panel hands to be dragged where it becomes a new thing of the scene though no file is one, as a frame cut out of a
+/// picture: <c>ui.Drags("frame", () => new ThingDragged(…), "Frame")</c>. A view takes it where it is let go.</summary>
+/// <param name="Name">What the thing is called.</param>
+/// <param name="Json">The new entity's components, for each look of a view that takes it by its whole id, <c>fluxion.view2d.2d</c>.</param>
+public record ThingDragged(string Name, IReadOnlyDictionary<string, string> Json);
 
 /// <summary>Draws over a view's picture, sharp at any size. Colours are the theme's, by their names.</summary>
 public interface IViewPen
