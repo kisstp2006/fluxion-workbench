@@ -7,8 +7,29 @@ static class ArrangementTests
 {
     private static readonly DockSizes Sizes = new(Divider: 4, LeastWidth: 120, LeastHeight: 80);
 
+    /// <summary>In a narrow window, where the first part is held at its least, a divider between the others still goes where it is dragged.</summary>
+    private static void DividerStaysUnderThePointer()
+    {
+        var layout = DockLayout.FromJson("""{ "root": { "row": [{ "share": 0.05, "tabs": ["a"] }, { "share": 0.5, "tabs": ["b"] }, { "share": 0.45, "tabs": ["c"] }] } }""");
+        var (area, sizes) = (new PixelBox(0, 0, 900, 600), new DockSizes(4, 180, 90));
+        for (var to = 400; to <= 640; to += 60)
+        {
+            var arrangement = new DockArrangement(layout, area, sizes);
+            Check.Same(arrangement.Stacks[0].Box.Width, 180);
+            arrangement.Drag(arrangement.Dividers[1], to);
+            Check.Same(new DockArrangement(layout, area, sizes).Dividers[1].Box.X, to);
+            var changes = 0;
+            void Count() => changes++;
+            layout.Changed += Count;
+            new DockArrangement(layout, area, sizes).Drag(new DockArrangement(layout, area, sizes).Dividers[1], to);
+            layout.Changed -= Count;
+            Check.Same(changes, 0);
+        }
+    }
+
     public static void Run()
     {
+        DividerStaysUnderThePointer();
         var layout = DockLayout.FromJson(File.ReadAllText(Path.Combine(Check.Data, "Layouts", "build.json")));
         foreach (var (width, height) in ((int, int)[])[(1280, 720), (1921, 1003), (3840, 2160), (700, 500), (90, 40), (0, 0)]) Fills(layout, new(3, 34, width, height));
 

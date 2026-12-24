@@ -63,8 +63,14 @@ public sealed class DockArrangement
         var least = start + Least(split.Children[index], split.IsRow);
         var most = end - _sizes.Divider - Least(split.Children[index + 1], split.IsRow);
         if (most < least) return;
-        var size = Math.Clamp(to, least, most) - start;
-        Layout.Resize(split, index, (double)size / room - split.Children[index].Share);
+        // All of the row is taken as it is seen now: one that is held at its least would else give the others another size than the wanted.
+        var sizes = split.Children.Select(part => split.IsRow ? _boxes[part].Width : _boxes[part].Height).ToArray();
+        var both = sizes[index] + sizes[index + 1];
+        var wanted = Math.Clamp(to, least, most) - start;
+        if (sizes[index] == wanted) return;
+        sizes[index] = wanted;
+        sizes[index + 1] = both - sizes[index];
+        Layout.Resize(split, sizes);
     }
 
     /// <summary>Where a tab dropped at a pixel goes: beside everything at the window's sides, beside a stack at its sides,

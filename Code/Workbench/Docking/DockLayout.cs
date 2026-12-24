@@ -130,6 +130,14 @@ public sealed partial class DockLayout
         Changed?.Invoke();
     }
 
+    /// <summary>Gives the parts of a row the shares that they have in pixels.</summary>
+    internal void Resize(DockSplit split, IReadOnlyList<int> sizes)
+    {
+        for (var index = 0; index < sizes.Count; index++) split.Parts[index].Share = Math.Max(1, sizes[index]);
+        split.Even();
+        Changed?.Invoke();
+    }
+
     private static DockStack NewMiddle() => new() { Home = DockHome.Middle, Stays = true };
 
     private DockTab NewTab(string panel)
