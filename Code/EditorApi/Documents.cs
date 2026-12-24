@@ -144,6 +144,14 @@ public interface ISceneEdit : IDisposable
     /// <summary>Gives a value at a path such as <c>SpotLight3D/intensity</c> or <c>scripts/0/Health</c>.</summary>
     /// <param name="json">The value as a scene has it.</param>
     void Set(Guid entity, string path, string json);
+    /// <summary>Gives several fields of one object at once and takes away those that are null, as the chunks of a tile map's
+    /// <c>cells</c>: the text is gone over once, however many there are.</summary>
+    void SetWithin(Guid entity, string path, IReadOnlyList<KeyValuePair<string, string?>> values)
+    {
+        foreach (var (field, json) in values)
+            if (json is null) Remove(entity, $"{path}/{field}");
+            else Set(entity, $"{path}/{field}", json);
+    }
     /// <summary>Takes away a component, a script, or a field, which then has its standard value again.</summary>
     void Remove(Guid entity, string path);
     /// <summary>Adds entities from their JSON, one or a list, as <see cref="SceneEdit.Add"/> does.</summary>

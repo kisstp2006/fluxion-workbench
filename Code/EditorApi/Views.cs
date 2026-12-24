@@ -63,6 +63,8 @@ public interface IView
     void UseTool(string? id);
     /// <summary>Whether an overlay is switched on, by the id of its row.</summary>
     bool Shows(string overlay);
+    /// <summary>How fast its camera flies, in metres a second.</summary>
+    double FlySpeed { get; }
     /// <summary>Has it drawn again. Nothing is drawn while nobody asks.</summary>
     void Redraw();
 }
@@ -136,6 +138,10 @@ public abstract class ViewLook : IDisposable
     /// <returns>Whether the picture is done. Else it is drawn once more, as while something is still being loaded.</returns>
     public abstract bool Draw(IView view, Texture target);
 
+    /// <summary>How long until it is worth drawing again a picture that is not done, in seconds: more than none while it waits for
+    /// what is made beside the window.</summary>
+    public virtual double WaitsFor => 0;
+
     /// <summary>What is under a point, the nearest first, hidden things left out.</summary>
     public abstract IReadOnlyList<ViewHit> PickAt(IView view, Vector2 point);
 
@@ -158,6 +164,9 @@ public abstract class ViewLook : IDisposable
 
     /// <summary>The place of a thing, to be moved; null for one that has none here, or is not written in the scene.</summary>
     public virtual IViewPlacing? PlacingOf(IView view, Guid entity) => null;
+
+    /// <summary>What a new thing that is put at a point hangs from; null for nothing.</summary>
+    public virtual Guid? HolderAt(IView view, Vector2 point) => null;
 
     /// <summary>The components that put a new thing at a place of the world, as members of its JSON: <c>"Transform2D": { … }</c>.</summary>
     public virtual string? PlaceText(in ViewPlace place) => null;
@@ -215,12 +224,27 @@ public readonly record struct ViewPointer(ViewPointerKind Kind, Vector2 At, Vect
     public bool Alt => Held.HasFlag(Mods.Alt);
 }
 
+/// <summary>Words on a plate beside what a tool does, as how large it is.</summary>
+/// <param name="At">The plate's upper left corner in the view, in pixels.</param>
+/// <param name="More">Said more quietly behind them.</param>
+public readonly record struct ViewPlate(Vector2 At, string Words, string? More = null);
+
+/// <summary>The cells a tool works in, in a flat look: the view's grid shows these in place of its own.</summary>
+public readonly record struct ViewCells(Vector2 Origin, Vector2 Size);
+
 /// <summary>A tool in hand: it is told of the pointer before the handles and picking.</summary>
 public abstract class ViewTool : IDisposable
 {
     /// <summary>What the mouse and the held keys do now, for the line under the view; null for nothing to say. Pairs
     /// of keys and what they do: <c>Drag: move · Ctrl: without snapping</c>.</summary>
     public virtual string? Hint(IView view, Mods held) => null;
+
+    /// <summary>What stands in the bar over the view while it is in hand: the ids of commands, of which those that are ticked
+    /// are shown to be on. A line parts one group of commands from the next.</summary>
+    public virtual IReadOnlyList<string> Commands => [];
+
+    public virtual ViewPlate? Plate(IView view) => null;
+    public virtual ViewCells? Cells(IView view) => null;
 
     public virtual void Begin(IView view) { }
     public virtual void End(IView view) { }
@@ -286,6 +310,10 @@ public interface IViewPen
     void Line(Vector2 from, Vector2 to, Color colour, float width = 1);
     void Fill(PixelBox box, Color colour);
     void Outline(PixelBox box, Color colour, float width = 1);
+    /// <summary>A part of a picture, below all lines and areas.</summary>
+    /// <param name="corners">Where its corners are in the view: the upper left one, and on with the clock.</param>
+    /// <param name="part">Its left, top, right and bottom edge in the picture, from 0 to 1; the other way round it is mirrored.</param>
+    void Picture(Texture picture, ReadOnlySpan<Vector2> corners, Vector4 part, Color tint) { }
     /// <summary>A square grip in the view, as large as grips are everywhere.</summary>
     void Grip(Vector2 at, Color colour, bool isHot);
     void Text(Vector2 at, string words, Color colour);
