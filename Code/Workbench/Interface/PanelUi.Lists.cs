@@ -236,7 +236,7 @@ public sealed unsafe partial class PanelUi
 
     internal void TipOf(ulong id, string? words)
     {
-        if (string.IsNullOrEmpty(words) || !IsOver(id) || PointerDown || _popup != 0) return;
+        if (string.IsNullOrEmpty(words) || !IsOver(id) || PointerDown || _popup != 0 || IsMenuOpen) return;
         if (_tip != id) (_tip, _tipSince) = (id, Now);
         _tipWords = words;
     }

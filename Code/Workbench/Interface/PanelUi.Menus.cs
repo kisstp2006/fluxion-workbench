@@ -55,6 +55,7 @@ public sealed unsafe partial class PanelUi
     {
         ClosePopup();
         (_menu, _menuAt, _menuOwner, _menuIsNew) = (entries.Count > 0 ? entries : null, at, owner, true);
+        _tipWords = null;
         _menuPath.Clear();
         Again();
     }
