@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
+using Fluxion.Core.Graphics;
 using Fluxion.Plugins.Kernel;
 using Fluxion.Plugins.Scripting;
 using Fluxion.Workbench;
+using Fluxion.Workbench.Interface;
 
 namespace Fluxion.Editor.Api;
 
@@ -76,6 +78,11 @@ public sealed class PartLooks
     /// <summary>The icon that stands in a view for a thing with nothing to be seen, as a lamp or a camera; null where no part of it
     /// says what it is.</summary>
     public string? MarkOf(SceneText.SceneEntity thing) => thing.Parts.Where(Knows).Select(part => Of(part)).Where(look => look.Rank >= TellingRank).MaxBy(look => look.Rank)?.Icon;
+
+    /// <summary>The icon of a thing: of the part that says most of what it is.</summary>
+    /// <param name="thing">Null for what is inside an instance.</param>
+    public string IconOf(SceneText.SceneEntity? thing) => thing is null or { Instance: not null } ? Icons.Cube
+        : thing.Parts.Where(Knows).Select(part => Of(part)).Where(look => look.Rank > 0).MaxBy(look => look.Rank) is { } most ? IconNames.Letter(most.Icon) : Icons.Midpoint;
 
     /// <summary>Whether a row tells of it: it is then one that the engine or a plugin knows, rather than the game's own.</summary>
     public bool Knows(string part) => _rows.ContainsKey(part);
