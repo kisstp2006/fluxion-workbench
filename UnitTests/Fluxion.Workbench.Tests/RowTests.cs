@@ -1,0 +1,79 @@
+// SPDX-License-Identifier: MIT OR Apache-2.0
+using Fluxion.Editor.Api;
+using Fluxion.Plugins.Kernel;
+using Fluxion.Plugins.Scripting;
+using Fluxion.Workbench.Commands;
+using Fluxion.Workbench.Interface;
+using Fluxion.Workbench.Settings;
+
+namespace Fluxion.Workbench.Tests;
+
+/// <summary>A plugin as its writer writes it, for its attributes to be read into a card and its rows found again.</summary>
+[EditorPlugin("toy", Title = "Toy")]
+[Menu("toys", Title = "Toys", In = Menus.Bar), Menu("more", Title = "More", In = "toys", Group = "z"), Menu("more-play", In = "more", Command = "play")]
+[SettingPage("page", Title = "Toys"), Setting("speed", Title = "Speed", Of = SettingShape.Number, Default = "2.5", Least = 0.5, Most = 4, Unit = "m/s", Page = "page"), Setting("on", Default = "true", Page = "page")]
+[AssetKind("doll", ".puppet .doll", Types = "Toys.Puppet")]
+public sealed class ToyPlugin : EditorPlugin;
+
+[Service]
+public sealed class ToyBox
+{
+    public static int Played;
+    private bool _isWound;
+
+    [Command("wind", Title = "Wind up", Keys = "Ctrl+U", In = "toys", Menu = "toys")]
+    public void Wind() => _isWound = true;
+
+    [Command("play", Title = "Play", Keys = "P Ctrl+Alt+P", Unlisted = true)]
+    public void Play() => Played++;
+
+    [CommandState("play")]
+    public CommandState CanPlay() => _isWound ? CommandState.CanRun : CommandState.CannotRun;
+}
+
+[FieldView("number", Shape = FieldShape.Number)]
+public class ToyNumber : FieldView
+{
+    public override void Draw(PanelUi ui, string id, FieldRow row) { }
+}
+
+[FieldView("slider", Shape = FieldShape.Number, Hint = "range")]
+public sealed class ToySlider : ToyNumber;
+
+[FieldView("puppet", Of = "Toys.Puppet")]
+public sealed class ToyPuppet : ToyNumber;
+
+static class RowTests
+{
+    public static void Run() => Check.InFolder(folder =>
+    {
+        var plugin = Directory.CreateDirectory(Path.Combine(folder, "toy")).FullName;
+        var dll = Path.Combine(plugin, Path.GetFileName(typeof(ToyPlugin).Assembly.Location));
+        File.Copy(typeof(ToyPlugin).Assembly.Location, dll);
+        CardMaker.Make(dll).Write(Path.Combine(plugin, PluginCard.FileName));
+        using var host = PluginHost.Start(new() { Folders = [new(folder, FromSource: true, Ours: true)] });
+        var commands = new CommandTable(host.Context, () => host.Words);
+        commands.Failed += (command, error) => throw new Exception(command.Id, error);
+
+        var wind = commands.Find("toy.wind")!;
+        Check.True(wind is { Title: "Wind up", In: "toys" } && wind.Keys.Single() == Chord.Parse("Ctrl+U") && commands.Find("toy.play")!.Unlisted);
+        Check.True(!commands.Run("toy.play"), "it is not wound up yet");
+        Check.True(commands.Run("toy.wind") && commands.Run("toy.play"));
+        var bar = Menus.Of(Menus.Bar, host.Context, commands, host.Words).Single();
+        Check.Same(string.Join(' ', bar.Entries.Select(entry => entry.Title)), "Wind up More");
+        Check.Same(bar.Entries[1].Entries.Single().Command, commands.Find("toy.play"));
+
+        using var settings = new SettingStore();
+        settings.Refresh(host.Context, new RowFiles(host), host.Words);
+        var speed = settings.Of<double>("toy.speed");
+        Check.True(speed is { Value: 2.5, Range: (0.5, 4), Unit: "m/s", Page: "toy.page", Title: "Speed" } && settings.Of<bool>("toy.on").Value);
+
+        var views = new FieldViews(host.Context);
+        static FieldDescription Field(string? of, params string[] hints) => new("a", "A", FieldShape.Number, of, null, null, [], hints.ToDictionary(hint => hint, _ => "1"), [], [], null);
+        Check.Same(string.Join(' ', ((FieldDescription[])[Field(null), Field(null, "range.minimum"), Field("Toys.Puppet", "range.minimum"), Field(null, "ranged")]).Select(field => views.Of(field)!.GetType().Name)),
+            "ToyNumber ToySlider ToyPuppet ToyNumber");
+        Check.True(views.Of(Field(null) with { Shape = FieldShape.Text }) is null);
+        Check.Same(host.Context.Rows<AssetKindAttribute>().Single().Text("endings"), ".puppet .doll");
+        Check.Same(host.Problems.Count, 0);
+    });
+}

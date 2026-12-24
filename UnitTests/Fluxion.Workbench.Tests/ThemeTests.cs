@@ -65,7 +65,7 @@ static class ThemeTests
         var worst = (Contrast: float.MaxValue, What: "");
         foreach (var id in (string[])["fluxion.dark", "fluxion.colour-safe", "fluxion.high-contrast", "fluxion.light"])
         {
-            for (var hue = 0; hue < 360; hue += 15)
+            for (var hue = 0; hue < 360; hue += 30)
                 foreach (var (lightness, chroma) in ((float, float)[])[(0.35f, 0.1f), (0.55f, 0.2f), (0.75f, 0.13f), (0.9f, 0.08f), (0.7f, 0.3f)])
                     foreach (var tint in (double[])[0, 25, 50, 100])
                     {

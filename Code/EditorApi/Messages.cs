@@ -1,0 +1,71 @@
+// SPDX-License-Identifier: MIT OR Apache-2.0
+namespace Fluxion.Editor.Api;
+
+public enum Severity { Note, Warning, Fault }
+
+/// <summary>A place in a text file, line and column from 1; 0 where they are not known.</summary>
+public readonly record struct TextPlace(string File, int Line = 0, int Column = 0);
+
+/// <summary>Something that is wrong now, and leads to where it is.</summary>
+public sealed record Problem(Severity Severity, string Message)
+{
+    public TextPlace? Place { get; init; }
+    /// <summary>The scene and the entity it is about.</summary>
+    public string? Scene { get; init; }
+    public Guid? Entity { get; init; }
+    /// <summary>What can be done about it, as a button beside it.</summary>
+    public string? RepairTitle { get; init; }
+    public Action? Repair { get; init; }
+}
+
+/// <summary>All that is wrong now, whoever found it. Service; it may be used on any thread.</summary>
+public interface IProblems
+{
+    IReadOnlyList<Problem> All { get; }
+
+    /// <summary>Says what is wrong by one finder's eyes, in place of what it said before; nothing, when all is well.</summary>
+    /// <param name="finder">Who says it, as <c>fluxion.scene/levels/one.json</c>.</param>
+    void Set(string finder, params IReadOnlyList<Problem> problems);
+
+    event Action? Changed;
+}
+
+/// <summary>A line of the output: of the game, the compiler or the editor itself.</summary>
+/// <param name="From">Who says it, to filter by.</param>
+public sealed record OutputLine(DateTime Time, Severity Severity, string From, string Text)
+{
+    public TextPlace? Place { get; init; }
+    /// <summary>What belongs to it and is shown when it is opened, as where it was called from.</summary>
+    public string? More { get; init; }
+}
+
+/// <summary>What is said while something runs, in order. Service; it may be used on any thread.</summary>
+public interface IOutput
+{
+    /// <summary>The newest lines last; the oldest go when there are many.</summary>
+    IReadOnlyList<OutputLine> Lines { get; }
+    void Write(OutputLine line);
+    void Clear();
+    event Action? Changed;
+}
+
+public enum PlayPhase { Stopped, Building, Running, Paused }
+
+/// <summary>What is played.</summary>
+/// <param name="Scene">A scene in place of the project's first one.</param>
+/// <param name="From">Where the player begins, as a component <c>Transform2D</c> or <c>Transform3D</c> of JSON; null for where
+/// the scene has it.</param>
+public sealed record PlayRequest(string? Scene = null, string? From = null);
+
+/// <summary>The game in its own process and window. Service.</summary>
+public interface IPlay
+{
+    PlayPhase Phase { get; }
+    /// <summary>Builds and starts the game with what is not saved yet. What is wrong goes to the output and the problems.</summary>
+    void Start(PlayRequest what);
+    void Stop();
+    bool CanPause { get; }
+    void Pause(bool on);
+    void OneFrame();
+    event Action? Changed;
+}

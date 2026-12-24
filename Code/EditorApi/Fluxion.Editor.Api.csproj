@@ -8,5 +8,7 @@
     <InternalsVisibleTo Include="Fluxion.Workbench.Tests" />
     <ProjectReference Include="../Workbench/Fluxion.Workbench.csproj" />
     <ProjectReference Include="$(FluxionEngine)Code/Tools/SceneText/Fluxion.SceneText.csproj" />
+    <!-- For what it reads and writes of a game's code as data; nothing of it runs in an editor. -->
+    <ProjectReference Include="$(FluxionEngine)Code/EnginePlugins/Scripting/Fluxion.ScriptingPlugin.csproj" />
   </ItemGroup>
 </Project>

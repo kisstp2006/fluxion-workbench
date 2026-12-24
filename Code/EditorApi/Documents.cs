@@ -1,0 +1,167 @@
+// SPDX-License-Identifier: MIT OR Apache-2.0
+using Fluxion.Core.Scenes;
+using Fluxion.Core.World;
+using Fluxion.Ecs;
+using Fluxion.SceneText;
+
+namespace Fluxion.Editor.Api;
+
+/// <summary>Something open in a tab that is edited, undone and saved: a scene, a material, a table. Each has one history of its
+/// own.</summary>
+public interface IDocument
+{
+    /// <summary>Its file, whole; also what tells it from others. A new one that was never saved has a name instead.</summary>
+    string Path { get; }
+    string Title { get; }
+    bool IsChanged { get; }
+    /// <summary>The name of the step that is taken back next; null where there is none.</summary>
+    string? NextUndo { get; }
+    string? NextRedo { get; }
+
+    /// <returns>False where nothing was taken back: there is no step, or something must be undone elsewhere first, which the
+    /// person is then told.</returns>
+    bool Undo();
+    bool Redo();
+    void Save();
+
+    /// <summary>Its content, its title or whether it is saved has become another. Raised once for each step.</summary>
+    event Action? Changed;
+}
+
+/// <summary>All that is open, whatever its kind. Service.</summary>
+public interface IDocuments
+{
+    IReadOnlyList<IDocument> Open { get; }
+    /// <summary>The one worked on last, which menus and keys go to.</summary>
+    IDocument? Active { get; }
+    ISceneDocument? ActiveScene => Active as ISceneDocument;
+
+    /// <summary>Opens a file of the project with the plugin that knows its kind, or shows it where it is open.</summary>
+    /// <returns>Null where it cannot be opened; the person is told why.</returns>
+    IDocument? OpenFile(string path);
+    void Activate(IDocument document);
+    /// <summary>Closes it, after asking what to do with what is not saved.</summary>
+    /// <returns>False where the person thought better of it.</returns>
+    bool Close(IDocument document);
+
+    /// <summary>One was opened or closed.</summary>
+    event Action? Changed;
+    event Action? ActiveChanged;
+    /// <summary>Something else is picked in the active one, or another one is active.</summary>
+    event Action? SelectionChanged;
+}
+
+/// <summary>On a class that is an <see cref="IDocumentKind"/>: opens files with these endings.</summary>
+/// <param name="endings">With a space between each: <c>.scene.json .json</c>.</param>
+public sealed class DocumentKindAttribute(string id, string endings) : Plugins.Kernel.RowAttribute(id)
+{
+    public string Endings { get; } = endings;
+}
+
+public interface IDocumentKind
+{
+    /// <summary>Whether it knows this file: an ending may belong to several kinds.</summary>
+    bool Knows(string path);
+    IDocument Open(string path);
+}
+
+/// <summary>A scene that is open: its file's text, which is the truth and what is saved, and a world made from it to look at,
+/// in which nothing of the game runs. Entities go by their UUIDs, which outlive undoing, deleting and loading again.</summary>
+public interface ISceneDocument : IDocument
+{
+    /// <summary>The text. It is read freely, and changed through <see cref="Edit"/> alone, so that the world follows.</summary>
+    SceneFile File { get; }
+    /// <summary>What is seen. It is another object after the scene was loaded again: ask for it each time.</summary>
+    GameWorld World { get; }
+    ISelection Selection { get; }
+    /// <summary>What is wrong in the scene, each at its entity.</summary>
+    IReadOnlyList<SceneProblem> Problems { get; }
+
+    /// <summary>Begins a change, one step to undo however much is done in it. One at a time can be open.
+    /// <code>
+    /// using var edit = scene.Edit("Dim the lamps");
+    /// foreach (var lamp in scene.Selection.Entities) edit.Set(lamp, "SpotLight3D/intensity", "900");
+    /// edit.Commit();
+    /// </code></summary>
+    ISceneEdit Edit(string name);
+
+    /// <summary>A step was done, undone or redone, or an open edit has moved something: what is in it, so that only what shows
+    /// one of these is made anew.</summary>
+    event Action<SceneChange>? SceneChanged;
+
+    /// <summary>The entity in the world; one that is not alive where there is none, as while its instance's file is missing.</summary>
+    Entity InWorld(Guid entity);
+
+    /// <summary>The UUID of an entity of the world. One inside an instance has one too, though the scene's text has it not.</summary>
+    Guid? Of(EntityId entity);
+}
+
+/// <summary>An open change of a scene, seen in the world at once. Let go of without a commit it leaves nothing.</summary>
+public interface ISceneEdit : IDisposable
+{
+    /// <summary>Gives a value at a path such as <c>SpotLight3D/intensity</c> or <c>scripts/0/Health</c>.</summary>
+    /// <param name="json">The value as a scene has it.</param>
+    void Set(Guid entity, string path, string json);
+    /// <summary>Takes away a component, a script, or a field, which then has its standard value again.</summary>
+    void Remove(Guid entity, string path);
+    /// <summary>Adds entities from their JSON, one or a list, as <see cref="SceneEdit.Add"/> does.</summary>
+    IReadOnlyList<Guid> Add(string json, Guid? parent, Guid? after);
+    void Delete(Guid entity);
+    void Move(Guid entity, Guid? parent, Guid? after);
+
+    /// <returns>Null when nothing was changed.</returns>
+    SceneStep? Commit();
+    void Cancel();
+}
+
+/// <summary>What a step or a moment of an open edit touched.</summary>
+/// <param name="Entities">Those whose own text is another.</param>
+/// <param name="TreeChanged">Entities came, went, moved or were renamed.</param>
+/// <param name="LoadedAgain">Everything may be another: the file was read again.</param>
+/// <param name="IsOpen">The edit goes on, as while something is dragged.</param>
+public sealed record SceneChange(IReadOnlyCollection<Guid> Entities, bool TreeChanged, bool LoadedAgain, bool IsOpen);
+
+/// <summary>What is picked in a scene, in the order it was picked.</summary>
+public interface ISelection
+{
+    IReadOnlyList<Guid> Entities { get; }
+    /// <summary>The last one picked, which the others are moved and turned by.</summary>
+    Guid? Main => Entities.Count > 0 ? Entities[^1] : null;
+    bool Contains(Guid entity);
+    /// <summary>Picks these and nothing else.</summary>
+    void Set(params IEnumerable<Guid> entities);
+    event Action? Changed;
+}
+
+public static class Selections
+{
+    extension(ISelection selection)
+    {
+        public void Clear() => selection.Set();
+
+        public void Add(Guid entity)
+        {
+            if (selection.Main != entity) selection.Set([.. selection.Entities.Where(other => other != entity), entity]);
+        }
+
+        /// <summary>Picks it too, or no more, as Ctrl and a click do.</summary>
+        public void Toggle(Guid entity) => selection.Set(selection.Contains(entity) ? selection.Entities.Where(other => other != entity) : [.. selection.Entities, entity]);
+
+        /// <summary>Those that hang from no other picked one: what is moved, copied or deleted, as the others go along.</summary>
+        public IReadOnlyList<Guid> Topmost(SceneFile file)
+        {
+            bool HangsFromOne(Guid entity)
+            {
+                // Counted, as a broken file may hang things in a circle.
+                var parent = file.Find(entity)?.Parent;
+                for (var steps = 0; parent is { } above && steps < file.Entities.Count; steps++)
+                {
+                    if (selection.Contains(above)) return true;
+                    parent = file.Find(above)?.Parent;
+                }
+                return false;
+            }
+            return [.. selection.Entities.Where(entity => !HangsFromOne(entity))];
+        }
+    }
+}
