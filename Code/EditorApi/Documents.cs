@@ -171,6 +171,21 @@ public interface ISceneDocument : IFieldOwner
     /// <summary>The instance a thing is inside of, the outermost, which the scene's text has; null for what the text has itself.</summary>
     Guid? InstanceAround(Guid thing) => null;
 
+    /// <summary>The files a thing comes from, that of the outermost instance first; none for what only the scene has.</summary>
+    IReadOnlyList<InstanceSource> SourcesOf(Guid thing) => [];
+
+    /// <summary>What a thing is called in one of the files it comes from, when that is opened by itself. Null for a thing that is not from it,
+    /// and in a model, where things have no UUIDs.</summary>
+    Guid? CalledIn(InstanceSource source, Guid thing) => null;
+
+    /// <summary>The path a difference has in one of the files its thing comes from. Null where it cannot be written there: a scene between the
+    /// two says it otherwise, or adds what it is in, so that it would not be seen here.</summary>
+    string? PathIn(InstanceSource source, InstanceDifference difference) => null;
+
+    /// <summary>What the scene has otherwise in a thing than its file; for an instance also in all that is inside it. Where the instance stands
+    /// and what it is called is its own and no difference.</summary>
+    IReadOnlyList<InstanceDifference> DifferencesOf(Guid thing) => [];
+
     /// <summary>What the scene has an instance be without; it can be brought back with <see cref="ISceneEdit.PutBack"/>.</summary>
     IReadOnlyList<TakenOut> TakenOutOf(Guid instance) => [];
 

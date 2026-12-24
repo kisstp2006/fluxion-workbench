@@ -32,21 +32,14 @@ public enum DifferenceKind
 /// <param name="Path">As <see cref="PartOf.Path"/> with the field behind it; nothing for a whole thing.</param>
 public readonly record struct InstanceDifference(Guid Thing, string Path, DifferenceKind Kind);
 
-/// <summary>Knows what differs in the instances of a scene, and writes it into the file they are made from. Service.</summary>
+/// <summary>Goes to the scenes that instances are made from, and writes into them what differs. Service.</summary>
 public interface IInstances
 {
-    /// <summary>The files a thing comes from, that of the outermost instance first; none for what only the scene has.</summary>
-    IReadOnlyList<InstanceSource> SourcesOf(ISceneDocument scene, Guid thing);
-
-    /// <summary>What differs in a thing; for an instance also in all that is inside it. Where the instance stands and what it is called is
-    /// its own and no difference.</summary>
-    IReadOnlyList<InstanceDifference> DifferencesOf(ISceneDocument scene, Guid thing);
-
     /// <summary>Opens a scene that a thing comes from with the same thing picked there; from there a way leads back.</summary>
     void Open(ISceneDocument scene, Guid thing, InstanceSource source);
 
-    /// <summary>What can be done with differences, for a menu: written into the file, or put back.</summary>
-    /// <param name="named">What they are called together there: the field, the component or the thing.</param>
+    /// <summary>What can be done with differences, for a menu: each written into a scene that the thing comes from, or put back.</summary>
+    /// <param name="named">What they are called together: a field, a part or a thing.</param>
     IReadOnlyList<MenuItem> MenuOf(ISceneDocument scene, IReadOnlyList<InstanceDifference> differences, string named);
 }
 
@@ -59,6 +52,10 @@ public static class AnyThing
     {
         /// <summary>What a thing has at a path, whether the scene says it or the file of the instance it is of; null where neither does.</summary>
         public string? ValueOf(Guid thing, string path) => scene.TextOf(thing) is { } text && PartOf.PathIn(text, path) is { } at ? text.Json(at) : null;
+
+        /// <summary>What a thing is called in the scene; one inside an instance as its file calls it, where the scene does not.</summary>
+        public string? NameOf(Guid thing) => scene.File.Find(thing) is { } text && (text.Name is not null || text.Instance is null) ? text.Name
+            : scene.InWorld(thing) is { IsAlive: true } there ? there.Name : null;
 
         /// <summary>Whether a thing is on by itself, whatever it hangs from is.</summary>
         public bool IsOn(Guid thing) => (scene.Json(thing, Enabled) ?? scene.Below(thing, Enabled)) != Off;

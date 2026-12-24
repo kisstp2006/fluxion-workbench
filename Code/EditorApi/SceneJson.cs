@@ -49,6 +49,29 @@ public static class SceneJson
         catch (JsonException) { return null; }
     }
 
+    /// <summary>Gives the things that a value names other names, in place.</summary>
+    /// <param name="named">The other name; null to leave one as it is.</param>
+    public static void Rename(JsonNode? node, Func<Guid, Guid?> named)
+    {
+        const int UuidLength = 36;
+        switch (node)
+        {
+            case JsonObject members:
+                foreach (var (key, value) in members.ToList())
+                    if (Renamed(value) is { } text) members[key] = text;
+                    else Rename(value, named);
+                break;
+            case JsonArray items:
+                for (var index = 0; index < items.Count; index++)
+                    if (Renamed(items[index]) is { } text) items[index] = text;
+                    else Rename(items[index], named);
+                break;
+        }
+
+        string? Renamed(JsonNode? value) => value is JsonValue words && words.GetValueKind() == JsonValueKind.String && words.GetValue<string>() is { Length: UuidLength } text && Guid.TryParse(text, out var uuid)
+            ? named(uuid)?.ToString() : null;
+    }
+
     /// <summary>Whether two values are the same, numbers to the digits a scene has. An object is where it says nothing else than the other,
     /// which may say more.</summary>
     public static bool AreSame(JsonNode? one, JsonNode? other)
