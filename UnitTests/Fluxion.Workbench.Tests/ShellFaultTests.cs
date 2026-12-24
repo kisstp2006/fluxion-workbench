@@ -1,0 +1,309 @@
+// SPDX-License-Identifier: MIT OR Apache-2.0
+using System.Numerics;
+using Fluxion.Platform;
+using Fluxion.Rhi;
+using Fluxion.Workbench.Commands;
+using Fluxion.Workbench.Docking;
+using Fluxion.Workbench.Interface;
+
+namespace Fluxion.Workbench.Tests;
+
+/// <summary>What must not lose anything or stop the window: panels that throw or open others while they are drawn, typing
+/// that is cut short, buttons and keys held while something else happens, files that cannot be read or written.</summary>
+static class ShellFaultTests
+{
+    private const string Main = "test.main", Side = "test.side", Bottom = "test.bottom";
+    private const int Size = 4;
+
+    private sealed class MainPanel : Panel
+    {
+        public string Name = "old";
+        public float Broken = float.NaN;
+        public int Changes, TilesDrawn;
+        public Action<PanelUi>? Also;
+        public Func<PanelInput, bool>? Takes;
+        public bool HintsThrow;
+        public PictureId Picture;
+        public string Kept = "";
+
+        public override IReadOnlyList<(string Keys, string Does)> Hints => HintsThrow ? throw new InvalidOperationException("no hints") : [("Drag", "move")];
+        public override bool Handle(in PanelInput input) => Takes?.Invoke(input) == true;
+        public override string? Save() => Kept.Length > 0 ? Kept : null;
+
+        public override void Draw(PanelUi ui)
+        {
+            using (ui.Row(width: 200)) ui.TextField("name", ref Name);
+            using (ui.Row(width: 200))
+                if (ui.Number("broken", ref Broken)) Changes++;
+            if (ui.Button("open", "Open")) Shell.Open(Side);
+            Also?.Invoke(ui);
+            if (!Picture.IsNone)
+                using (ui.Row(100, width: 100)) ui.Picture(Picture, 100, 100);
+            TilesDrawn = 0;
+            foreach (var index in ui.Tiles("tiles", 1000))
+            {
+                TilesDrawn++;
+                using (ui.Tile($"tile{index}", "Tile")) { }
+            }
+        }
+    }
+
+    private sealed class SidePanel : Panel
+    {
+        public override void Draw(PanelUi ui) => ui.Text("Side");
+    }
+
+    public static void Run() => Check.InFolder(folder =>
+    {
+        var layoutFile = Path.Combine(folder, "layout.json");
+        File.WriteAllText(layoutFile, "{ \"root\": ");
+        using (var shell = Opened(folder))
+        {
+            Check.True(File.Exists(layoutFile + ".broken"), "a layout that cannot be read is put aside");
+            var main = new MainPanel();
+            shell.AddPanel(Main, "Cube", () => main);
+            shell.AddPanel(Side, "Globe", () => new SidePanel());
+            shell.AddPanel(Bottom, "Globe", () => throw new InvalidOperationException("cannot be made"));
+            var layout = new DockLayout();
+            layout.Open(Main);
+            layout.Add(Bottom, layout.Root, DockSide.Below);
+            shell.UseLayout(layout);
+            Frames(shell);
+            TypingCounts(shell, main);
+            Check.Same(main.Changes, 0, "a number that is none does not change by being drawn");
+            FaultsAreTold(shell, main);
+            ButtonsAndKeys(shell, main);
+            Pictures(shell, main, Path.Combine(folder, "picture.png"));
+            Lists(shell, main);
+
+            // A panel that opens another, in a part of the window that was not there.
+            Click(shell, main, "open");
+            Check.True(shell.Layout.Find(Side) is { IsActive: true } && shell.PanelAtFront is SidePanel);
+            main.Also = ui => shell.UseLayout(With(Main, Side));
+            shell.Redraw();
+            shell.Frame();
+            main.Also = null;
+            Frames(shell);
+
+            main.Kept = "where it was";
+            shell.CloseTab(shell.Layout.Find(Main)!);
+            main.Kept = "";
+            Check.Same(shell.Open(Main)!.Tab.State, "where it was");
+            shell.Frame();
+        }
+        Check.True(File.ReadAllText(layoutFile).Contains("where it was"), "the layout is kept with what its panels said");
+
+        // What cannot be written is told and ends nothing.
+        File.SetAttributes(layoutFile, FileAttributes.ReadOnly);
+        using (var shell = Opened(folder))
+        {
+            shell.AddPanel(Side, "Globe", () => new SidePanel());
+            shell.Open(Side);
+            shell.Frame();
+        }
+        File.SetAttributes(layoutFile, FileAttributes.Normal);
+    });
+
+    private static void TypingCounts(Shell shell, MainPanel main)
+    {
+        // Keys that do something, and questions, count what was typed first.
+        var seen = "";
+        using var saving = shell.Commands.Add(new("test.save", "Save", () => seen = main.Name) { Keys = [Chord.Parse("Ctrl+Shift+F9")] });
+        Click(shell, main, "name");
+        Type(shell, "typed");
+        shell.KeyTurned(Key.F9, KeyAction.Press, Mods.Control | Mods.Shift);
+        shell.KeyTurned(Key.F9, KeyAction.Release, Mods.Control | Mods.Shift);
+        Check.Same(seen, "typed");
+
+        Click(shell, main, "name");
+        Type(shell, "again");
+        var (name, begins) = ("", true);
+        var asked = shell.Ask(new("Name it", null, "Cancel", "Name")
+        {
+            Body = ui =>
+            {
+                ui.TextField("called", ref name);
+                if (begins) ui.TypeInto("called");
+                begins = false;
+            },
+        });
+        Check.Same(main.Name, "again");
+        Frames(shell);
+        Type(shell, "Lamp");
+        shell.KeyTurned(Key.Enter, KeyAction.Press);
+        shell.Frame();
+        Check.True(asked.Wait(1000) && asked.Result == 1 && name == "Lamp", $"Enter in a field answers: {name}");
+
+        // Lines go on with Enter.
+        var lines = "";
+        main.Also = ui => ui.TextField("lines", ref lines, new() { Lines = true, Height = 60 });
+        Frames(shell);
+        Click(shell, main, "lines");
+        Type(shell, "a");
+        shell.KeyTurned(Key.Enter, KeyAction.Press);
+        Type(shell, "b");
+        shell.KeyTurned(Key.F9, KeyAction.Press, Mods.Control | Mods.Shift);
+        shell.KeyTurned(Key.F9, KeyAction.Release, Mods.Control | Mods.Shift);
+        Check.Same(lines, "a\nb");
+        main.Also = null;
+        Frames(shell);
+    }
+
+    private static void FaultsAreTold(Shell shell, MainPanel main)
+    {
+        main.HintsThrow = true;
+        shell.Redraw();
+        Frames(shell);
+        main.HintsThrow = false;
+        // It says what failed, and is made anew when asked.
+        var again = Middle(shell, main, "again");
+        shell.PointerMoved(again.X, again.Y);
+        Press(shell);
+        Frames(shell);
+        Check.True(shell.Ui.BoxOf("panel." + Main) is not null && Middle(shell, main, "name") != default);
+
+        main.Also = ui =>
+        {
+            main.Also = null;
+            ui.ShowMenu([new("Fails", () => throw new InvalidOperationException("the entry failed"))]);
+        };
+        shell.PointerMoved(300, 300);
+        shell.Redraw();
+        Frames(shell);
+        shell.PointerMoved(320, 314);
+        Press(shell);
+        Frames(shell);
+        Check.True(!shell.Ui.IsMenuOpen);
+        var question = shell.Ask(new("Broken", null, "Good") { Body = _ => throw new InvalidOperationException("the body failed") });
+        Frames(shell);
+        shell.KeyTurned(Key.Escape, KeyAction.Press);
+        Frames(shell);
+        Check.True(question.Wait(1000) && question.Result == Shell.NoAnswer, "a question whose fields fail can be left");
+    }
+
+    private static void ButtonsAndKeys(Shell shell, MainPanel main)
+    {
+        var told = new List<string>();
+        main.Takes = input =>
+        {
+            if (input.Kind is PanelInputKind.Pressed or PanelInputKind.Released) told.Add($"{input.Kind} {input.Button}");
+            else if (input.Kind is PanelInputKind.Key or PanelInputKind.KeyUp) told.Add($"{input.Kind} {input.Key}");
+            else if (input.Kind == PanelInputKind.Moved && input.Pointer.X < 0) told.Add("outside");
+            return input.Kind is PanelInputKind.Pressed or PanelInputKind.Key;
+        };
+        var at = Middle(shell, main, "tiles");
+        shell.PointerMoved(at.X, at.Y);
+        // The right button is held while the left one comes and goes, and still belongs to the panel.
+        shell.PointerButton(MouseButton.Right, true);
+        shell.PointerButton(MouseButton.Left, true);
+        shell.PointerButton(MouseButton.Left, false);
+        shell.PointerMoved(-5, 10);
+        shell.PointerButton(MouseButton.Right, false);
+        shell.PointerMoved(-6, 10);
+        Check.Same(string.Join(", ", told), "Pressed Right, Pressed Left, Released Left, outside, Released Right");
+        told.Clear();
+        // A key comes up where it went down, though a question was asked meanwhile.
+        shell.KeyTurned(Key.W, KeyAction.Press);
+        var question = shell.Ask(new("?", null, "Good"));
+        shell.KeyTurned(Key.W, KeyAction.Release);
+        Check.Same(string.Join(", ", told), "Key W, KeyUp W");
+        shell.Frame();
+        shell.KeyTurned(Key.Enter, KeyAction.Press);
+        shell.Frame();
+        Check.True(question.Wait(1000));
+        main.Takes = null;
+        shell.Frame();
+    }
+
+    private static void Pictures(Shell shell, MainPanel main, string file)
+    {
+        // A texture of the device is shown without its alpha, in its place and nowhere else.
+        var pixels = new byte[Size * Size * 4];
+        for (var pixel = 0; pixel < Size * Size; pixel++) (pixels[pixel * 4], pixels[pixel * 4 + 1]) = (pixel < Size * Size / 2 ? (byte)255 : (byte)0, pixel < Size * Size / 2 ? (byte)0 : (byte)255);
+        var texture = shell.Graphics.Device.CreateTexture(new TextureDesc { Width = Size, Height = Size, Format = Format.Rgba8Unorm, Usage = Usage.Sampled }, pixels, "a test's picture");
+        main.Picture = shell.Pictures.Add(texture, Size, Size);
+        shell.PointerMoved(1, 1);
+        Frames(shell);
+        shell.SavePicture(file);
+        var shown = Fluxion.Image.Image.Decode(File.ReadAllBytes(file));
+        var top = shell.Ui.BoxOf("panel." + Main)!.Value;
+        var button = Box(shell, main, "open");
+        var (x, y) = ((int)top.X + 50, (int)(button.Y + button.Height));
+        Check.Same((At(x, y + 10), At(x, y + 90)), ((255, 0, 0), (0, 255, 0)), "the picture");
+        Check.True(At(x + 60, y + 10) is var beside && beside.Item1 < 60 && beside.Item2 < 60, "beside the picture");
+
+        shell.Pictures.Remove(main.Picture);
+        shell.Pictures.Remove(main.Picture);
+        var (one, two) = (shell.Pictures.Add(pixels, Size, Size), shell.Pictures.Add(pixels, Size, Size));
+        Check.True(one.Number != two.Number, "two pictures have two numbers");
+        main.Picture = default;
+        shell.Graphics.Device.Destroy(texture);
+        Frames(shell);
+
+        (int, int, int) At(int column, int row)
+        {
+            var first = (row * shown.Width + column) * 4;
+            return (shown.Pixels[first], shown.Pixels[first + 1], shown.Pixels[first + 2]);
+        }
+    }
+
+    private static void Lists(Shell shell, MainPanel main)
+    {
+        // One frame after the window has another size, the tiles are as many as fit there.
+        var before = main.TilesDrawn;
+        shell.Resize(1900, 1000);
+        shell.Frame();
+        var after = main.TilesDrawn;
+        shell.Redraw();
+        shell.Frame();
+        Check.True(after > before && main.TilesDrawn == after, $"{before} tiles, then {after}, then {main.TilesDrawn}");
+        shell.Resize(1000, 700);
+        Frames(shell);
+    }
+
+    private static Shell Opened(string folder) => new(new ShellOptions { Title = "Test", Offscreen = true, Software = true, Width = 1000, Height = 700, UserFolder = folder });
+
+    private static DockLayout With(string first, string beside)
+    {
+        var layout = new DockLayout();
+        layout.Open(first);
+        layout.Open(beside, DockHome.Right);
+        return layout;
+    }
+
+
+    private static Fluxion.RendererCore.UI.Box Box(Shell shell, Panel panel, string id)
+    {
+        using var scope = shell.Ui.Scope(panel.Tab.Key);
+        return shell.Ui.BoxOf(id) ?? throw new Exception("there is no " + id);
+    }
+
+    private static Vector2 Middle(Shell shell, Panel panel, string id) => Box(shell, panel, id) is var box ? new Vector2(box.X + box.Width / 2, box.Y + box.Height / 2) : default;
+
+    private static void Click(Shell shell, Panel panel, string id)
+    {
+        var at = Middle(shell, panel, id);
+        shell.PointerMoved(at.X, at.Y);
+        Press(shell);
+        shell.Frame();
+    }
+
+    private static void Press(Shell shell)
+    {
+        shell.PointerButton(MouseButton.Left, true);
+        shell.PointerButton(MouseButton.Left, false);
+        shell.Frame();
+    }
+
+    private static void Type(Shell shell, string words)
+    {
+        foreach (var letter in words) shell.Typed(letter.ToString());
+        shell.Frame();
+    }
+
+    private static void Frames(Shell shell)
+    {
+        shell.Frame();
+        shell.Frame();
+    }
+}

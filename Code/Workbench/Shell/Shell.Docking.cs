@@ -17,6 +17,8 @@ public sealed partial class Shell
     /// <summary>Panels of the program itself, which no plugin gives.</summary>
     private readonly Dictionary<string, (string Icon, Func<Panel> Make)> _ownPanels = [];
     private DockArrangement? _arrangement;
+    /// <summary>The layout became another since it was arranged.</summary>
+    private bool _arrangementIsOld;
     private Panel? _focused;
     /// <summary>The gap that is dragged, and where in it the pointer took hold.</summary>
     private (DockSplit Split, int Index, float Grip)? _divider;
@@ -59,8 +61,9 @@ public sealed partial class Shell
 
     public void CloseTab(DockTab tab)
     {
+        if (_focused?.Tab == tab) EndTyping();
         if (_panels.TryGetValue(tab, out var open) && open.Panel is { } panel && Guarded(panel, each => !each.MayClose())) return;
-        if (open?.Panel is { } closing) Guarded(closing, each => (tab.State = each.Save()) is not null);
+        KeepState(open?.Panel);
         _closed.Push((tab.Panel, tab.State));
         Layout.Close(tab);
         if (_panels.Remove(tab, out open)) Dispose(open);
@@ -83,16 +86,11 @@ public sealed partial class Shell
         foreach (var (tab, open) in _panels.ToArray())
         {
             if (of is not null && !tab.Panel.StartsWith(of + ".", StringComparison.Ordinal)) continue;
-            if (open.Panel is { } panel)
-                Guarded(panel, each =>
-                {
-                    tab.State = each.Save() ?? tab.State;
-                    return true;
-                });
+            KeepState(open.Panel);
             _panels.Remove(tab);
             Dispose(open);
         }
-        (_focused, _pressedPanel) = (null, null);
+        _focused = null;
     }
 
     private void Dispose(OpenPanel open)
@@ -100,7 +98,13 @@ public sealed partial class Shell
         try { open.Panel?.Dispose(); }
         catch (Exception fault) { Failed(fault); }
         if (_focused == open.Panel) _focused = null;
-        if (_pressedPanel == open.Panel) _pressedPanel = null;
+        if (_pressedPanel == open.Panel)
+        {
+            _pressedPanel = null;
+            _taken.Clear();
+        }
+        foreach (var (key, panel) in _keysOf)
+            if (panel == open.Panel) _keysOf.Remove(key);
     }
 
     private OpenPanel PanelOf(DockTab tab)
@@ -108,7 +112,9 @@ public sealed partial class Shell
         if (_panels.TryGetValue(tab, out var open)) return open;
         _panels[tab] = open = new();
         var row = Editor.FindRow(tab.Panel);
-        if (_ownPanels.TryGetValue(tab.Panel, out var own)) open.Panel = own.Make();
+        if (_ownPanels.TryGetValue(tab.Panel, out var own))
+            try { open.Panel = own.Make(); }
+            catch (Exception fault) { open.Fault = fault.Message; }
         else if (row is not null) open.Panel = Editor.Make<Panel>(row);
         if (open.Panel is { } panel) (panel.Tab, panel.Shell) = (tab, this);
         else if (row is not null) open.Fault = Plugins.Problems.LastOrDefault(problem => problem.PluginId == row.PluginId)?.Fault.Message ?? "";
@@ -149,14 +155,18 @@ public sealed partial class Shell
         var sizes = new DockSizes(gap, (int)(LeastPanelWidth * Scale), (int)(LeastPanelHeight * Scale));
         _arrangement = new(Layout, area, sizes);
         if (DragDivider(ui, _arrangement)) _arrangement = new(Layout, area, sizes);
+        _arrangementIsOld = false;
         using (ui.Opened(new Declaration { Width = Sizing.Grow(), Height = Sizing.Grow(), Padding = Padding.Xy(BodyPadding, 0) })) DrawNode(ui, Layout.Root, _arrangement);
-        DrawTabTarget(ui, _arrangement);
+        if (_arrangementIsOld) ui.Again();
+        else DrawTabTarget(ui, _arrangement);
     }
 
     private Sizing Pixels(int pixels) => Sizing.Fixed(pixels / Scale);
 
     private void DrawNode(PanelUi ui, DockNode node, DockArrangement arrangement)
     {
+        // A panel that was just drawn may have opened or closed others: they have their places when all is laid out again.
+        if (!arrangement.Places(node)) return;
         var box = arrangement.BoxOf(node);
         if (node is DockStack stack)
         {
@@ -168,8 +178,7 @@ public sealed partial class Shell
             for (var index = 0; index < split.Children.Count; index++)
             {
                 DrawNode(ui, split.Children[index], arrangement);
-                if (index == split.Children.Count - 1) break;
-                var divider = arrangement.Dividers.First(each => each.Split == split && each.Index == index);
+                if (arrangement.Dividers.FirstOrDefault(each => each.Split == split && each.Index == index) is not { Split: not null } divider) break;
                 var number = DividerId(ui, divider);
                 var isUsed = _divider is { } used && used.Split == split && used.Index == index;
                 ui.Raw.Empty(new Declaration

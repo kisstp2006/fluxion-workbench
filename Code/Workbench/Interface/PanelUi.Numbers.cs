@@ -70,7 +70,7 @@ public sealed unsafe partial class PanelUi
         var (before, isTyping) = (value, _typing == id);
         if (!isTyping && !look.ReadOnly)
         {
-            if (_input.Pressed && IsOver(id)) (_held, _dragged) = (id, value);
+            if (_input.Pressed && IsOver(id)) (_held, _dragged) = (id, double.IsFinite(value) ? value : 0);
             if (IsHeld(id) && _pulled) DragNumber(ref value, look);
             else if (WantsTyping(id)) isTyping = StartTyping(id, look.Mixed ? "" : TextOf(value, look, plain: true));
         }
@@ -86,7 +86,7 @@ public sealed unsafe partial class PanelUi
             else Fitting(look.Mixed ? MixedMark : letter is null ? TextOf(value, look) : TextOf(value, look) + look.Unit, look.ReadOnly || look.Mixed ? Shades.Quiet : Shades.Text);
             if (look.Unit is not null && letter is null) Say(look.Unit, Shades.Off, PlainFont, TextSize);
         }
-        if (value == before) return false;
+        if (value.Equals(before)) return false;
         Again();
         return true;
     }
@@ -108,10 +108,10 @@ public sealed unsafe partial class PanelUi
     public bool Slider(string id, ref double value, double least, double most, NumberLook look = default)
     {
         look = look with { Least = look.Least ?? least, Most = look.Most ?? most, Width = look.Width > 0 ? look.Width : SliderNumberWidth };
-        var (number, before) = (IdOf(id), value);
+        var number = IdOf(id);
         var changed = Track(Sub(number, 2), ref value, least, most, look);
         Space(0);
-        return Number(number, ref value, look, null, default) || changed || value != before;
+        return Number(number, ref value, look, null, default) || changed;
     }
 
     public bool Slider(string id, ref float value, float least, float most, NumberLook look = default)
@@ -138,7 +138,7 @@ public sealed unsafe partial class PanelUi
             var next = look.Held(look.Step > 0 ? least + (most - least) * share : Rounded(least + (most - least) * share, (most - least) / 300));
             (value, MovedBy) = (next, null);
         }
-        var at = most > least ? (float)Math.Clamp((value - least) / (most - least), 0, 1) : 0;
+        var at = most > least && double.IsFinite(value) ? (float)Math.Clamp((value - least) / (most - least), 0, 1) : 0;
         var isLit = IsHeld(id) || IsOver(id);
         using (Opened(new Declaration { Id = Name(id), Width = Sizing.Grow(), Height = Sizing.Fixed(FieldHeight), AlignY = AlignY.CenterY, Capture = true, Cursor = look.ReadOnly ? (byte)Cursor.Arrow : (byte)Cursor.PointingHand }))
         {
@@ -151,7 +151,7 @@ public sealed unsafe partial class PanelUi
                 Raw.Empty(new Declaration { Width = Sizing.Fixed(KnobSize), Height = Sizing.Fixed(KnobSize), CornerRadius = Corners.All(KnobSize / 2), BackgroundColor = Of(isLit ? Color.White : Shades.Text), Floating = &knob, Passthrough = true });
             }
         }
-        if (value == before) return false;
+        if (value.Equals(before)) return false;
         Again();
         return true;
     }

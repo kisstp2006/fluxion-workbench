@@ -47,6 +47,8 @@ public sealed class DockArrangement
     public IReadOnlyList<PlacedStack> Stacks => _stacks;
     public IReadOnlyList<PlacedDivider> Dividers => _dividers;
     public PixelBox BoxOf(DockNode node) => _boxes[node];
+    /// <summary>Whether a part was in the layout when it was arranged.</summary>
+    public bool Places(DockNode node) => _boxes.ContainsKey(node);
 
     public DockStack? StackAt(int x, int y) => _stacks.Find(placed => placed.Box.Holds(x, y)).Stack;
 

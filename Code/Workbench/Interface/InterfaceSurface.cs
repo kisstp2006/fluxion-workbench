@@ -65,7 +65,7 @@ internal sealed unsafe class InterfaceSurface : IDisposable
             input = input with { Pressed = false, Released = false, RightPressed = false, DoubleClicked = false, Escape = false, Enter = false };
             var pointer = _ui.PointerState();
             if (pointer.State is PointerState.PressedThisFrame or PointerState.ReleasedThisFrame) _ui.SetPointer(pointer.Position.X, pointer.Position.Y, input.Down);
-            if (!again) return;
+            if (!again && !Panel.ListsAreShort()) return;
         }
         Panel.Wake(0);
     }

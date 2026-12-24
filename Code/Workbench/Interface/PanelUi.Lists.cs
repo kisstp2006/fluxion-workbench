@@ -9,6 +9,37 @@ public sealed unsafe partial class PanelUi
     /// <summary>The parts that scroll, the inner ones after those they are in.</summary>
     private readonly List<ulong> _scrolls = [];
 
+    /// <summary>What a long list was drawn as, to see afterwards whether that was enough.</summary>
+    private readonly record struct DrawnList(ulong Id, int First, int End, int Rows, int Across, float RowHeight, float TileWidth, int Gap);
+    private readonly List<DrawnList> _lists = [];
+    /// <summary>A row that is to be brought in sight as soon as its list is there.</summary>
+    private (string Id, int Index, float Height, ulong Scope)? _wanted;
+
+    /// <summary>Looks after a frame was laid out whether the long lists showed all that is in sight now: they go by the size
+    /// they had before, which is another when they are new or their room has changed.</summary>
+    /// <returns>Whether the frame is to be laid out again.</returns>
+    internal bool ListsAreShort()
+    {
+        if (_wanted is { } wanted)
+        {
+            _wanted = null;
+            _scope = wanted.Scope;
+            if (Raw.ScrollOf(_text[IdOf(wanted.Id)], out _)) Reveal(wanted.Id, wanted.Index, wanted.Height);
+            _scope = FirstScope;
+        }
+        foreach (var list in _lists)
+        {
+            if (!Raw.ScrollOf(_text[list.Id], out var scroll)) continue;
+            var (top, bottom) = (scroll.Position.Y / Scale, (scroll.Position.Y + scroll.Viewport.Height) / Scale);
+            if (top < list.First * list.RowHeight || list.End < list.Rows && bottom > list.End * list.RowHeight) return true;
+            if (list.TileWidth > 0 && AcrossIn(BoxOf(list.Id)?.Width ?? 0, list.TileWidth, list.Gap) != list.Across) return true;
+        }
+        return _again;
+    }
+
+    /// <summary>How many tiles stand beside each other in a width.</summary>
+    private static int AcrossIn(float room, float tile, int gap) => Math.Max(1, (int)((room + gap) / (tile + gap)));
+
     /// <summary>A part whose things go below each other and scroll where there is no room for all.</summary>
     /// <param name="across">It scrolls sideways too.</param>
     public Part Scroll(string id, int padding = 0, int gap = 0, bool across = false)
@@ -29,17 +60,18 @@ public sealed unsafe partial class PanelUi
     /// <summary>The same for tiles, as many beside each other as fit.</summary>
     /// <param name="width">How wide a tile is.</param>
     /// <param name="height">How high one is, with its name.</param>
-    public RowList Tiles(string id, int count, float width = 104, float height = 0, int gap = 10)
-    {
-        var room = (BoxOf(IdOf(id))?.Width ?? WindowSize.X) + gap;
-        return new(this, id, count, height > 0 ? height : MathF.Round(width * 0.8f) + 22, Math.Max(1, (int)(room / (width + gap))), gap, gap);
-    }
+    public RowList Tiles(string id, int count, float width = 104, float height = 0, int gap = 10) =>
+        new(this, id, count, height > 0 ? height : MathF.Round(width * 0.8f) + 22, AcrossIn(BoxOf(IdOf(id))?.Width ?? Room.X, width, gap), gap, gap, width);
 
-    /// <summary>Scrolls a list so that a row of it is in sight.</summary>
+    /// <summary>Scrolls a list so that a row of it is in sight, once it is there where it was not drawn yet.</summary>
     public void Reveal(string id, int index, float height = 0)
     {
         height = height > 0 ? height : Shades.RowHeight;
-        if (!Raw.ScrollOf(_text[IdOf(id)], out var scroll)) return;
+        if (!Raw.ScrollOf(_text[IdOf(id)], out var scroll))
+        {
+            _wanted = (id, index, height, _scope);
+            return;
+        }
         var (top, bottom, seen) = (index * height * Scale, (index + 1) * height * Scale, scroll.Viewport.Height);
         if (top < scroll.Position.Y) Raw.ScrollTo(_text[IdOf(id)], 0, top);
         else if (bottom > scroll.Position.Y + seen) Raw.ScrollTo(_text[IdOf(id)], 0, bottom - seen);
@@ -72,7 +104,7 @@ public sealed unsafe partial class PanelUi
         private int _index;
         private bool _inRow;
 
-        internal RowList(PanelUi ui, string id, int count, float height, int across, int gap, int sideGap)
+        internal RowList(PanelUi ui, string id, int count, float height, int across, int gap, int sideGap, float tileWidth = 0)
         {
             (_ui, _count, _across, _height, _sideGap) = (ui, count, across, height + gap, sideGap);
             var rows = (count + across - 1) / across;
@@ -80,6 +112,7 @@ public sealed unsafe partial class PanelUi
             if (ui.Raw.ScrollOf(ui._text[ui.IdOf(id)], out var scroll)) (first, seen) = ((int)(scroll.Position.Y / ui.Scale / _height), scroll.Viewport.Height / ui.Scale);
             first = Math.Clamp(first, 0, Math.Max(0, rows - 1));
             _rowEnd = Math.Min(rows, first + (int)MathF.Ceiling(seen / _height) + Spare);
+            ui._lists.Add(new(ui.IdOf(id), first, _rowEnd, rows, across, _height, tileWidth, sideGap));
             _list = ui.Scroll(id);
             Room(first);
             _index = first * across - 1;

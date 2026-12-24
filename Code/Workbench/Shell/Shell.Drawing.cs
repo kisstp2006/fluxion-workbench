@@ -33,12 +33,20 @@ public sealed partial class Shell
             DrawDocks(ui);
             DrawStatus(ui);
         }
-        DrawQuickList(ui);
-        DrawDialog(ui);
+        // What these show and do is others': where it throws, what it had opened is closed, and it is told.
+        Part(DrawQuickList);
+        Part(DrawDialog);
         DrawNotices(ui);
-        ui.DrawMenu();
+        Part(static ui => ui.DrawMenu());
         ui.DrawCarried();
         ui.DrawTip();
+
+        void Part(Action<PanelUi> draw)
+        {
+            var (depth, scope) = (ui.Depth, ui.ScopeNow);
+            Safely(() => draw(ui));
+            ui.CloseTo(depth, scope);
+        }
     }
 
     private void DrawTitle(PanelUi ui)
@@ -61,7 +69,11 @@ public sealed partial class Shell
                     DrawTitleTool(ui, tool, isFirst);
                     isFirst = false;
                 }
-                DrawInTitle?.Invoke(ui);
+                if (DrawInTitle is { } drawn && !Asked(() =>
+                {
+                    drawn(ui);
+                    return true;
+                })) DrawInTitle = null;
             }
         }
         DrawSearch(ui);
@@ -177,7 +189,9 @@ public sealed partial class Shell
     private void DrawStatus(PanelUi ui)
     {
         using var line = ui.Row(ui.Shades.StatusHeight, 14, 10);
-        foreach (var (keys, does) in PanelAtFront?.Hints ?? [])
+        IReadOnlyList<(string Keys, string Does)> hints = [];
+        Guarded(PanelAtFront, panel => (hints = panel.Hints).Count > 0);
+        foreach (var (keys, does) in hints)
             using (ui.Row(grow: false))
             {
                 ui.Text(keys, strong: true, size: ui.Shades.SmallTextSize);

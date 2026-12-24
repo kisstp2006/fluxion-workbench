@@ -138,7 +138,7 @@ public sealed unsafe partial class PanelUi
     /// <summary>The words of the field that is typed in, and whether it was left with them.</summary>
     private string Type(ulong number, string? hint, bool strong, bool lines, out bool ended)
     {
-        _typingSeen = true;
+        (_typingSeen, TypesLines) = (true, lines);
         var input = _text[Sub(number, InputPart)];
         var isNew = _fill is not null;
         ended = !isNew && (!Raw.IsFocused(input) || Raw.TextSubmitted(input));

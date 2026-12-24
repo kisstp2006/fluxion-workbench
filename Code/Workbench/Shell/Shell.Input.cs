@@ -21,7 +21,11 @@ public sealed partial class Shell
     private Vector2 _pointer = Nowhere;
     private bool _leftDown;
     private FrameInput _pending;
+    /// <summary>The panel that took a press, and the buttons it took and that are still down.</summary>
     private Panel? _pressedPanel;
+    private readonly HashSet<MouseButton> _taken = [];
+    /// <summary>The keys that are down, and the panels that were told so and are to be told when they come up.</summary>
+    private readonly Dictionary<Key, Panel> _keysOf = [];
     /// <summary>A key's letter comes after it; that of a key that did something is not to be typed.</summary>
     private bool _dropsLetter;
 
@@ -42,6 +46,7 @@ public sealed partial class Shell
                 Redraw();
                 break;
             case EventKind.Focus:
+                if (!happened.State.Value) LetGo();
                 Redraw();
                 break;
             case EventKind.Cursor:
@@ -86,15 +91,24 @@ public sealed partial class Shell
         // One frame answers one press or one release: the one before it is answered first.
         if (_pending.Pressed || _pending.Released || _pending.RightPressed) Lay();
         // What is typed in a field counts before what is pressed outside of it.
-        if (down && _ui.IsTyping && !_ui.IsTypingAt())
-        {
-            _ui.Raw.ClearFocus();
-            Lay();
-        }
+        if (down && !_ui.IsTypingAt()) EndTyping();
         if (down) _focused = PanelAtPointer() ?? _focused;
-        var told = Tell(new(down ? PanelInputKind.Pressed : PanelInputKind.Released, _pointer / Scale, held, button, IsDouble: isDouble));
+        var input = new PanelInput(down ? PanelInputKind.Pressed : PanelInputKind.Released, _pointer / Scale, held, button, IsDouble: isDouble);
         Redraw();
-        if (told) return;
+        if (down && Tell(input))
+        {
+            _taken.Add(button);
+            return;
+        }
+        // A button comes up where it went down: with the panel that took it, or with what it was pressed on there.
+        if (!down && _taken.Contains(button))
+        {
+            Tell(input);
+            _taken.Remove(button);
+            if (_taken.Count == 0) _pressedPanel = null;
+            return;
+        }
+        if (!down && _pressedPanel is null) Tell(input);
         if (button == MouseButton.Left)
         {
             _leftDown = down;
@@ -121,7 +135,7 @@ public sealed partial class Shell
         _dropsLetter = false;
         if (action == KeyAction.Release)
         {
-            if (_dialog is null) _ = Guarded(PanelAtFront, panel => panel.Handle(new(PanelInputKind.KeyUp, _pointer / Scale, held, Key: key)));
+            if (_keysOf.Remove(key, out var told)) Guarded(told, panel => panel.Handle(new(PanelInputKind.KeyUp, _pointer / Scale, held, Key: key)));
             return;
         }
         Redraw();
@@ -140,10 +154,15 @@ public sealed partial class Shell
         var chord = new Chord(key, held);
         // Letters alone are typed while a field takes them.
         if (_ui.IsTyping && (held & (Mods.Control | Mods.Alt)) == 0 && key is < Key.F1 or > Key.F25) return;
-        if (!_ui.IsTyping && Guarded(PanelAtFront, panel => panel.Handle(new(PanelInputKind.Key, _pointer / Scale, held, Key: key, Repeats: action == KeyAction.Repeat)))) return;
+        if (!_ui.IsTyping && PanelAtFront is { } front)
+        {
+            _keysOf[key] = front;
+            if (Guarded(front, panel => panel.Handle(new(PanelInputKind.Key, _pointer / Scale, held, Key: key, Repeats: action == KeyAction.Repeat)))) return;
+        }
         if (Keys.Map.Find(chord, [.. KeyPlaces()]) is not { } command) return;
         _dropsLetter = true;
-        if (Commands.Find(command) is { } found && Commands.StateOf(found).HasFlag(CommandState.CanRun)) Commands.Run(command);
+        EndTyping();
+        Commands.Run(command);
     }
 
     public void Typed(string letter)
@@ -176,7 +195,9 @@ public sealed partial class Shell
     private IEnumerable<string> KeyPlaces()
     {
         if (PanelAtFront is not { } front) yield break;
-        foreach (var place in front.KeyPlaces) yield return place;
+        IReadOnlyList<string> own = [];
+        Guarded(front, panel => (own = panel.KeyPlaces).Count > 0);
+        foreach (var place in own) yield return place;
         if (Editor.FindRow(front.Tab.Panel) is not { } row) yield break;
         if (row.Text("keyPlace") is { } named) yield return named;
         yield return row.Id;
@@ -212,7 +233,12 @@ public sealed partial class Shell
             }
             case Key.Enter or Key.KpEnter when _quick is null:
                 if (_ui.TypesLines && !isControl) raw.TypeText("\n"u8);
-                else raw.SubmitFocused();
+                else
+                {
+                    raw.SubmitFocused();
+                    // In a question it is the answer too, as after a name was typed.
+                    if (_dialog is not null) _pending = _pending with { Enter = true };
+                }
                 return true;
             case Key.Escape when _quick is null:
                 _pending = _pending with { Escape = true };
@@ -237,8 +263,23 @@ public sealed partial class Shell
         if (panel is null) return false;
         var taken = Guarded(panel, each => each.Handle(input));
         if (input.Kind == PanelInputKind.Pressed && taken) _pressedPanel = panel;
-        else if (input.Kind == PanelInputKind.Released) _pressedPanel = null;
         return taken;
+    }
+
+    /// <summary>What is typed in a field counts from now on, as before a command is done that reads it.</summary>
+    private void EndTyping()
+    {
+        if (!_ui.IsTyping || _isLaying) return;
+        _ui.Raw.ClearFocus();
+        Lay();
+    }
+
+    /// <summary>The window is no longer the one in front: what is still held down comes up elsewhere and is not told here.</summary>
+    private void LetGo()
+    {
+        foreach (var button in _taken.ToArray()) PointerButton(button, false);
+        if (_leftDown) PointerButton(MouseButton.Left, false);
+        foreach (var key in _keysOf.Keys.ToArray()) KeyTurned(key, KeyAction.Release);
     }
 
     private void UseCursor(Window window)

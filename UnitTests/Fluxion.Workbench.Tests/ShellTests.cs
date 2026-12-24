@@ -133,9 +133,11 @@ static class ShellTests
 
         // The list that finds: the settings are opened by their name.
         shell.KeyTurned(Fluxion.Platform.Key.P, KeyAction.Press, Mods.Control);
+        shell.KeyTurned(Fluxion.Platform.Key.P, KeyAction.Release, Mods.Control);
         shell.Frame();
         shell.Frame();
         Type("setti");
+        Check.Same(shell.QuickFound.FirstOrDefault(), "Settings", "what was typed is what is found");
         Key(Fluxion.Platform.Key.Enter);
         Check.True(shell.Layout.Find(Pages.SettingsPanel.Id) is { IsActive: true });
 

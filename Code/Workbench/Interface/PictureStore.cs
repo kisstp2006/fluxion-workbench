@@ -71,7 +71,8 @@ public sealed class PictureStore : IDisposable
 
     public void Remove(PictureId id)
     {
-        if (id.IsNone) return;
+        // Taken away twice, its number would be given to two others.
+        if (id.IsNone || _entries[id.Number].Texture.IsNone) return;
         LetGo(_entries[id.Number]);
         _entries[id.Number] = default;
         _free.Push(id.Number);

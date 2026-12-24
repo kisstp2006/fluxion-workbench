@@ -96,6 +96,7 @@ public sealed unsafe partial class PanelUi : IDisposable
         (_again, WakeAt) = (false, double.PositiveInfinity);
         (_scope, _depth) = (FirstScope, 0);
         _scrolls.Clear();
+        _lists.Clear();
         *_scrollbar = new Scrollbar
         {
             Width = 6, CornerRadius = 3, MinThumbSize = 24, ThumbColor = Of(Color.Mix(Shades.Hover, Shades.Off, 0.35f)),
@@ -103,7 +104,7 @@ public sealed unsafe partial class PanelUi : IDisposable
         if (input.Pressed) (_held, _heldAt, _pulled) = (0, input.Pointer, false);
         if (input.Down && _held != 0 && Vector2.Distance(input.Pointer, _heldAt) > DragStart) _pulled = true;
         if (input.Escape && _typing != 0) CancelTyping();
-        else if (input.Escape && !Drag.Cancel() && !CloseMenu()) ClosePopup();
+        else if (input.Escape && (Drag.Cancel() || CloseMenu() || ClosePopup())) _input = input with { Escape = false };
         if (input.Pressed) LeavePopup();
     }
 

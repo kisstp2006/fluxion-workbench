@@ -29,6 +29,11 @@ public sealed partial class Shell
     /// <summary>What a question that was left with Escape is answered with.</summary>
     public const int NoAnswer = -1;
     private const string FindCommand = "fluxion.shell.search", CommandsCommand = "fluxion.shell.commands", SettingsCommand = "fluxion.shell.settings", CloseCommand = "fluxion.shell.close-tab", NextCommand = "fluxion.shell.next-tab", PreviousCommand = "fluxion.shell.previous-tab", ReopenCommand = "fluxion.shell.reopen-tab";
+    /// <summary>The menu that has all panels and layouts; plugins may add to it.</summary>
+    public const string WindowMenu = "fluxion.window";
+    /// <summary>What stands before a row's id in the id of the command that opens that panel or takes that layout.</summary>
+    public const string PanelCommand = "fluxion.shell.panel.", LayoutCommand = "fluxion.shell.layout.";
+    private const string PanelGroup = "panels", LayoutGroup = "layouts";
     private const string QuickField = "quick.field", QuickRows = "quick.rows", CommandSign = ">";
     private const float QuickWidth = 620, QuickRow = 30, DialogTop = 0.28f, NoticeWidth = 360;
     private const int QuickShown = 12, MostFound = 200;
@@ -37,7 +42,11 @@ public sealed partial class Shell
     private const float Dimming = 0.55f;
 
     private readonly record struct Notice(string Words, NoticeKind Kind, string? Action, Action? Run, double Until);
-    private sealed record OpenDialog(Question Question, TaskCompletionSource<int> Answer);
+    private sealed record OpenDialog(Question Question, TaskCompletionSource<int> Answer)
+    {
+        /// <summary>What its fields threw; they are not drawn any more, and it can only be left.</summary>
+        public string? Fault { get; set; }
+    }
 
     private readonly List<Notice> _notices = [];
     private readonly Queue<OpenDialog> _dialogs = [];
@@ -64,6 +73,8 @@ public sealed partial class Shell
         var dialog = new OpenDialog(question, new(TaskCreationOptions.RunContinuationsAsynchronously));
         if (_dialog is null) _dialog = dialog;
         else _dialogs.Enqueue(dialog);
+        // The keys are for the question from now on, not for a field behind it.
+        EndTyping();
         CloseQuickList();
         Redraw();
         return dialog.Answer.Task;
@@ -109,6 +120,8 @@ public sealed partial class Shell
             if (_closed.TryPop(out var last)) Open(last.Panel, another: true, last.State);
         });
         AddPanel(Pages.SettingsPanel.Id, Icons.Settings, () => new Pages.SettingsPanel());
+        Commands.Following = () => PanelCommands().Concat(LayoutCommands());
+        Commands.Refresh();
 
         void GoToTab(int by)
         {
@@ -121,6 +134,17 @@ public sealed partial class Shell
 
         void Add(string id, string keys, Action run, string? icon = null) => Commands.Add(new(id, Words[id + ".title"], run) { Keys = [Chord.Parse(keys)], Icon = icon });
     }
+
+    /// <summary>One for each panel there is, so that a closed one is found again. It is ticked while it is open.</summary>
+    private IEnumerable<Command> PanelCommands() => Editor.Rows<PanelAttribute>().Select(row => new Command(PanelCommand + row.Id, row.Title(Words), () => Open(row.Id))
+    {
+        Icon = row.Icon, Order = row.Order, Menus = [WindowMenu], Group = PanelGroup, Tip = Words["fluxion.shell.a-panel"], Asked = () => CommandState.CanRun | (Layout.Of(row.Id).Any() ? CommandState.Ticked : 0),
+    });
+
+    private IEnumerable<Command> LayoutCommands() => Editor.Rows<LayoutAttribute>().Select(row => new Command(LayoutCommand + row.Id, row.Title(Words), () => UseLayout(row.Id))
+    {
+        Icon = row.Icon, Order = row.Order, Menus = [WindowMenu], Group = LayoutGroup, Tip = Words["fluxion.shell.a-layout"],
+    });
 
     // ---- The list that finds
 
@@ -144,6 +168,9 @@ public sealed partial class Shell
             _ui.Reveal(QuickRows, quick.Picked, QuickRow);
         }
     }
+
+    /// <summary>What the open list has found, the best first.</summary>
+    internal IEnumerable<string> QuickFound => _quick?.Found.Select(item => item.Title) ?? [];
 
     private void Find(QuickList quick)
     {
@@ -219,6 +246,7 @@ public sealed partial class Shell
         if (_dialog is not { } dialog) return;
         var question = dialog.Question;
         var all = new Floating { Attach = Attach.Root, ZIndex = Layer.Dialog };
+        var canAnswer = false;
         int? answer = null;
         ui.Raw.Empty(new Declaration
         {
@@ -231,21 +259,37 @@ public sealed partial class Shell
         {
             ui.Heading(question.Title);
             if (question.Text is not null) ui.Paragraph(question.Text);
-            question.Body?.Invoke(ui);
+            DrawBody(ui, dialog);
+            canAnswer = dialog.Fault is null && (question.CanAnswer is not { } can || Asked(can));
             using (ui.Row(gap: 8, right: true))
                 for (var index = 0; index < question.Answers.Count; index++)
                 {
                     var isLast = index == question.Answers.Count - 1;
                     var kind = !isLast ? ButtonKind.Plain : question.IsDanger ? ButtonKind.Danger : ButtonKind.Main;
-                    if (ui.Button($"answer.{index}", question.Answers[index], kind: kind, enabled: !isLast || question.CanAnswer?.Invoke() != false)) answer = index;
+                    if (ui.Button($"answer.{index}", question.Answers[index], kind: kind, enabled: !isLast || canAnswer)) answer = index;
                 }
         }
         if (ui.EscapePressed) answer ??= NoAnswer;
-        if (ui.EnterPressed && !question.IsDanger && question.CanAnswer?.Invoke() != false) answer ??= question.Answers.Count - 1;
+        if (ui.EnterPressed && !question.IsDanger && canAnswer) answer ??= question.Answers.Count - 1;
         if (answer is not { } given) return;
         _dialog = _dialogs.TryDequeue(out var next) ? next : null;
         ui.Again();
-        dialog.Answer.SetResult(given);
+        dialog.Answer.TrySetResult(given);
+    }
+
+    private static void DrawBody(PanelUi ui, OpenDialog dialog)
+    {
+        var (depth, scope) = (ui.Depth, ui.ScopeNow);
+        try
+        {
+            if (dialog.Fault is null) dialog.Question.Body?.Invoke(ui);
+        }
+        catch (Exception fault)
+        {
+            ui.CloseTo(depth, scope);
+            dialog.Fault = fault.Message;
+        }
+        if (dialog.Fault is not null) ui.Paragraph(dialog.Fault, ui.Shades.Fault);
     }
 
     // ---- Notices
@@ -284,7 +328,7 @@ public sealed partial class Shell
                         if (notice.Action is not null && ui.WordLink("act", notice.Action))
                         {
                             _notices.RemoveAt(index--);
-                            notice.Run?.Invoke();
+                            Safely(() => notice.Run?.Invoke());
                             continue;
                         }
                     }

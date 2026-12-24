@@ -204,11 +204,13 @@ public sealed unsafe partial class PanelUi
         Again();
     }
 
-    public void ClosePopup()
+    /// <returns>Whether one was open.</returns>
+    public bool ClosePopup()
     {
-        if (_popup == 0) return;
+        if (_popup == 0) return false;
         _popup = 0;
         Again();
+        return true;
     }
 
     /// <summary>A box below a thing while that is open: <c>using var box = ui.Popup("filter", 200); if (box is { } …)</c>.</summary>

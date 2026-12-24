@@ -35,6 +35,7 @@ public sealed partial class Shell : IDisposable
     private readonly PanelUi _ui;
     private readonly Stopwatch _clock = Stopwatch.StartNew();
     private readonly string? _layoutFile;
+    private readonly RowFiles _files;
     private double _lastFrame;
     private uint _width, _height;
     private float _screenScale = 1;
@@ -71,7 +72,7 @@ public sealed partial class Shell : IDisposable
         // The words are read at the start, before there are settings: their file is asked for the language alone.
         var language = InUserFolder(SettingsFile) is { } file ? new SettingFile(file).Values.GetValueOrDefault(LanguageSetting)?.ToString() : null;
         Plugins = PluginHost.Start(options.Plugins with { Language = language ?? options.Plugins.Language, Folders = [new(basics, FromSource: false, Ours: true), .. options.Plugins.Folders] });
-        var files = new RowFiles(Plugins);
+        var files = _files = new RowFiles(Plugins);
         Settings = new(InUserFolder(SettingsFile));
         Settings.Refresh(Plugins.Context, files, Words);
         Looks = new(Plugins.Context, files, Settings);
@@ -84,6 +85,7 @@ public sealed partial class Shell : IDisposable
         UseTheme();
 
         Looks.Changed += UseTheme;
+        Settings.Changed += _ => Redraw();
         Settings.FileTouched += Redraw;
         Layout.Changed += NoteLayout;
         Commands.Failed += (command, fault) => Notify(Words.Say("fluxion.shell.failed", ("what", command.Title), ("why", fault.Message)), NoticeKind.Fault);
@@ -93,6 +95,10 @@ public sealed partial class Shell : IDisposable
         {
             // The last change is that all of them go.
             if (_disposed) return;
+            // What is open may hold on to the code of the plugin that goes.
+            CloseQuickList();
+            _ui.CloseMenu();
+            Drag.Cancel();
             Settings.Refresh(Plugins.Context, files, Words);
             Looks.Refresh();
             Commands.Refresh();
@@ -159,7 +165,8 @@ public sealed partial class Shell : IDisposable
     /// <summary>Closes the window, unless <see cref="Closing"/> keeps it open.</summary>
     public void Close()
     {
-        if (Closing?.Invoke() == false) return;
+        EndTyping();
+        if (Closing is { } mayClose && Asked(() => !mayClose())) return;
         _isClosing = true;
         _platform?.Post();
     }
@@ -168,7 +175,9 @@ public sealed partial class Shell : IDisposable
     internal void Step()
     {
         _platform!.PumpWait(WaitTime());
-        while (_platform.Poll(out var happened)) Take(happened);
+        while (_platform.Poll(out var happened))
+            try { Take(happened); }
+            catch (Exception fault) { Failed(fault); }
         _thread.Work(Failed);
         if (Settings.ReadChanges()) _needsFrame = true;
         if (Now >= _ui.WakeAt) _needsFrame = true;
@@ -258,24 +267,67 @@ public sealed partial class Shell : IDisposable
 
     private void Failed(Exception fault) => Notify(fault.Message, NoticeKind.Fault);
 
+    /// <summary>Does something that is not the shell's own. What it throws is told of, and the window goes on.</summary>
+    private void Safely(Action act)
+    {
+        try { act(); }
+        catch (Exception fault) { Failed(fault); }
+    }
+
+    /// <summary>The same for a question, whose answer is no where it throws.</summary>
+    private bool Asked(Func<bool> ask)
+    {
+        var answer = false;
+        Safely(() => answer = ask());
+        return answer;
+    }
+
     private string? InUserFolder(string file) => _options.UserFolder is { } folder ? Path.Combine(folder, file) : null;
 
     private DockLayout FirstLayout(RowFiles files)
     {
         try
         {
-            if (_layoutFile is not null && File.Exists(_layoutFile)) return DockLayout.FromJson(File.ReadAllText(_layoutFile));
+            if (_layoutFile is not null && WholeFile.Read(_layoutFile) is { Length: > 0 } text) return DockLayout.FromJson(text);
         }
-        catch (Exception error) when (error is FormatException or IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
+        catch (Exception error) when (IsOfFile(error))
         {
-            // A layout is quickly made again: the first one does for it.
+            // The first layout does for it until the person has made another; theirs is kept beside it.
+            if (error is not IOException) Safely(() => WholeFile.PutAside(_layoutFile!));
         }
-        return Editor.FindRow(_options.Layout) is { } row && files.PathOf(row) is { } file ? DockLayout.FromJson(File.ReadAllText(file)) : new();
+        return LayoutOf(_options.Layout, files) ?? new();
     }
 
-    /// <summary>Takes another layout, as one of the plugins' by its row's id.</summary>
+    private static bool IsOfFile(Exception error) => error is FormatException or IOException or UnauthorizedAccessException or System.Text.Json.JsonException;
+
+    /// <summary>The layout a plugin's row names; null where there is none or it cannot be read, which is then told.</summary>
+    private DockLayout? LayoutOf(string id, RowFiles files)
+    {
+        try { return Editor.FindRow(id) is { } row && files.PathOf(row) is { } file ? DockLayout.FromJson(File.ReadAllText(file)) : null; }
+        catch (Exception error) when (IsOfFile(error))
+        {
+            Failed(error);
+            return null;
+        }
+    }
+
+    /// <summary>Takes the layout of a plugin's row, by its whole id.</summary>
+    /// <returns>Whether there is one that can be read.</returns>
+    public bool UseLayout(string id)
+    {
+        if (LayoutOf(id, _files) is not { } layout) return false;
+        UseLayout(layout);
+        return true;
+    }
+
+    /// <summary>Takes another layout. Panels that are in it too show what they showed; the others are let go of.</summary>
     public void UseLayout(DockLayout layout)
     {
+        EndTyping();
+        KeepStates();
+        foreach (var tab in layout.Tabs)
+            if (tab.State is null) tab.State = Layout.Of(tab.Panel).FirstOrDefault()?.State;
+        DropPanels(of: null);
         Layout.Changed -= NoteLayout;
         Layout = layout;
         Layout.Changed += NoteLayout;
@@ -284,25 +336,34 @@ public sealed partial class Shell : IDisposable
 
     private void NoteLayout()
     {
-        _layoutChanged = true;
+        (_layoutChanged, _arrangementIsOld) = (true, true);
         Redraw();
     }
 
     private void SaveLayout()
     {
         _layoutChanged = false;
-        if (_layoutFile is null) return;
-        foreach (var (tab, open) in _panels)
-            if (open.Panel?.Save() is { } state) tab.State = state;
-        Directory.CreateDirectory(Path.GetDirectoryName(_layoutFile)!);
-        File.WriteAllText(_layoutFile, Layout.ToJson());
+        if (_layoutFile is not { } file) return;
+        KeepStates();
+        Safely(() => WholeFile.Write(file, Layout.ToJson()));
     }
+
+    /// <summary>Has every panel say what it needs to be made anew as it is.</summary>
+    private void KeepStates()
+    {
+        foreach (var open in _panels.Values) KeepState(open.Panel);
+    }
+
+    private void KeepState(Panel? panel) => Guarded(panel, each => (each.Tab.State = each.Save() ?? each.Tab.State) is not null);
 
     public void Dispose()
     {
         if (_disposed) return;
         _disposed = true;
         DropPanels(of: null);
+        // Who still waits for an answer gets none, so that nothing is left hanging.
+        _dialog?.Answer.TrySetResult(NoAnswer);
+        foreach (var waiting in _dialogs) waiting.Answer.TrySetResult(NoAnswer);
         Plugins.Dispose();
         Settings.Dispose();
         _surface.Dispose();

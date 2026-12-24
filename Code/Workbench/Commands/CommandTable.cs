@@ -21,6 +21,9 @@ public sealed class CommandTable
 
     public IReadOnlyCollection<Command> All => _all.Values;
 
+    /// <summary>Gives commands that follow from what there is, as one for each panel. Asked at each <see cref="Refresh"/>.</summary>
+    internal Func<IEnumerable<Command>>? Following { get; set; }
+
     /// <summary>Raised when there are others, so that keys and menus are made anew.</summary>
     public event Action? Changed;
 
@@ -82,6 +85,7 @@ public sealed class CommandTable
             if (row.Text("command") is { } command) states.TryAdd(Whole(row, command), row);
         var all = new Dictionary<string, Command>();
         foreach (var row in _editor.Rows<CommandAttribute>()) all[row.Id] = Of(row, states.GetValueOrDefault(row.Id), words);
+        foreach (var command in Following?.Invoke() ?? []) all[command.Id] = command;
         foreach (var command in _added.Values) all[command.Id] = command;
         _all = all;
         Changed?.Invoke();

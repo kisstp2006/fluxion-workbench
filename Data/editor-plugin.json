@@ -17,6 +17,8 @@
     { "kind": "layout", "id": "build", "file": "Layouts/build.json", "icon": "cube", "order": "1" },
     { "kind": "layout", "id": "paint", "file": "Layouts/paint.json", "icon": "pen", "order": "2" },
 
+    { "kind": "menu", "id": "window", "in": "bar", "order": "80" },
+
     { "kind": "settingPage", "id": "look", "order": "1" },
     { "kind": "setting", "id": "look.theme", "of": "Text", "default": "fluxion.dark", "page": "look", "order": "1" },
     { "kind": "setting", "id": "look.accent", "of": "Text", "default": "", "page": "look", "order": "2" },
