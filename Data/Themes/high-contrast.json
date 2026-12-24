@@ -5,7 +5,7 @@
   "colours": {
     "around": "#000000", "window": "#000000", "field": "#000000", "panel": "#000000", "menu": "#000000", "raised": "#1C1C1C", "hover": "#2A2A2A", "pressed": "#101010",
     "picked.away": "#2A2A2A", "line": "#8E8E8E", "picked": "#003B38", "picked.hover": "#004D49",
-    "text": "#FFFFFF", "quiet": "#DADADA", "off": "#A0A0A0", "edge": "#C8C8C8", "plate": "#000000F2"
+    "text": "#FFFFFF", "quiet": "#DADADA", "off": "#A0A0A0", "edge": "#C8C8C8", "plate": "#000000F2", "compass": "#000000F2"
   },
   // Each field shows where it begins and ends.
   "sizes": { "field.edge": 1 }

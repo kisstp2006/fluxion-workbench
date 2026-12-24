@@ -12,16 +12,16 @@
       "fluxion.scene.delete": ["X", "Delete"],
       "fluxion.scene.pick-all": "A",
       "fluxion.scene.pick-none": "Alt+A",
-      "fluxion.scene.hide": "H"
-    },
-    "view": {
+      "fluxion.scene.hide": "H",
       "fluxion.view.pick": "W",
       "fluxion.view.move": "G",
       "fluxion.view.turn": "R",
       "fluxion.view.scale": "S",
       "fluxion.view.frame": "NumDecimal",
       "fluxion.view.origin": ".",
-      "fluxion.view.space": ",",
+      "fluxion.view.space": ","
+    },
+    "view": {
       "fluxion.view.turn-about": "MiddleDrag",
       "fluxion.view.slide": "Shift+MiddleDrag",
       "fluxion.view.fly": "Shift+RightDrag"

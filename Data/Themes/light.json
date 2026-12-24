@@ -9,6 +9,6 @@
     "text": "#1C1C1C", "quiet": "#565656", "off": "#767676", "edge": "#6E6E6E",
     "done": "#456B00", "warning": "#805300", "fault": "#B3261E", "prefab": "#3A50C2", "copy": "#8A3AA3", "folder": "#6E5A1E",
     "family.picture": "#3F7A3F", "family.model": "#8A5F1E", "family.material": "#A8456F", "family.sound": "#23708A", "family.animation": "#7B3FA0", "family.scene": "#8A8A8A",
-    "x": "#B3261E", "y": "#456B00", "z": "#2458B8", "w": "#8A3AA3", "plate": "#FFFFFFE0", "shadow": "#00000040"
+    "x": "#B3261E", "y": "#456B00", "z": "#2458B8", "w": "#8A3AA3", "plate": "#FFFFFFE0", "compass": "#FFFFFF8C", "shadow": "#00000040"
   }
 }

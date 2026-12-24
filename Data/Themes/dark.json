@@ -38,6 +38,7 @@
     "z": "#7FB4FF",
     "w": "#F2BDF7",
     "plate": "#121212D9",
+    "compass": "#1212128C",
     "shadow": "#00000080"
   },
   "tinted": ["around", "window", "field", "panel", "menu", "raised", "hover", "pressed", "picked.away", "line"],

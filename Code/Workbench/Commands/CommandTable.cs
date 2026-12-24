@@ -45,10 +45,13 @@ public sealed class CommandTable
         try { return command.Asked(); }
         catch (Exception error)
         {
-            Failed?.Invoke(command, error);
+            if (_unsure.Add(command.Id)) Failed?.Invoke(command, error);
             return CommandState.CannotRun;
         }
     }
+
+    /// <summary>Those whose state could not be asked. Menus ask in every frame, and the person is told once.</summary>
+    private readonly HashSet<string> _unsure = [];
 
     /// <summary>Whether a menu is put away for now: a <see cref="CommandStateAttribute"/> can name one too.</summary>
     public bool IsMenuHidden(string menu)
@@ -111,6 +114,7 @@ public sealed class CommandTable
         foreach (var command in Following?.Invoke() ?? []) all[command.Id] = command;
         foreach (var command in _added.Values) all[command.Id] = command;
         _all = all;
+        _unsure.IntersectWith(all.Keys);
         _menus = states.Where(state => !all.ContainsKey(state.Key)).ToDictionary(state => state.Key, state => (state.Value, (Func<CommandState>?)null));
         Changed?.Invoke();
     }

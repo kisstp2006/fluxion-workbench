@@ -7,13 +7,6 @@ using Fluxion.Workbench;
 
 namespace Fluxion.Editor.Api;
 
-/// <summary>Several files that are dragged at once; one alone is dragged as its <see cref="AssetEntry"/>.</summary>
-public sealed record DraggedAssets(IReadOnlyList<AssetEntry> Assets)
-{
-    /// <summary>What is carried, however many they are; none where it is something else.</summary>
-    public static IReadOnlyList<AssetEntry> In(object? payload) => payload switch { AssetEntry one => [one], DraggedAssets several => several.Assets, _ => [] };
-}
-
 /// <summary>What the project's files become in a scene, wherever they are dropped: in a view, in the tree or in the inspector. A row of
 /// <see cref="DroppedAsAttribute"/> says it for a kind of file, and a file of code gives a thing the scripts and components that are
 /// written in it.</summary>

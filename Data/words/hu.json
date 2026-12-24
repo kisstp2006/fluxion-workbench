@@ -92,5 +92,6 @@
   "shell.color.blue": "Kék",
   "shell.color.yellow": "Sárga",
   "shell.color.cyan": "Türkiz",
-  "shell.color.magenta": "Bíbor"
+  "shell.color.magenta": "Bíbor",
+  "shell.one-file": "Ide csak egy fájl fér."
 }

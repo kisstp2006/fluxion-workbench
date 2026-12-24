@@ -92,5 +92,6 @@
   "shell.color.blue": "Blue",
   "shell.color.yellow": "Yellow",
   "shell.color.cyan": "Cyan",
-  "shell.color.magenta": "Magenta"
+  "shell.color.magenta": "Magenta",
+  "shell.one-file": "Only one file fits here."
 }

@@ -14,7 +14,7 @@ public readonly record struct NumberLook
     public double? Most { get; init; }
     /// <summary>What it goes by; 1 makes it whole.</summary>
     public double Step { get; init; }
-    /// <summary>The digits after the point; as many as are needed, up to three, where it is left out.</summary>
+    /// <summary>The digits after the point; as many as are needed, up to three, or two for degrees, where it is left out.</summary>
     public int? Places { get; init; }
     /// <summary>How much a pixel of dragging is; by its size and range where it is 0.</summary>
     public double Speed { get; init; }
@@ -86,7 +86,8 @@ public sealed unsafe partial class PanelUi
             if (isTyping)
             {
                 var typed = Type(id, null, false, false, out var ended);
-                if (ended && TypedNumber.Read(typed) is { } number) (value, MovedBy) = (look.Held(number), null);
+                // One that was only gone through keeps the digits that are not shown.
+                if (ended && (look.Mixed || typed != TextOf(before, look, plain: true)) && TypedNumber.Read(typed) is { } number) (value, MovedBy) = (look.Held(number), null);
                 if (ended && look.Mixed && typed.Length > 0 && value == before) return true;
             }
             else Fitting(look.Mixed ? MixedMark : letter is null ? TextOf(value, look) : TextOf(value, look) + Behind(look.Unit), look.ReadOnly || look.Mixed ? Shades.Quiet : Shades.Text);
@@ -239,7 +240,7 @@ public sealed unsafe partial class PanelUi
     /// <param name="plain">As it is typed, without its unit and with an ordinary minus.</param>
     private string TextOf(double value, in NumberLook look, bool plain = false)
     {
-        var text = look.Places is { } places ? value.ToString("F" + places, CultureInfo.InvariantCulture) : value.ToString("0.###", CultureInfo.InvariantCulture);
+        var text = value.ToString(look.Places is { } places ? "F" + places : look.Unit == "°" ? "0.##" : "0.###", CultureInfo.InvariantCulture);
         if (text is "-0") text = "0";
         text = text.Replace(Point, DecimalSign);
         return plain ? text : text.Replace('-', '−');
