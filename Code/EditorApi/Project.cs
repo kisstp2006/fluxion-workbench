@@ -82,9 +82,9 @@ public sealed class AssetKindAttribute(string id, string endings) : Plugins.Kern
 }
 
 /// <summary>On a class that is an <see cref="IThumbnail"/>: makes the small pictures of a kind of asset.</summary>
-public sealed class ThumbnailAttribute(string kind) : Plugins.Kernel.RowAttribute("")
+public sealed class ThumbnailAttribute(string assetKind) : Plugins.Kernel.RowAttribute("")
 {
-    public string Kind { get; } = kind;
+    public string AssetKind { get; } = assetKind;
 }
 
 public interface IThumbnail
