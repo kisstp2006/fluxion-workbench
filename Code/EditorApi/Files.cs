@@ -9,6 +9,9 @@ public interface ICodeEditor
 {
     /// <summary>Shows a file at a line. Where there is no such editor the system opens it, and what fails is told.</summary>
     void Open(TextPlace place);
+
+    /// <summary>Opens all of the project's code there, as its solution.</summary>
+    void OpenSolution() { }
 }
 
 /// <summary>On any class of the plugin, or on a card: an editor for code that may be on the computer.
@@ -22,6 +25,9 @@ public sealed class CodeEditorAttribute(string id, string programs, string argum
 {
     public string Programs { get; } = programs;
     public string Arguments { get; } = arguments;
+    /// <summary>What it is started with to open all of the project's code: <c>{solution}</c> is its solution, <c>{folder}</c> its folder, both
+    /// put in in quotes. <c>{solution}</c> alone where it is left out.</summary>
+    public string? Solution { get; set; }
 }
 
 /// <summary>What was chosen for a field that takes an asset.</summary>
@@ -36,6 +42,7 @@ public interface IAssetPicker
     /// <param name="type">Which assets fit: a field's <c>Of</c>. All where it is null.</param>
     /// <param name="now">The one the field has.</param>
     /// <param name="mayBeNone">Whether nothing can be chosen too.</param>
+    /// <param name="endings">The endings of files that fit, with a comma between each (<see cref="FieldHints.AssetFilter"/>); all where it is null.</param>
     /// <returns>Null where the person left it as it was.</returns>
-    Task<AssetChoice?> Ask(string title, string? type, AssetId now = default, bool mayBeNone = true);
+    Task<AssetChoice?> Ask(string title, string? type, AssetId now = default, bool mayBeNone = true, string? endings = null);
 }

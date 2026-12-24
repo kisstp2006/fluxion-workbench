@@ -18,7 +18,7 @@ static class ShellTests
         public bool On;
         public int Chosen, Clicks, Taken, Drawn;
         public bool Throws;
-        public string Dropped = "";
+        public string Dropped = "", Files = "";
 
         public override void Draw(PanelUi ui)
         {
@@ -35,6 +35,7 @@ static class ShellTests
                 ui.Drags("thing", () => "thing", "Thing");
                 using (ui.Row(width: 200)) ui.Link("link", null);
                 if (ui.Drops<string>("link", out var dropped)) Dropped = dropped;
+                if (ui.Drops<FilesDropped>("link", out var files)) Files = $"{files.Files.Count} {files.At == ui.Pointer}";
                 foreach (var index in ui.Rows("many", 10_000))
                     using (ui.ListRow($"row{index}")) Taken = Math.Max(Taken, index);
             }
@@ -99,6 +100,18 @@ static class ShellTests
         Drag(panel.Middle(shell.Ui, "thing"), panel.Middle(shell.Ui, "link") - panel.Middle(shell.Ui, "thing"));
         Check.Same(panel.Dropped, "thing");
 
+        // Files from outside go to what is under the pointer that takes them; else the program is told.
+        FilesDropped? left = null;
+        shell.Dropped += files => left = files;
+        var link = panel.Middle(shell.Ui, "link");
+        shell.PointerMoved(1, 1);
+        shell.DropFiles(["one.png", "two.png"], link.X, link.Y);
+        Check.True(panel.Files == "2 True" && left is null, panel.Files);
+        shell.DropFiles(["one.png"], 500, 690);
+        Check.True(panel.Files == "2 True" && left is { Files: ["one.png"], At: { X: 500, Y: 690 } });
+        shell.Frame();
+        shell.Frame();
+
         // Where nothing happens nothing is to be drawn.
         Check.True(!shell.WantsFrame);
 
@@ -120,6 +133,20 @@ static class ShellTests
         shell.Frame();
         Check.True(!panel.Throws || shell.Panels.Contains(panel));
         panel.Throws = false;
+
+        // Work that goes on is listed until it ends, says how far it is, and is stopped.
+        var began = new TaskCompletionSource();
+        var works = shell.Editor.Run("Works", async (progress, stop) =>
+        {
+            progress.Report(new(0.5f, "half"));
+            began.SetResult();
+            await Task.Delay(Timeout.Infinite, stop);
+        });
+        Check.True(began.Task.Wait(1000) && shell.Running.All is [{ Title: "Works", Progress: { Part: 0.5f, What: "half" }, IsStopping: false }]);
+        shell.Running.All[0].Stop();
+        Check.True(SpinWait.SpinUntil(() => { shell.Turn(); return shell.Running.All.Count == 0; }, 1000) && works.IsCanceled);
+        var fails = shell.Editor.Run("Fails", (_, _) => throw new IOException("on purpose"));
+        Check.True(SpinWait.SpinUntil(() => { shell.Turn(); return shell.Running.All.Count == 0; }, 1000) && fails.Exception?.InnerException is IOException);
 
         // A question waits for its answer; Escape is none.
         var answer = shell.Ask(new("Sure?", null, "No", "Yes"));

@@ -84,6 +84,7 @@ public sealed partial class Shell : IDisposable
         }
         // Plugins are started with work handed to this thread, whichever theirs is.
         SynchronizationContext.SetSynchronizationContext(_thread);
+        Running = new(Post, Redraw, () => Now);
         _surface = new(Graphics, _fonts, Drag);
         _ui = _surface.Panel;
 
@@ -135,6 +136,7 @@ public sealed partial class Shell : IDisposable
         Plugins.Context.Add("service", "commands", Commands);
         Plugins.Context.Add("service", "keys", Keys);
         Plugins.Context.Add("service", "looks", Looks);
+        Plugins.Context.Add("service", "running-work", Running);
     }
 
     /// <summary>What the pictures are drawn with, for views that draw into textures of their own.</summary>
@@ -150,6 +152,8 @@ public sealed partial class Shell : IDisposable
     /// <summary>The layouts the person keeps under names of their own.</summary>
     public OwnLayouts OwnLayouts { get; }
     public DragDrop Drag { get; } = new();
+    /// <summary>What goes on beside the window.</summary>
+    public RunningWork Running { get; }
     public PictureStore Pictures => _surface.Panel.Pictures;
     /// <summary>What the title says beside the program's name, as the project's.</summary>
     public string? Subtitle { get; set; }

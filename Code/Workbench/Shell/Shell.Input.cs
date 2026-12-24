@@ -66,8 +66,7 @@ public sealed partial class Shell
                 Typed(new Rune(happened.Character.Codepoint).ToString());
                 break;
             case EventKind.Drop:
-                Dropped?.Invoke([.. happened.Paths.ToArray()]);
-                Redraw();
+                DropFiles([.. happened.Paths.ToArray()], (float)happened.Paths.X, (float)happened.Paths.Y);
                 break;
             case EventKind.FileDialog when happened.Paths.Dialog == _askedFiles.Dialog && _askedFiles.Answer is { } asked:
                 _askedFiles = default;
@@ -77,8 +76,29 @@ public sealed partial class Shell
         }
     }
 
-    /// <summary>Files were dropped on the window from outside; where is what <see cref="PanelUi.Pointer"/> says.</summary>
-    public event Action<IReadOnlyList<string>>? Dropped;
+    /// <summary>Files were dropped on the window from outside, and nothing under the pointer took them. A row, a tile or a view takes them
+    /// with <c>ui.Drops&lt;FilesDropped&gt;(…)</c>, as it takes what is carried within the window.</summary>
+    public event Action<FilesDropped>? Dropped;
+
+    /// <summary>What the window does when files are dropped on it: the pointer is there from then on, as while they were carried over it nothing
+    /// was told of it.</summary>
+    /// <param name="x">In pixels, as <see cref="PointerMoved"/>.</param>
+    public void DropFiles(IReadOnlyList<string> files, float x, float y)
+    {
+        PointerMoved(x, y);
+        // A question is answered first.
+        if (files.Count == 0 || _dialog is not null) return;
+        if (_pending.Pressed || _pending.Released || _pending.RightPressed) Lay();
+        EndTyping();
+        var dropped = new FilesDropped(files, _pointer / Scale);
+        _focused = PanelAtPointer() ?? _focused;
+        Drag.Start(dropped, "");
+        _pending = _pending with { Released = true };
+        // The first frame lays out what the pointer is over, and hands it to that.
+        Lay();
+        Redraw();
+        if (!Drag.WasTaken) Safely(() => Dropped?.Invoke(dropped));
+    }
 
     /// <summary>The text others can paste. Without a window it is the shell's own.</summary>
     public string Clipboard

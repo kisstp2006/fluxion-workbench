@@ -16,6 +16,10 @@ public sealed partial class Shell
     private const string SearchId = "title.search", MenusId = "title.menus", ToolsId = "title.tools", ButtonsId = "title.buttons";
     private const float SearchWidth = 400, WindowButtonWidth = 46, TitleGap = 26, LogoHeight = 20;
     private const int BodyPadding = 4;
+    private const string RunningId = "status.running";
+    /// <summary>In seconds: how long work goes on before it is shown, and how often it is drawn at least.</summary>
+    private const double RunningShownAfter = 0.3, RunningShownEach = 0.4;
+    private const float RunningBarWidth = 90, RunningBarHeight = 4;
 
     private readonly Dictionary<string, Func<string?>?> _status = [];
 
@@ -203,7 +207,42 @@ public sealed partial class Shell
             }
         foreach (var row in Editor.Rows<StatusAttribute>().OrderBy(row => row.Order).Where(row => !row.Yes("atRight"))) DrawStatusPart(ui, row);
         ui.Spring();
+        DrawRunning(ui);
         foreach (var row in Editor.Rows<StatusAttribute>().OrderBy(row => row.Order).Where(row => row.Yes("atRight"))) DrawStatusPart(ui, row);
+    }
+
+    /// <summary>What goes on beside the window: the oldest, and the others in a list that opens over it.</summary>
+    private void DrawRunning(PanelUi ui)
+    {
+        if (Running.All.Count == 0) return;
+        ui.Wake(RunningShownEach);
+        // What is over at once is not worth a flicker.
+        var shown = Running.All.Where(item => ui.Now - item.Began >= RunningShownAfter).ToArray();
+        if (shown.Length == 0) return;
+        using (ui.Row(grow: false, gap: 8)) DrawRunning(ui, shown[0], 0);
+        if (shown.Length == 1) return;
+        using (ui.Row(grow: false))
+            if (ui.WordLink(RunningId, $"+{shown.Length - 1}")) ui.TogglePopup(RunningId);
+        using var box = ui.Popup(RunningId, 0, 10);
+        if (box is null) return;
+        for (var index = 0; index < shown.Length; index++)
+            using (ui.Row(ui.Shades.RowHeight, 8)) DrawRunning(ui, shown[index], index + 1);
+    }
+
+    private void DrawRunning(PanelUi ui, WorkItem item, int place)
+    {
+        var small = ui.Shades.SmallTextSize;
+        var (part, what) = item.Progress;
+        ui.Text(item.IsStopping ? Words.Say("fluxion.shell.stopping", ("what", item.Title)) : item.Title, ui.Shades.Quiet, size: small);
+        if (!string.IsNullOrEmpty(what) && !item.IsStopping) ui.Text(what, ui.Shades.Off, size: small);
+        if (part >= 0)
+        {
+            part = Math.Min(part, 1);
+            using (ui.Row(RunningBarHeight, 0, 0, ui.Shades.Hover, grow: false, width: RunningBarWidth, round: RunningBarHeight / 2))
+                using (ui.Row(RunningBarHeight, 0, 0, ui.Shades.Accent, grow: false, width: Math.Max(RunningBarHeight, RunningBarWidth * part), round: RunningBarHeight / 2)) { }
+            ui.Text($"{(int)(part * 100)} %", ui.Shades.Quiet, size: small);
+        }
+        if (!item.IsStopping && ui.Mark($"running.stop.{place}", Icons.Cross, ui.Shades.Quiet, Words["fluxion.shell.stop"], 14)) item.Stop();
     }
 
     private void DrawStatusPart(PanelUi ui, PluginRow row)

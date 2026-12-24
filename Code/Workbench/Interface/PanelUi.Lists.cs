@@ -182,7 +182,7 @@ public sealed unsafe partial class PanelUi
             return false;
         }
         dropped = payload;
-        Drag.Cancel();
+        Drag.Take();
         Again();
         return true;
     }

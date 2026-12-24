@@ -28,6 +28,38 @@ public interface IProject
     event Action? Changed;
 }
 
+/// <summary>Whether the code of the open project may run on this computer: a project from somebody else can do what its author wants as
+/// soon as it is compiled. A person is asked once for each folder, and the answer is kept with their own settings. Service.</summary>
+public interface ITrust
+{
+    /// <summary>Whether it was said that the open project may; nobody is asked by this.</summary>
+    bool IsTrusted { get; }
+
+    /// <summary>Asks the person where they were not asked yet; all who ask meanwhile share one question. One who said no is asked again,
+    /// so ask only where they just wanted something that needs it, or at the opening of the project.</summary>
+    Task<bool> Ask();
+
+    /// <summary>Trusts a folder without a question, as a project the editor just made.</summary>
+    /// <param name="keep">Whether also from now on, and not only while the program runs.</param>
+    void Trust(string folder, bool keep = true);
+
+    event Action? Changed;
+}
+
+/// <summary>How far the description of the code is.</summary>
+public enum CodeState
+{
+    /// <summary>There is no code, or nobody began.</summary>
+    None,
+    /// <summary>The person did not say that the project's code may run (<see cref="ITrust"/>).</summary>
+    NotTrusted,
+    /// <summary>It is being compiled and described. <see cref="ICode.Description"/> is the last good one meanwhile.</summary>
+    Working,
+    Ready,
+    /// <summary>It does not compile, or could not be described: <see cref="IProblems"/> has why. The last good description stays.</summary>
+    Failed,
+}
+
 /// <summary>What the project's code has: its components and scripts with their fields, without any of it being loaded. Service.</summary>
 public interface ICode
 {
@@ -35,6 +67,11 @@ public interface ICode
     CodeDescription? Description { get; }
     /// <summary>It is being compiled and described just now.</summary>
     bool IsWorking { get; }
+    CodeState State => IsWorking ? CodeState.Working : Description is null ? CodeState.None : CodeState.Ready;
+    /// <summary>Where in the project's code a component or script is written, or a field of it; null where that is not known, as for what
+    /// is from an engine's plugin.</summary>
+    /// <param name="field">The field's name in code.</param>
+    TextPlace? PlaceOf(string part, string? field = null) => null;
     /// <summary>A component or script by the name a scene gives it, by a former name too; null where the code has none.</summary>
     PartDescription? Find(string part);
     event Action? Changed;
@@ -49,6 +86,23 @@ public sealed record AssetEntry(AssetId Id, string Kind, string Path, string? Pa
     public string Name => Part ?? System.IO.Path.GetFileNameWithoutExtension(Path);
 }
 
+/// <summary>How a file names an asset.</summary>
+public enum AssetUseKind
+{
+    /// <summary>By its UUID in a scene, a prefab or settings.</summary>
+    Link,
+    /// <summary>By its path, as a font of a page or a style.</summary>
+    Path,
+    /// <summary>In the project's code.</summary>
+    Code,
+}
+
+/// <summary>A place where an asset is named.</summary>
+/// <param name="File">The file that names it, from the project's folder.</param>
+/// <param name="Asset">What it names.</param>
+/// <param name="Line">Counted from 1; 0 where it is not known.</param>
+public readonly record struct AssetUse(string File, AssetId Asset, AssetUseKind Kind, int Line = 0);
+
 /// <summary>The project's files by their UUIDs. Service.</summary>
 public interface IAssets
 {
@@ -61,12 +115,66 @@ public interface IAssets
     /// <param name="type">A field's <see cref="FieldDescription.Of"/>.</param>
     bool Fits(AssetEntry asset, string type);
 
+    /// <summary>Whether a field takes that asset: its type does, and the file has one of the endings the field asks for
+    /// (<see cref="FieldHints.AssetFilter"/>).</summary>
+    bool Fits(AssetEntry asset, FieldDescription field) => (field.Of is not { } type || Fits(asset, type)) && FieldHints.HasEnding(asset.Path, FieldHints.AssetFilter(field));
+
+    /// <summary>The assets a file names.</summary>
+    IReadOnlyList<AssetUse> Uses(AssetId id) => [];
+    /// <summary>Where an asset is named, for it to be told before it is deleted. They are looked for beside the window, and
+    /// <see cref="Changed"/> is raised when more are known.</summary>
+    IReadOnlyList<AssetUse> UsedBy(AssetId id) => [];
+
     /// <summary>A small picture of it. One that is not made yet is <see cref="PictureId.IsNone"/>, and <see cref="Changed"/> is
     /// raised when it is.</summary>
     PictureId PictureOf(AssetId id);
 
     /// <summary>Files came, went or have other contents: which, or null where it may be all.</summary>
     event Action<IReadOnlyCollection<AssetId>?>? Changed;
+}
+
+/// <summary>What the attributes of a field in code ask of the row that shows it, beside its shape.</summary>
+public static class FieldHints
+{
+    /// <summary>The endings of files a field takes, with a comma between each: <c>png,jpg</c>; null where it takes all.</summary>
+    public static string? AssetFilter(FieldDescription field) => field.Hints?.GetValueOrDefault("assetFilter")?.ToString();
+
+    /// <summary>Whether a file has one of the endings, with or without their points.</summary>
+    public static bool HasEnding(string path, string? endings) => string.IsNullOrWhiteSpace(endings)
+        || endings.Split([',', ' ', ';'], StringSplitOptions.RemoveEmptyEntries).Any(ending => path.EndsWith("." + ending.TrimStart('*', '.'), StringComparison.OrdinalIgnoreCase));
+}
+
+/// <summary>The panel of the project's files. Service.</summary>
+public interface IFiles
+{
+    /// <summary>The folder that is shown, from the project's, with <c>/</c>; empty for the project itself. New files go there.</summary>
+    string Folder { get; }
+    /// <summary>The files and folders that are picked there, from the project's folder.</summary>
+    IReadOnlyList<string> Picked { get; }
+
+    /// <summary>Goes to a file and picks it, and brings the panel to the front.</summary>
+    void Show(string path);
+
+    /// <summary>Copies files and folders from anywhere on the computer into the project. A name that is taken gets a number.</summary>
+    /// <param name="folder">Where they go, from the project's folder; the shown one where it is left out.</param>
+    /// <returns>The assets that came of them.</returns>
+    Task<IReadOnlyList<AssetEntry>> CopyIn(IReadOnlyList<string> files, string? folder = null);
+
+    /// <summary>Something else is picked, or another folder is shown.</summary>
+    event Action? Changed;
+}
+
+/// <summary>On any class of the plugin, or on a card: a kind of file that can be made new, from a text beside the card.
+/// <code>[NewFile("script", "templates/Script.cs.txt", Icon = "Code", Folder = "Game")]</code></summary>
+/// <param name="file">The text it begins with, a path beside the card. <c>{{Name}}</c> and <c>{{Namespace}}</c> are put in.</param>
+[AttributeUsage(AttributeTargets.Class, Inherited = false, AllowMultiple = true)]
+public sealed class NewFileAttribute(string id, string file) : Plugins.Kernel.RowAttribute(id)
+{
+    public string File { get; } = file;
+    /// <summary>The folder it is made in, from the project's; the one that is shown where it is left out.</summary>
+    public string? Folder { get; set; }
+    /// <summary>The ending of what is made, with its point; that of the text without <c>.txt</c> where it is left out.</summary>
+    public string? Ending { get; set; }
 }
 
 /// <summary>On any class of the plugin, or on a card: a kind of asset.</summary>

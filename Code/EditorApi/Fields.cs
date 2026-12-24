@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 using System.Globalization;
+using System.Numerics;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Fluxion.Plugins.Kernel;
@@ -31,16 +32,46 @@ public abstract class FieldView
     public virtual bool IsTall => false;
 }
 
+/// <summary>A document of fields that rows show and change: a scene, or the settings files are imported by. What a field is of goes by
+/// a UUID: a thing of the scene, an asset.</summary>
+public interface IFieldOwner : IDocument
+{
+    /// <summary>What this document itself says at a path such as <c>SpotLight3D/intensity</c>; null where it says nothing.</summary>
+    string? Json(Guid key, string path);
+
+    /// <summary>What counts where it says nothing and before the code's own value: that of the file an instance is made from, or of the
+    /// settings that these are based on. Null where there is none.</summary>
+    string? Below(Guid key, string path) => null;
+
+    /// <summary>Begins a change, one step to undo however much is done in it.</summary>
+    IFieldEdit Edit(string name);
+}
+
+/// <summary>An open change of fields, seen at once. Let go of without a commit it leaves nothing.</summary>
+public interface IFieldEdit : IDisposable
+{
+    /// <summary>Gives a value at a path such as <c>SpotLight3D/intensity</c> or <c>scripts/0/Health</c>.</summary>
+    /// <param name="json">The value as a scene has it.</param>
+    void Set(Guid key, string path, string json);
+    /// <summary>Takes away what is written at a path, a component, a script or a field: that of below counts again then, or the
+    /// code's own.</summary>
+    void Remove(Guid key, string path);
+    void Commit();
+    void Cancel();
+}
+
 /// <summary>Changes fields as a person does: all that is done until the button is up again is one step to undo. Service.
 /// <code>if (ui.Tick(id, ref on)) edits.Change(ui, row, (edit, _) => row.Set(edit, on ? "true" : "false"));</code></summary>
 public interface IFieldEdits
 {
     /// <param name="change">Is given the open edit, and what the field was on each entity when the button went down, for
     /// <see cref="FieldRow.MoveBy"/>.</param>
-    void Change(PanelUi ui, FieldRow row, Action<ISceneEdit, IReadOnlyList<string?>> change);
+    void Change(PanelUi ui, FieldRow row, Action<IFieldEdit, IReadOnlyList<string?>> change);
 
-    /// <summary>Has the next thing that is picked, in the tree or in a view, given to a field, and the picked ones stay picked.</summary>
-    void Point(FieldRow row, Action<Guid> pointed);
+    /// <summary>Has the next thing that is clicked on, in the tree or in a view, given to a field of a scene (<see cref="IPointing"/>); asked
+    /// again for the same field it asks no more.</summary>
+    /// <param name="fits">Which things the field takes; all where it is left out.</param>
+    void Point(FieldRow row, Action<Guid> pointed, Func<Guid, bool>? fits = null);
     /// <summary>Whether a thing is to be pointed at for this field.</summary>
     bool IsPointing(FieldRow row);
 }
@@ -57,15 +88,46 @@ public abstract class PartView
     public abstract void Draw(PanelUi ui, IReadOnlyList<FieldRow> rows, Action<FieldRow> drawRow);
 }
 
+/// <summary>On an <see cref="InspectorPage"/>: what the inspector shows while a panel is worked in that picks something else than things
+/// of a scene, as the settings of files.
+/// <code>[InspectorPage("files", "fluxion.files.files")]</code></summary>
+/// <param name="panel">The whole id of that panel.</param>
+public sealed class InspectorPageAttribute(string id, string panel) : RowAttribute(id)
+{
+    public string Panel { get; } = panel;
+}
+
+/// <summary>A page of the inspector in place of the things that are picked. It is made once and let go of with its plugin.</summary>
+public abstract class InspectorPage : IDisposable
+{
+    /// <summary>Whether there is something to show now; else the next page is asked, and then the picked things are shown.</summary>
+    public abstract bool Fits();
+    public abstract void Draw(PanelUi ui);
+    public virtual void Dispose() { }
+}
+
+/// <summary>Where the value of a field is from.</summary>
+public enum FieldOrigin
+{
+    /// <summary>The code's own.</summary>
+    Code,
+    /// <summary>The file an instance is made from, or the settings that these are based on.</summary>
+    Below,
+    /// <summary>The document itself has it written.</summary>
+    Own,
+}
+
 /// <summary>What a field is on all picked entities.</summary>
-/// <param name="Json">Its value on the first of them, as a scene has it; <c>null</c> where neither the scene nor the code says one.</param>
+/// <param name="Json">Its value on the first of them, as a scene has it; <c>null</c> where nobody says one.</param>
 /// <param name="IsMixed">It is another on some of them.</param>
-/// <param name="IsWritten">A scene holds it for one of them: it is not left to the code's own value.</param>
+/// <param name="IsWritten">The document itself has it for one of them.</param>
 public readonly record struct FieldValue(string? Json, bool IsMixed, bool IsWritten);
 
-/// <summary>A field of one part of the picked entities, to be shown and changed: the one kind of row for components and
-/// scripts. What is written is JSON, as in a scene.</summary>
-/// <remarks>Its <see cref="Value"/> is worked out when it is made: make the rows again after <see cref="ISceneDocument.SceneChanged"/>.</remarks>
+/// <summary>A field of one part of the picked entities, to be shown and changed: the one kind of row for components, scripts and the
+/// settings of files. What is written is JSON, as in a scene. A value under a name the field had before is read too, and stands
+/// under the one it has now as soon as it is changed.</summary>
+/// <remarks>Its <see cref="Value"/> is worked out when it is made: make the rows again after <see cref="IDocument.Changed"/> or
+/// <see cref="ISceneDocument.SceneChanged"/>.</remarks>
 public sealed class FieldRow
 {
     /// <summary>Between the names of a vector that a scene has under a name for each number, <c>x, y</c>.</summary>
@@ -73,20 +135,26 @@ public sealed class FieldRow
     private const double HalfTurn = 180;
 
     private readonly string[] _keys;
+    /// <summary>The keys it had before.</summary>
+    private readonly string[] _formerKeys;
     /// <summary>The list or group it is in; null for a field of the part itself.</summary>
     private readonly FieldRow? _within;
 
-    /// <param name="holder">The path of what the field is in: <c>SpotLight3D</c>, or <c>scripts/0/Patrol</c>.</param>
-    public FieldRow(ISceneDocument scene, IReadOnlyList<Guid> entities, string holder, FieldDescription field) : this(scene, entities, holder, field, null) { }
+    /// <param name="holder">The path of what the field is in: <c>SpotLight3D</c>, <c>scripts/0/Patrol</c>, or nothing.</param>
+    public FieldRow(IFieldOwner owner, IReadOnlyList<Guid> entities, string holder, FieldDescription field) : this(owner, entities, holder, field, null) { }
 
-    private FieldRow(ISceneDocument scene, IReadOnlyList<Guid> entities, string holder, FieldDescription field, FieldRow? within)
+    private FieldRow(IFieldOwner owner, IReadOnlyList<Guid> entities, string holder, FieldDescription field, FieldRow? within)
     {
-        (Scene, Entities, Holder, Field, _within) = (scene, entities, holder, field, within);
+        (Owner, Entities, Holder, Field, _within) = (owner, entities, holder, field, within);
         _keys = field.Key.Split(BetweenKeys);
+        // A component whose keys are written small had its former ones so too.
+        _formerKeys = _keys.Length > 1 ? [] : field.Key == field.Member ? [.. field.FormerNames] : [.. field.FormerNames.Select(SmallKeyOf)];
         Value = Read();
     }
 
-    public ISceneDocument Scene { get; }
+    public IFieldOwner Owner { get; }
+    /// <summary>The scene it is of; null for a field of something else, as of a file's settings.</summary>
+    public ISceneDocument? Scene => Owner as ISceneDocument;
     public IReadOnlyList<Guid> Entities { get; }
     public string Holder { get; }
     public FieldDescription Field { get; }
@@ -105,44 +173,55 @@ public sealed class FieldRow
     public double Shown => Unit == "°" ? HalfTurn / Math.PI : 1;
 
     /// <summary>The rows of a group's own fields.</summary>
-    public IReadOnlyList<FieldRow> Inner() => [.. Field.Fields.Select(field => new FieldRow(Scene, Entities, PathOf(Field.Key), field, this))];
+    public IReadOnlyList<FieldRow> Inner() => [.. Field.Fields.Select(field => new FieldRow(Owner, Entities, PathOf(Field.Key), field, this))];
 
     /// <summary>The rows of a list's items, as many as all the entities have.</summary>
     public IReadOnlyList<FieldRow> Items()
     {
         if (Field.Item is not { } item || Entities.Count == 0) return [];
         var count = Entities.Min(entity => ItemsOn(entity).Count);
-        return [.. Enumerable.Range(0, count).Select(index => new FieldRow(Scene, Entities, PathOf(Field.Key), item with { Key = Json(index) }, this))];
+        return [.. Enumerable.Range(0, count).Select(index => new FieldRow(Owner, Entities, PathOf(Field.Key), item with { Key = Json(index) }, this))];
     }
 
-    /// <summary>The value on one of the entities, or what the code gives it where the scene says nothing.</summary>
-    public string? ValueOn(Guid entity) => WrittenOn(entity) is { } written ? _keys.Length > 1 ? Filled(written) : written : Field.Default ?? _within?.PartOn(entity, Field.Key);
+    /// <summary>Whether the document itself has the value on one of the entities, or the file it is an instance of, or only the code.</summary>
+    public FieldOrigin Origin => Value.IsWritten ? FieldOrigin.Own : Entities.Any(entity => At(entity, Owner.Below) is not null) ? FieldOrigin.Below : FieldOrigin.Code;
+
+    /// <summary>The value on one of the entities; where the document says nothing it is <see cref="StandardOn"/>.</summary>
+    public string? ValueOn(Guid entity) => WrittenOn(entity) is not { } written ? StandardOn(entity) : _keys.Length > 1 ? Filled(written, StandardOn(entity)) : written;
+
+    /// <summary>What the value is on one of the entities when it is put back: that of below, or the code's own.</summary>
+    public string? StandardOn(Guid entity) => At(entity, Owner.Below) is not { } below ? _within?.PartOn(entity, _keys) ?? Field.Default : _keys.Length > 1 ? Filled(below, Field.Default) : below;
+
+    /// <summary>What the numbers of a colour are called here, red first: a script has the names of the code, a component small ones.</summary>
+    public IReadOnlyList<string> ColourKeys => (Members(Field.Default) is { } standard ? standard.ContainsKey(CodeColour[0]) : Holder.StartsWith(PartOf.Scripts + "/", StringComparison.Ordinal)) ? CodeColour : SmallColour;
+    private static readonly string[] CodeColour = ["R", "G", "B", "A"], SmallColour = ["r", "g", "b", "a"];
 
     /// <summary>Gives all the entities a value, in an edit that is open, as while a number is dragged.</summary>
     /// <param name="json">An object of its keys for a vector that has several.</param>
-    public void Set(ISceneEdit edit, string json)
+    public void Set(IFieldEdit edit, string json)
     {
         foreach (var entity in Entities) Set(edit, entity, json);
     }
 
-    public void Set(ISceneEdit edit, Guid entity, string json)
+    public void Set(IFieldEdit edit, Guid entity, string json)
     {
-        _within?.WriteList(edit, entity);
+        _within?.MakePlace(edit, entity);
         if (_keys.Length == 1)
         {
             edit.Set(entity, PathOf(Field.Key), json);
+            RemoveFormer(edit, entity);
             return;
         }
         // Only the numbers that are others are written.
         var (before, now) = (Members(ValueOn(entity)), Members(json));
         foreach (var key in _keys)
-            if (now?[key] is { } value && !JsonNode.DeepEquals(before?[key], value)) edit.Set(entity, PathOf(key), value.ToJsonString());
+            if (now?[key] is { } value && !JsonNode.DeepEquals(before?[key], value)) edit.Set(entity, PathOf(key), SceneJson.Of(value));
     }
 
     /// <summary>Gives all the entities a value, as a step of its own.</summary>
     public void Set(string json, string stepName)
     {
-        using var edit = Scene.Edit(stepName);
+        using var edit = Owner.Edit(stepName);
         Set(edit, json);
         edit.Commit();
     }
@@ -162,7 +241,7 @@ public sealed class FieldRow
     private readonly Dictionary<int, bool> _mixedAt = [];
 
     /// <summary>Gives all the entities one number of a vector; each keeps its others.</summary>
-    public void SetNumber(ISceneEdit edit, int index, double number)
+    public void SetNumber(IFieldEdit edit, int index, double number)
     {
         foreach (var entity in Entities) SetNumber(edit, entity, ValueOn(entity), index, number);
     }
@@ -170,35 +249,35 @@ public sealed class FieldRow
     /// <summary>Moves a number on each entity by the same, so that they keep what they differ by.</summary>
     /// <param name="from">What each had when the drag began, from <see cref="ValueOn"/>.</param>
     /// <param name="index">Which number of a vector.</param>
-    public void MoveBy(ISceneEdit edit, IReadOnlyList<string?> from, double by, int index = 0)
+    public void MoveBy(IFieldEdit edit, IReadOnlyList<string?> from, double by, int index = 0)
     {
         for (var each = 0; each < Entities.Count; each++)
             if (NumberIn(from[each], index) is { } number) SetNumber(edit, Entities[each], from[each], index, number + by);
     }
 
     /// <summary>Adds an item to the end of a list on each entity.</summary>
-    /// <param name="json">Null for one as the last, or an empty one in an empty list.</param>
-    public void AddItem(ISceneEdit edit, string? json = null)
+    /// <param name="json">Null for one as the last, or what the code begins one with in an empty list.</param>
+    public void AddItem(IFieldEdit edit, string? json = null)
     {
         foreach (var entity in Entities)
         {
             var items = ItemsOn(entity);
-            items.Add(json is not null ? Parsed(json) : items.Count > 0 ? items[^1]?.DeepClone() : Parsed(EmptyOf(Field.Item)));
-            Set(edit, entity, items.ToJsonString());
+            items.Add(json is not null ? Parsed(json) : items.Count > 0 && items[^1] is { } last ? last.DeepClone() : Parsed(NewItem()));
+            Set(edit, entity, SceneJson.Of(items));
         }
     }
 
-    public void RemoveItem(ISceneEdit edit, int index)
+    public void RemoveItem(IFieldEdit edit, int index)
     {
         foreach (var entity in Entities)
         {
-            WriteList(edit, entity);
+            MakePlace(edit, entity);
             edit.Remove(entity, PathOf(Field.Key) + "/" + Json(index));
         }
     }
 
     /// <summary>Moves an item of a list to the place of another.</summary>
-    public void MoveItem(ISceneEdit edit, int from, int to)
+    public void MoveItem(IFieldEdit edit, int from, int to)
     {
         foreach (var entity in Entities)
         {
@@ -206,15 +285,18 @@ public sealed class FieldRow
             var item = items[from];
             items.RemoveAt(from);
             items.Insert(to, item);
-            Set(edit, entity, items.ToJsonString());
+            Set(edit, entity, SceneJson.Of(items));
         }
     }
 
-    /// <summary>Leaves the field to the code again.</summary>
-    public void PutBack(ISceneEdit edit)
+    /// <summary>Leaves the field to what is below again, or to the code.</summary>
+    public void PutBack(IFieldEdit edit)
     {
         foreach (var entity in Entities)
+        {
             foreach (var key in _keys) edit.Remove(entity, PathOf(key));
+            RemoveFormer(edit, entity);
+        }
     }
 
     /// <summary>A number as a scene has it: whole ones with all their digits, others no longer than a <see langword="float"/>
@@ -247,22 +329,27 @@ public sealed class FieldRow
 
     private string PathOf(string key) => Holder.Length == 0 ? key : Holder + "/" + key;
 
-    private void SetNumber(ISceneEdit edit, Guid entity, string? value, int index, double number)
+    private void SetNumber(IFieldEdit edit, Guid entity, string? value, int index, double number)
     {
         number = Math.Clamp(number, Least ?? double.NegativeInfinity, Most ?? double.PositiveInfinity);
         if (Field.Shape == FieldShape.Whole) number = Math.Round(number);
         var json = Json(number);
-        // Before the code is read, nobody knows how a vector looks that the scene has not: a number alone would be none.
-        if (value is null && Field.Shape == FieldShape.Vector) return;
-        switch (value is null ? null : Parsed(value))
+        var now = value is null ? null : Parsed(value);
+        if (now is null && Field.Shape is FieldShape.Vector or FieldShape.Turn or FieldShape.Colour)
+        {
+            now = Parsed(EmptyOf(Field));
+            // Before the code is read, nobody knows how a vector looks that the scene has not: a number alone would be none.
+            if (now is null) return;
+        }
+        switch (now)
         {
             case JsonArray numbers:
                 numbers[index] = Parsed(json);
-                Set(edit, entity, numbers.ToJsonString());
+                Set(edit, entity, SceneJson.Of(numbers));
                 break;
             case JsonObject members:
                 members[members.ElementAt(index).Key] = Parsed(json);
-                Set(edit, entity, members.ToJsonString());
+                Set(edit, entity, SceneJson.Of(members));
                 break;
             default:
                 Set(edit, entity, json);
@@ -280,28 +367,50 @@ public sealed class FieldRow
 
     private JsonArray ItemsOn(Guid entity) => ValueOn(entity) is { } value && Parsed(value) is JsonArray items ? items : [];
 
-    /// <summary>What is in it under a name or a number, for a field that the scene does not hold itself.</summary>
-    private string? PartOn(Guid entity, string key) => (ValueOn(entity) is { } value ? Parsed(value) : null) switch
+    /// <summary>What is in it under a name or a number, for a field that the document does not hold itself; of several names an object
+    /// of those that are there.</summary>
+    private string? PartOn(Guid entity, string[] keys)
     {
-        JsonArray items when int.TryParse(key, CultureInfo.InvariantCulture, out var index) && index < items.Count => items[index]?.ToJsonString(),
-        JsonObject members => members[key]?.ToJsonString(),
-        _ => null,
-    };
-
-    /// <summary>Writes the code's own list into the scene where that has none yet: only then has an item of it a place.</summary>
-    private void WriteList(ISceneEdit edit, Guid entity)
-    {
-        _within?.WriteList(edit, entity);
-        if (Field.Shape == FieldShape.List && WrittenOn(entity) is null && ValueOn(entity) is { } value) edit.Set(entity, PathOf(Field.Key), value);
+        switch (ValueOn(entity) is { } value ? Parsed(value) : null)
+        {
+            case JsonArray items: return int.TryParse(keys[0], CultureInfo.InvariantCulture, out var index) && index < items.Count ? SceneJson.Of(items[index]) : null;
+            case JsonObject members when keys.Length == 1: return members[keys[0]] is { } member ? SceneJson.Of(member) : null;
+            case JsonObject members when keys.Any(members.ContainsKey): return SceneJson.Of(new JsonObject(keys.Where(members.ContainsKey).Select(key => KeyValuePair.Create(key, members[key]?.DeepClone()))));
+            default: return null;
+        }
     }
 
-    /// <summary>The least a scene can hold for an item.</summary>
-    private static string EmptyOf(FieldDescription? item) => item?.Shape switch
+    /// <summary>Makes the field's own name the place of what is in it: what stands under a former one is moved there, and a list
+    /// that the document has not is written, as only then an item of it has a place.</summary>
+    private void MakePlace(IFieldEdit edit, Guid entity)
+    {
+        _within?.MakePlace(edit, entity);
+        if (_keys.Length > 1 || Owner.Json(entity, PathOf(Field.Key)) is not null) return;
+        if ((WrittenOn(entity) ?? (Field.Shape == FieldShape.List ? ValueOn(entity) : null)) is not { } value) return;
+        edit.Set(entity, PathOf(Field.Key), value);
+        RemoveFormer(edit, entity);
+    }
+
+    private void RemoveFormer(IFieldEdit edit, Guid entity)
+    {
+        foreach (var key in _formerKeys)
+            if (Owner.Json(entity, PathOf(key)) is not null) edit.Remove(entity, PathOf(key));
+    }
+
+    /// <summary>What an item begins as: what the code says, or the least a scene can hold.</summary>
+    private string NewItem() => Field.Item is { } item ? item.Default ?? EmptyOf(item) : "null";
+
+    private string EmptyOf(FieldDescription field) => field.Shape switch
     {
         FieldShape.Switch => "false",
-        FieldShape.Whole or FieldShape.Number => "0",
+        FieldShape.Whole or FieldShape.Number or FieldShape.Flags => "0",
         FieldShape.Text => "\"\"",
-        FieldShape.Choice => item.Choices is [var first, ..] ? JsonValue.Create(first.Name).ToJsonString() : "0",
+        FieldShape.Choice => field.Choices is [var first, ..] ? SceneJson.Text(first.Name) : "0",
+        FieldShape.Vector when field.Of == typeof(Vector2).FullName => "[0,0]",
+        FieldShape.Vector when field.Of == typeof(Vector3).FullName => "[0,0,0]",
+        FieldShape.Vector when field.Of == typeof(Vector4).FullName => "[0,0,0,0]",
+        FieldShape.Turn => "[0,0,0,1]",
+        FieldShape.Colour => "{" + string.Join(",", ColourKeys.Select(key => $"\"{key}\":1")) + "}",
         FieldShape.List => "[]",
         FieldShape.Group => "{}",
         _ => "null",
@@ -316,23 +425,44 @@ public sealed class FieldRow
         return new(first, isMixed, Entities.Any(entity => WrittenOn(entity) is not null));
     }
 
-    /// <summary>What the scene's text has: for several keys an object of those that are there.</summary>
-    private string? WrittenOn(Guid entity)
+    private string? WrittenOn(Guid entity) => At(entity, Owner.Json);
+
+    /// <summary>What is kept in one of the two places: under its own key, or else under one it had; for several keys an object of
+    /// those that are there.</summary>
+    private string? At(Guid entity, Func<Guid, string, string?> place)
     {
-        if (Scene.File.Find(entity) is not { } text) return null;
-        if (_keys.Length == 1) return text.Json(PathOf(Field.Key));
+        if (_keys.Length == 1)
+        {
+            var value = place(entity, PathOf(Field.Key));
+            for (var index = 0; value is null && index < _formerKeys.Length; index++) value = place(entity, PathOf(_formerKeys[index]));
+            return value;
+        }
         var there = new JsonObject();
         foreach (var key in _keys)
-            if (text.Json(PathOf(key)) is { } value) there[key] = Parsed(value);
-        return there.Count == 0 ? null : there.ToJsonString();
+            if (place(entity, PathOf(key)) is { } value) there[key] = Parsed(value);
+        return there.Count == 0 ? null : SceneJson.Of(there);
     }
 
-    /// <summary>A vector of which the scene has only some numbers, with the code's own for the rest.</summary>
-    private string Filled(string written)
+    /// <summary>A vector of which only some numbers are written, with the standard ones for the rest.</summary>
+    private static string Filled(string written, string? standard)
     {
-        var (all, given) = (Members(Field.Default) ?? [], Members(written)!);
+        var (all, given) = (Members(standard) ?? [], Members(written)!);
         foreach (var (key, value) in given) all[key] = value?.DeepClone();
-        return all.ToJsonString();
+        return SceneJson.Of(all);
+    }
+
+    /// <summary><c>MaxSpeed</c> is <c>max_speed</c>, <c>UVScale</c> is <c>uv_scale</c>, as the components' keys are made of the names in code.</summary>
+    private static string SmallKeyOf(string name)
+    {
+        var key = new System.Text.StringBuilder(name.Length);
+        for (var index = 0; index < name.Length; index++)
+        {
+            var isAfterSmall = index > 0 && (char.IsLower(name[index - 1]) || char.IsDigit(name[index - 1]));
+            var endsCapitals = index > 0 && char.IsUpper(name[index - 1]) && index + 1 < name.Length && char.IsLower(name[index + 1]);
+            if (char.IsUpper(name[index]) && (isAfterSmall || endsCapitals)) key.Append('_');
+            key.Append(char.ToLowerInvariant(name[index]));
+        }
+        return key.ToString();
     }
 
     private static bool Same(string? one, string? other) => one == other || one is not null && other is not null && JsonNode.DeepEquals(Parsed(one), Parsed(other));

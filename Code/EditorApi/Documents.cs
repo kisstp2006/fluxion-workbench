@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
+using System.Text.Json;
+using System.Text.Json.Nodes;
 using Fluxion.Core.Scenes;
 using Fluxion.Core.World;
 using Fluxion.Ecs;
 using Fluxion.SceneText;
+using Fluxion.Workbench;
 
 namespace Fluxion.Editor.Api;
 
@@ -28,8 +31,22 @@ public interface IDocument
     bool IsGone => false;
 
     /// <summary>Its content, its title or whether it is saved has become another. Raised once for each step.</summary>
+    /// <summary>What a program would read in place of its files on the disk, for the game to be played with it: none where all is saved.</summary>
+    IReadOnlyList<UnsavedFile> Unsaved => [];
+
+    /// <summary>How far it is with what goes on being read after it was opened; null when all is here.</summary>
+    WorkProgress? Loading => null;
+
+    /// <summary>Whether it is shown in a tab of its own. One without is shown elsewhere, as the settings of files are in the inspector,
+    /// and is saved, undone and asked about like the others.</summary>
+    bool HasTab => true;
+
     event Action? Changed;
 }
+
+/// <summary>A file as it would be saved now.</summary>
+/// <param name="Path">Whole.</param>
+public readonly record struct UnsavedFile(string Path, byte[] Bytes);
 
 /// <summary>All that is open, whatever its kind. Service.</summary>
 public interface IDocuments
@@ -42,6 +59,8 @@ public interface IDocuments
     /// <summary>Opens a file of the project with the plugin that knows its kind, or shows it where it is open.</summary>
     /// <returns>Null where it cannot be opened; the person is told why.</returns>
     IDocument? OpenFile(string path);
+    /// <summary>The same without holding the window up: the file is read beside it, for kinds that can (<see cref="IDocumentKind.OpenAsync"/>).</summary>
+    Task<IDocument?> OpenFileAsync(string path) => Task.FromResult(OpenFile(path));
     void Activate(IDocument document);
     /// <summary>Closes it, after asking what to do with what is not saved.</summary>
     /// <returns>False where the person thought better of it. It is done at once where there is nothing to ask.</returns>
@@ -80,6 +99,9 @@ public interface IDocumentKind
     /// <summary>Whether it knows this file: an ending may belong to several kinds.</summary>
     bool Knows(string path);
     IDocument Open(string path);
+    /// <summary>Opens it with the file read beside the window. It is asked, and gives the document, on the window's thread; what is still
+    /// missing then is told by <see cref="IDocument.Loading"/>.</summary>
+    Task<IDocument> OpenAsync(string path, CancellationToken stop) => Task.FromResult(Open(path));
     /// <summary>A new one that is in no file yet; null where this kind cannot be made here.</summary>
     IDocument? New() => null;
 }
@@ -109,13 +131,13 @@ public abstract class DocumentPanel(IDocuments documents) : Workbench.Panel
 
 /// <summary>A scene that is open: its file's text, which is the truth and what is saved, and a world made from it to look at,
 /// in which nothing of the game runs. Entities go by their UUIDs, which outlive undoing, deleting and loading again.</summary>
-public interface ISceneDocument : IDocument
+public interface ISceneDocument : IFieldOwner
 {
     /// <summary>The text. It is read freely, and changed through <see cref="Edit"/> alone, so that the world follows.</summary>
     SceneFile File { get; }
     /// <summary>The files the scene names are still being read: the text is there, and the world is empty until
     /// <see cref="SceneChanged"/> says that it was loaded.</summary>
-    bool IsLoading => false;
+    bool IsLoading => Loading is not null;
     /// <summary>What is seen. It is another object after the scene was loaded again: ask for it each time.</summary>
     GameWorld World { get; }
     ISelection Selection { get; }
@@ -128,7 +150,16 @@ public interface ISceneDocument : IDocument
     /// foreach (var lamp in scene.Selection.Entities) edit.Set(lamp, "SpotLight3D/intensity", "900");
     /// edit.Commit();
     /// </code></summary>
-    ISceneEdit Edit(string name);
+    new ISceneEdit Edit(string name);
+    IFieldEdit IFieldOwner.Edit(string name) => Edit(name);
+
+    /// <summary>What this scene says at a path of one of its things, or of one inside an instance.</summary>
+    string? IFieldOwner.Json(Guid entity, string path) => File.Find(entity)?.Json(path);
+    IReadOnlyList<UnsavedFile> IDocument.Unsaved => IsChanged ? [new(Path, File.ToBytes())] : [];
+
+    /// <summary>The components and scripts of a thing, in the order of the file: for an instance and what is inside one also those that
+    /// its own file gives.</summary>
+    IReadOnlyList<PartOf> PartsOf(Guid entity) => PartOf.In(File.Find(entity));
 
     /// <summary>A step was done, undone or redone, or an open edit has moved something: what is in it, so that only what shows
     /// one of these is made anew.</summary>
@@ -142,11 +173,8 @@ public interface ISceneDocument : IDocument
 }
 
 /// <summary>An open change of a scene, seen in the world at once. Let go of without a commit it leaves nothing.</summary>
-public interface ISceneEdit : IDisposable
+public interface ISceneEdit : IFieldEdit
 {
-    /// <summary>Gives a value at a path such as <c>SpotLight3D/intensity</c> or <c>scripts/0/Health</c>.</summary>
-    /// <param name="json">The value as a scene has it.</param>
-    void Set(Guid entity, string path, string json);
     /// <summary>Gives several fields of one object at once and takes away those that are null, as the chunks of a tile map's
     /// <c>cells</c>: the text is gone over once, however many there are.</summary>
     /// <param name="isInWorld">The world has them already, as after a stroke that was painted there: it is not read again.</param>
@@ -156,16 +184,41 @@ public interface ISceneEdit : IDisposable
             if (json is null) Remove(entity, $"{path}/{field}");
             else Set(entity, $"{path}/{field}", json);
     }
-    /// <summary>Takes away a component, a script, or a field, which then has its standard value again.</summary>
-    void Remove(Guid entity, string path);
     /// <summary>Adds entities from their JSON, one or a list, as <see cref="SceneEdit.Add"/> does.</summary>
     IReadOnlyList<Guid> Add(string json, Guid? parent, Guid? after);
     void Delete(Guid entity);
     void Move(Guid entity, Guid? parent, Guid? after);
 
     /// <returns>Null when nothing was changed.</returns>
-    SceneStep? Commit();
-    void Cancel();
+    new SceneStep? Commit();
+    void IFieldEdit.Commit() => Commit();
+}
+
+/// <summary>A component or a script of a thing.</summary>
+/// <param name="Path">Where it is: <c>SpotLight3D</c>, <c>scripts/0</c>.</param>
+/// <param name="Name">What a scene names it by.</param>
+/// <param name="IsOwn">This scene has it, rather than the file of the instance.</param>
+/// <param name="IsTakenOff">The instance's file has it, and this scene takes it away.</param>
+public readonly record struct PartOf(string Path, string Name, bool IsScript, bool IsOwn = true, bool IsTakenOff = false)
+{
+    public const string Scripts = "scripts", ScriptType = "type";
+    /// <summary>What a script is called whose scene does not say what it is.</summary>
+    public const string Unnamed = "?";
+    /// <summary>What stands beside the components of a thing and is none.</summary>
+    private static readonly HashSet<string> NoComponents = [Scripts, "enabled", "groups", "removed", "children", "changes", "connections"];
+
+    /// <summary>Those a thing has by its scene's text alone.</summary>
+    public static IReadOnlyList<PartOf> In(SceneEntity? text)
+    {
+        if (text is null) return [];
+        var parts = text.Parts.Where(part => !NoComponents.Contains(part)).Select(part => new PartOf(part, part, IsScript: false)).ToList();
+        for (var index = 0; ScriptAt(text, index) is { } type; index++) parts.Add(new($"{Scripts}/{index}", type, IsScript: true));
+        return parts;
+    }
+
+    /// <summary>What a script is, by its place among those of a thing; null where there is none.</summary>
+    public static string? ScriptAt(SceneEntity text, int index) => text.Json($"{Scripts}/{index}") is null ? null
+        : SceneJson.Read(text.Json($"{Scripts}/{index}/{ScriptType}")) is JsonValue name && name.GetValueKind() == JsonValueKind.String ? name.GetValue<string>() : Unnamed;
 }
 
 /// <summary>What a step or a moment of an open edit touched.</summary>

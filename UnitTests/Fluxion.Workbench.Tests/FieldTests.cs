@@ -6,6 +6,7 @@ using Fluxion.Ecs;
 using Fluxion.Editor.Api;
 using Fluxion.Plugins.Scripting;
 using Fluxion.SceneText;
+using SceneChange = Fluxion.Editor.Api.SceneChange;
 
 namespace Fluxion.Workbench.Tests;
 
@@ -27,6 +28,9 @@ static class FieldTests
     {
         ReadsAndWrites();
         PicksTopmost();
+        ReadsBelow();
+        WritesLetters();
+        ListsParts();
         foreach (var (name, title) in ((string, string)[])[("MaxSpeed", "Max speed"), ("max_speed", "Max speed"), ("_isOn", "Is on"), ("UVScale", "UVScale"), ("X", "X"), ("", "")]) Check.Same(FieldRow.TitleOf(name), title);
     }
 
@@ -71,6 +75,9 @@ static class FieldTests
         Check.Same(inner.ValueOn(new(One)) + inner.ValueOn(new(Two)), "12");
         ChangesNumbersOfVectors(scene, both);
         ChangesLists(scene, both);
+        KeepsColours(scene, both);
+        TakesFormerNames(scene, both);
+        BeginsItems(scene, both);
         while (scene.Undo()) { }
         Check.Same(Encoding.UTF8.GetString(scene.File.ToBytes()), Text);
     }
@@ -129,6 +136,119 @@ static class FieldTests
         InStep(scene, edit => size.Set(edit, "8"));
         InStep(scene, edit => spots.AddItem(edit));
         Check.Same(string.Join(' ', spots.Items().Select(spot => spot.Inner().Single().Value.Json)), "8 8");
+    }
+
+    /// <summary>A script's colour is written with the names of the code, a component's with small ones.</summary>
+    private static void KeepsColours(Scene_ scene, Guid[] both)
+    {
+        var ofScript = new FieldRow(scene, both, "scripts/0", Field("Glow", FieldShape.Colour, null));
+        Check.Same(string.Join("", ofScript.ColourKeys), "RGBA");
+        InStep(scene, edit => edit.Set(both[0], "scripts", """[{ "type": "Lamp" }]"""));
+        InStep(scene, edit => new FieldRow(scene, [both[0]], "scripts/0", ofScript.Field).SetNumber(edit, 1, 0.5));
+        Check.Same(scene.File.Find(both[0])!.Json("scripts/0/Glow")?.Replace(" ", ""), """{"R":1,"G":0.5,"B":1,"A":1}""");
+        Check.Same(string.Join("", new FieldRow(scene, both, "Lamp", Field("color", FieldShape.Colour, """{"r":1,"g":1,"b":1,"a":1}""")).ColourKeys), "rgba");
+        Check.Same(string.Join("", new FieldRow(scene, both, "scripts/0", Field("Odd", FieldShape.Colour, """{"r":1,"g":1,"b":1,"a":1}""")).ColourKeys), "rgba");
+    }
+
+    /// <summary>What stands under a name the field had is its value, and moves to the one it has when it is changed, with what is in it.</summary>
+    private static void TakesFormerNames(Scene_ scene, Guid[] both)
+    {
+        InStep(scene, edit =>
+        {
+            edit.Set(both[0], "Lamp/old_glow", "3");
+            edit.Set(both[0], "Lamp/old_steps", "[1, 2]");
+        });
+        var glow = new FieldRow(scene, both, "Lamp", Field("glow", FieldShape.Number, "1") with { Member = "Glow", FormerNames = ["OldGlow"] });
+        Check.True(glow.Value is { Json: "3", IsWritten: true, IsMixed: true } && glow.Origin == FieldOrigin.Own);
+        InStep(scene, edit => glow.Set(edit, both[0], "4"));
+        Check.True(scene.File.Find(both[0])!.Json("Lamp/old_glow") is null && glow.ValueOn(both[0]) == "4");
+        InStep(scene, edit => edit.Set(both[0], "Lamp/old_glow", "3"));
+        InStep(scene, glow.PutBack);
+        Check.Same(glow.ValueOn(both[0]), "1");
+
+        var steps = new FieldRow(scene, [both[0]], "Lamp", Field("steps2", FieldShape.List, "[]") with { Member = "Steps2", FormerNames = ["OldSteps"], Item = Field("", FieldShape.Whole, null) });
+        InStep(scene, edit => steps.Items()[1].Set(edit, both[0], "9"));
+        Check.True(scene.File.Find(both[0])!.Json("Lamp/old_steps") is null && steps.ValueOn(both[0])!.Replace(" ", "") == "[1,9]");
+        InStep(scene, steps.PutBack);
+
+        InStep(scene, edit => edit.Set(both[0], "Lamp/oldGroup", """{ "size": 5 }"""));
+        var group = new FieldRow(scene, both, "Lamp", Field("group", FieldShape.Group, "{}", null, Field("size", FieldShape.Number, "1"), Field("wide", FieldShape.Number, "2")) with { FormerNames = ["oldGroup"] });
+        InStep(scene, edit => group.Inner()[1].Set(edit, both[0], "7"));
+        Check.True(scene.File.Find(both[0])!.Json("Lamp/oldGroup") is null && group.Inner()[0].ValueOn(both[0]) == "5" && group.Inner()[1].ValueOn(both[0]) == "7");
+    }
+
+    /// <summary>A new item of an empty list is one the engine can read, whatever the list is of.</summary>
+    private static void BeginsItems(Scene_ scene, Guid[] both)
+    {
+        InStep(scene, edit => edit.Set(both[0], "scripts", """[{ "type": "Lamp" }]"""));
+        foreach (var (shape, of, given, first) in ((FieldShape, string?, string?, string)[])
+            [
+                (FieldShape.Vector, "System.Numerics.Vector2", null, "[0,0]"), (FieldShape.Vector, "System.Numerics.Vector3", null, "[0,0,0]"), (FieldShape.Turn, null, null, "[0,0,0,1]"),
+                (FieldShape.Colour, null, null, """{"R":1,"G":1,"B":1,"A":1}"""), (FieldShape.Vector, "Game.Spot", """{"x":0,"y":0}""", """{"x":0,"y":0}"""), (FieldShape.Switch, null, null, "false"),
+            ])
+        {
+            var list = new FieldRow(scene, [both[0]], "scripts/0", Field("Some", FieldShape.List, "[]") with { Item = Field("", shape, given) with { Of = of } });
+            InStep(scene, edit => list.AddItem(edit));
+            Check.Same(list.ValueOn(both[0])!.Replace(" ", ""), $"[{first}]", shape.ToString());
+            InStep(scene, list.PutBack);
+        }
+    }
+
+    /// <summary>Where the document says nothing, what it is based on counts before the code.</summary>
+    private static void ReadsBelow()
+    {
+        var settings = new Settings_();
+        Guid[] one = [new(One)];
+        FieldRow Now() => new(settings, one, "", Field("quality", FieldShape.Number, "1"));
+        Check.True(Now() is { Value: { Json: "5", IsWritten: false }, Origin: FieldOrigin.Below, Scene: null } && Now().StandardOn(one[0]) == "5");
+        Now().Set("7", "better");
+        Check.True(Now() is { Value: { Json: "7", IsWritten: true }, Origin: FieldOrigin.Own } && Now().StandardOn(one[0]) == "5");
+        using (var edit = settings.Edit("back")) Now().PutBack(edit);
+        Check.Same(Now().Value.Json, "5");
+        Check.True(new FieldRow(settings, one, "", Field("other", FieldShape.Number, "1")) is { Value.Json: "1", Origin: FieldOrigin.Code });
+    }
+
+    private static void WritesLetters()
+    {
+        Check.Same(SceneJson.Text("Tűzfal \"é\" 🎄"), "\"Tűzfal \\\"é\\\" 🎄\"");
+        Check.Same(SceneJson.Text("a\\uD83C🎄"), "\"a\\\\uD83C🎄\"");
+        Check.Same(SceneJson.Of(SceneJson.Read("""{ "a": "ő", } // more""")), """{"a":"ő"}""");
+        Check.True(SceneJson.Read("{") is null && SceneJson.Read(null) is null);
+    }
+
+    private static void ListsParts()
+    {
+        ISceneDocument scene = new Scene_(Text);
+        using (var edit = scene.Edit("add"))
+        {
+            edit.Set(new(One), "scripts", """[{ "type": "Game.Door" }, {}]""");
+            edit.Commit();
+        }
+        Check.Same(string.Join(' ', scene.PartsOf(new(One)).Select(part => $"{part.Path}={part.Name}")), "Transform2D=Transform2D Lamp=Lamp scripts/0=Game.Door scripts/1=?");
+        Check.True(scene.Unsaved is [{ Path: "test" }] && scene.PartsOf(Guid.NewGuid()).Count == 0);
+    }
+
+    /// <summary>Settings of a file that are no scene.</summary>
+    private sealed class Settings_ : IFieldOwner, IFieldEdit
+    {
+        private readonly Dictionary<string, string> _own = [];
+        public string Path => "";
+        public string Title => "";
+        public bool IsChanged => _own.Count > 0;
+        public string? NextUndo => null;
+        public string? NextRedo => null;
+        public bool Undo() => false;
+        public bool Redo() => false;
+        public void Save() { }
+        public event Action? Changed { add { } remove { } }
+        public string? Json(Guid key, string path) => _own.GetValueOrDefault(path);
+        public string? Below(Guid key, string path) => path == "quality" ? "5" : null;
+        public IFieldEdit Edit(string name) => this;
+        public void Set(Guid key, string path, string json) => _own[path] = json;
+        public void Remove(Guid key, string path) => _own.Remove(path);
+        public void Commit() { }
+        public void Cancel() { }
+        public void Dispose() { }
     }
 
     private static void PicksTopmost()

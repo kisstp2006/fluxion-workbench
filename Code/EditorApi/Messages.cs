@@ -53,14 +53,15 @@ public enum PlayPhase { Stopped, Building, Running, Paused }
 
 /// <summary>What is played.</summary>
 /// <param name="Scene">A scene in place of the project's first one.</param>
-/// <param name="From">Where the player begins, as a component <c>Transform2D</c> or <c>Transform3D</c> of JSON; null for where
-/// the scene has it.</param>
-public sealed record PlayRequest(string? Scene = null, string? From = null);
+/// <param name="From">Where the player begins, as what a view looks from (<see cref="ViewLook.Eye"/>); null for where the scene has it.</param>
+public sealed record PlayRequest(string? Scene = null, ViewPlace? From = null);
 
 /// <summary>The game in its own process and window. Service.</summary>
 public interface IPlay
 {
     PlayPhase Phase { get; }
+    /// <summary>The game was started by the person's own editor for code, to be debugged there, and not by <see cref="Start"/>.</summary>
+    bool IsFromCodeEditor => false;
     /// <summary>Builds and starts the game with what is not saved yet. What is wrong goes to the output and the problems.</summary>
     void Start(PlayRequest what);
     void Stop();

@@ -49,6 +49,8 @@
   "shell.settings.title": "Settings",
   "shell.close-tab.title": "Close tab",
   "shell.next-tab.title": "Next tab",
+  "shell.stop": "Stop",
+  "shell.stopping": "{what}: stopping",
   "shell.nothing-found": "Nothing found",
   "shell.close": "Close",
   "shell.close-others": "Close the others",

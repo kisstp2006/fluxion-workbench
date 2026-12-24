@@ -69,6 +69,9 @@ public interface IView
     double FlySpeed { get; }
     /// <summary>Has it drawn again. Nothing is drawn while nobody asks.</summary>
     void Redraw();
+    /// <summary>Where a new thing goes: under the pointer while that is over the view, else in the middle of what is seen; on what is
+    /// there, or on the ground.</summary>
+    Vector3 PlaceHere => default;
 }
 
 /// <summary>The views that are open. Service.</summary>
@@ -137,6 +140,10 @@ public enum ViewMove { TurnAbout, Slide, Nearer, Look }
 /// each view.</summary>
 public abstract class ViewLook : IDisposable
 {
+    /// <summary>Where one stands who sees what a view shows, and which way they look: where a game begins that is played from here, and what a
+    /// camera is put to. Null for a look without a place of its own, as that of a screen.</summary>
+    public virtual ViewPlace? Eye(IView view) => null;
+
     /// <summary>Whether it is flat: depth is then no question of tools and handles.</summary>
     public abstract bool IsFlat { get; }
 

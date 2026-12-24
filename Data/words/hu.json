@@ -49,6 +49,8 @@
   "shell.settings.title": "Beállítások",
   "shell.close-tab.title": "Lap bezárása",
   "shell.next-tab.title": "Következő lap",
+  "shell.stop": "Leállítás",
+  "shell.stopping": "{what}: leállítás…",
   "shell.nothing-found": "Nincs találat",
   "shell.close": "Bezárás",
   "shell.close-others": "A többi bezárása",
