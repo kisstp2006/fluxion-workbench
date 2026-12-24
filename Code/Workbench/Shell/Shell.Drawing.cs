@@ -1,0 +1,212 @@
+// SPDX-License-Identifier: MIT OR Apache-2.0
+using System.Numerics;
+using Fluxion.Core.Graphics;
+using Fluxion.Plugins.Kernel;
+using Fluxion.RendererCore.UI;
+using Fluxion.Workbench.Commands;
+using Fluxion.Workbench.Interface;
+using Command = Fluxion.Workbench.Commands.Command;
+
+namespace Fluxion.Workbench;
+
+public sealed partial class Shell
+{
+    /// <summary>The menu whose commands stand in the title as buttons, the first of them as the main one: Play.</summary>
+    public const string TitleMenu = "fluxion.title";
+    private const string SearchId = "title.search", MenusId = "title.menus", ToolsId = "title.tools", ButtonsId = "title.buttons";
+    private const float SearchWidth = 400, WindowButtonWidth = 46, TitleGap = 26, LogoHeight = 20;
+    private const int BodyPadding = 4;
+
+    private readonly Dictionary<string, Func<string?>?> _status = [];
+
+    /// <summary>The program's sign at the left of the title; its name where there is none.</summary>
+    public PictureId Logo { get; set; }
+    /// <summary>Drawn in the title between the menus' buttons and the field to search in, for more than commands.</summary>
+    public Action<PanelUi>? DrawInTitle { get; set; }
+
+    /// <summary>All of the window.</summary>
+    private void Draw(PanelUi ui)
+    {
+        using (ui.Opened(new Declaration { Direction = Direction.TopToBottom, Width = Sizing.Grow(), Height = Sizing.Grow() }))
+        {
+            DrawTitle(ui);
+            DrawDocks(ui);
+            DrawStatus(ui);
+        }
+        DrawQuickList(ui);
+        DrawDialog(ui);
+        DrawNotices(ui);
+        ui.DrawMenu();
+        ui.DrawCarried();
+        ui.DrawTip();
+    }
+
+    private void DrawTitle(PanelUi ui)
+    {
+        using var title = ui.Row(ui.Shades.TitleHeight, 0);
+        using (ui.Row(gap: 0))
+        {
+            ui.Space(10);
+            if (!Logo.IsNone && Pictures.SizeOf(Logo) is { Height: > 0 } size) ui.Picture(Logo, LogoHeight * size.Width / size.Height, LogoHeight);
+            else ui.Text(_options.Title, strong: true);
+            ui.Space(6);
+            using (ui.Opened(new Declaration { Id = ui.Name(ui.IdOf(MenusId)), AlignY = AlignY.CenterY }))
+                foreach (var menu in Menus.Of(Menus.Bar, Editor, Commands, Words)) DrawMenuWord(ui, menu);
+            using (ui.Opened(new Declaration { Id = ui.Name(ui.IdOf(ToolsId)), AlignY = AlignY.CenterY, Gap = 4 }))
+            {
+                var isFirst = true;
+                foreach (var tool in Menus.Of(TitleMenu, Editor, Commands, Words))
+                {
+                    if (isFirst) ui.Space(TitleGap);
+                    DrawTitleTool(ui, tool, isFirst);
+                    isFirst = false;
+                }
+                DrawInTitle?.Invoke(ui);
+            }
+        }
+        DrawSearch(ui);
+        using (ui.Row(gap: 0, right: true))
+        {
+            if (Subtitle is { } subtitle) ui.Fitting(subtitle, ui.Shades.Quiet, right: true);
+            ui.Space(14);
+            using (ui.Opened(new Declaration { Id = ui.Name(ui.IdOf(ButtonsId)) }))
+            {
+                if (WindowButton(ui, "least", Icons.Minus)) _window?.Iconify();
+                if (WindowButton(ui, "most", _window is { IsMaximized: true } ? Icons.WindowContent : Icons.Window) && _window is { } window)
+                {
+                    if (window.IsMaximized) window.Restore();
+                    else window.Maximize();
+                }
+                if (WindowButton(ui, "close", Icons.Cross, isClose: true)) Close();
+            }
+        }
+    }
+
+    private void DrawMenuWord(PanelUi ui, MenuEntry menu)
+    {
+        var number = ui.IdOf(menu.Id);
+        var isOpen = ui.HasMenu(menu.Id);
+        // While one is open, the pointer goes from one to the next.
+        if (ui.Clicks(number) || ui.IsMenuFrom(MenusOwner) && !isOpen && ui.IsOver(number))
+        {
+            if (isOpen) ui.CloseMenu();
+            else ui.ShowMenu(ItemsOf(menu.Entries), menu.Id, MenusOwner);
+        }
+        using (ui.Opened(new Declaration
+        {
+            Id = ui.Name(number), Height = Sizing.Fixed(ui.Shades.RowHeight), Padding = Padding.Xy(10, 0), AlignY = AlignY.CenterY, Capture = true, PreserveFocus = true, CornerRadius = Corners.All(ui.Shades.FieldRound),
+            BackgroundColor = PanelUi.Of(isOpen || ui.IsOver(number) ? ui.Shades.Hover : default),
+        })) ui.Text(menu.Title, isOpen || ui.IsOver(number) ? ui.Shades.Text : ui.Shades.Quiet);
+    }
+
+    private const string MenusOwner = "bar";
+
+    private void DrawTitleTool(PanelUi ui, MenuEntry tool, bool isMain)
+    {
+        if (tool.Command is not { } command)
+        {
+            if (ui.Mark(tool.Id, Icons.ChevronDown, ui.Shades.Off, tool.Title, 14)) ui.ShowMenu(ItemsOf(tool.Entries), tool.Id);
+            return;
+        }
+        var state = Commands.StateOf(command);
+        if (ui.Tool(tool.Id, tool.Icon, tool.Title, on: state.HasFlag(CommandState.Ticked), enabled: state.HasFlag(CommandState.CanRun), tip: TipOf(command), main: isMain)) Commands.Run(command.Id);
+    }
+
+    private static readonly Declaration SearchRoom = new() { Width = Sizing.Grow(), Height = Sizing.Grow(), AlignX = AlignX.CenterX, AlignY = AlignY.CenterY };
+
+    private void DrawSearch(PanelUi ui)
+    {
+        var number = ui.IdOf(SearchId);
+        if (ui.Clicks(number)) OpenQuickList();
+        using (ui.Opened(SearchRoom with { Width = new Sizing { Kind = SizingKind.GrowKind, Min = SearchWidth / 3, Max = SearchWidth } }))
+        using (ui.Opened(new Declaration
+        {
+            Id = ui.Name(number), Width = Sizing.Grow(), Height = Sizing.Fixed(ui.Shades.RowHeight), Padding = Padding.Xy(8, 0), Gap = 8, AlignY = AlignY.CenterY, CornerRadius = Corners.All(ui.Shades.FieldRound), Capture = true, Cursor = Cursor.Ibeam,
+            BackgroundColor = PanelUi.Of(ui.IsOver(number) ? ui.Shades.Raised : ui.Shades.Panel),
+        }))
+        {
+            ui.Icon(Icons.Search);
+            ui.Fitting(Words["fluxion.shell.find"], ui.Shades.Quiet);
+            if (Keys.Map.Shown(FindCommand) is { } keys) ui.Badge(keys.Replace('+', ' '));
+        }
+    }
+
+    private bool WindowButton(PanelUi ui, string id, string icon, bool isClose = false)
+    {
+        var number = ui.IdOf("window." + id);
+        var clicked = ui.Clicks(number);
+        var isOver = ui.IsOver(number);
+        using (ui.Opened(new Declaration
+        {
+            Id = ui.Name(number), Width = Sizing.Fixed(WindowButtonWidth), Height = Sizing.Fixed(ui.Shades.TitleHeight), AlignX = AlignX.CenterX, AlignY = AlignY.CenterY, Capture = true,
+            BackgroundColor = PanelUi.Of(!isOver ? default : isClose ? ui.Shades.Fault : ui.Shades.Hover),
+        })) ui.Icon(icon, isOver && isClose ? ui.Shades.Window : isOver ? ui.Shades.Text : ui.Shades.Quiet);
+        return clicked;
+    }
+
+    /// <summary>Whether a pixel is in the title and on nothing of it.</summary>
+    private bool IsTitleAt(int x, int y)
+    {
+        if (y >= _ui.Shades.TitleHeight * Scale) return false;
+        var place = new Vector2(x, y) / Scale;
+        return !On(MenusId) && !On(ToolsId) && !On(SearchId) && !On(ButtonsId);
+
+        bool On(string id) => _ui.BoxOf(id) is { } box && place.X >= box.X && place.X < box.X + box.Width;
+    }
+
+    // ---- Menus of commands
+
+    /// <summary>The entries of a menu that plugins add to, by its whole id, for a menu of a panel.</summary>
+    public IReadOnlyList<MenuItem> MenuOf(string menu) => ItemsOf(Menus.Of(menu, Editor, Commands, Words));
+
+    private IReadOnlyList<MenuItem> ItemsOf(IReadOnlyList<MenuEntry> entries) => [.. entries.Select(entry =>
+    {
+        var state = entry.Command is { } command ? Commands.StateOf(command) : CommandState.CanRun;
+        return new MenuItem(entry.Title, entry.Command is { } known ? () => Commands.Run(known.Id) : null)
+        {
+            Icon = entry.Icon, Keys = entry.Command is null ? null : Keys.Map.Shown(entry.Command.Id), Enabled = state.HasFlag(CommandState.CanRun), Ticked = state.HasFlag(CommandState.Ticked),
+            StartsGroup = entry.StartsGroup, Entries = ItemsOf(entry.Entries),
+        };
+    })];
+
+    /// <summary>What a command's button says when the pointer rests on it, with its keys.</summary>
+    public string TipOf(Command command) => Keys.Map.Shown(command.Id) is { } keys ? $"{command.Tip ?? command.Title}  ({keys})" : command.Tip ?? command.Title;
+
+    // ---- The line at the foot
+
+    private void DrawStatus(PanelUi ui)
+    {
+        using var line = ui.Row(ui.Shades.StatusHeight, 14, 10);
+        foreach (var (keys, does) in PanelAtFront?.Hints ?? [])
+            using (ui.Row(grow: false))
+            {
+                ui.Text(keys, strong: true, size: ui.Shades.SmallTextSize);
+                ui.Text(does, ui.Shades.Quiet, size: ui.Shades.SmallTextSize);
+            }
+        foreach (var row in Editor.Rows<StatusAttribute>().OrderBy(row => row.Order).Where(row => !row.Yes("atRight"))) DrawStatusPart(ui, row);
+        ui.Spring();
+        foreach (var row in Editor.Rows<StatusAttribute>().OrderBy(row => row.Order).Where(row => row.Yes("atRight"))) DrawStatusPart(ui, row);
+    }
+
+    private void DrawStatusPart(PanelUi ui, PluginRow row)
+    {
+        if (!_status.TryGetValue(row.Id, out var ask)) _status[row.Id] = ask = Editor.Make<Func<string?>>(row);
+        string? text = null;
+        try { text = ask?.Invoke(); }
+        catch (Exception fault)
+        {
+            _status[row.Id] = null;
+            Failed(fault);
+        }
+        if (string.IsNullOrEmpty(text)) return;
+        var number = ui.IdOf(row.Id);
+        var command = row.Text("command");
+        if (command is not null && ui.Clicks(number)) Commands.Run(CommandTable.Whole(row, command));
+        using (ui.Opened(new Declaration { Id = ui.Name(number), Gap = 6, AlignY = AlignY.CenterY, Capture = true, Cursor = command is null ? (byte)Cursor.Arrow : (byte)Cursor.PointingHand }))
+        {
+            if (row.Icon is { } icon) ui.Icon(icon, size: 14);
+            ui.Text(text, command is not null && ui.IsOver(number) ? ui.Shades.Text : ui.Shades.Quiet, size: ui.Shades.SmallTextSize);
+        }
+        ui.TipOf(number, row.Tip(Words));
+    }
+}

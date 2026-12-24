@@ -1,0 +1,311 @@
+// SPDX-License-Identifier: MIT OR Apache-2.0
+using System.Diagnostics;
+using System.Numerics;
+using Fluxion.Core.Graphics;
+using Fluxion.Platform;
+using Fluxion.Plugins.Kernel;
+using Fluxion.Workbench.Commands;
+using Fluxion.Workbench.Docking;
+using Fluxion.Workbench.Interface;
+using Fluxion.Workbench.Look;
+using Fluxion.Workbench.Settings;
+
+namespace Fluxion.Workbench;
+
+/// <summary>The window: its title with the menus, the tabs in their stacks, the line at its foot, and what opens over them.
+/// All in it comes from plugins. Everything here is done on the window's thread; other threads hand it work with
+/// <see cref="Post"/>. While nothing happens it sleeps and draws nothing.</summary>
+public sealed partial class Shell : IDisposable
+{
+    public const string LanguageSetting = "fluxion.look.language";
+    private const string BasicsFolder = "Basics", SettingsFile = "settings.json", KeysFile = "keys.json", LayoutFile = "layout.json";
+    private const uint LeastWidth = 900, LeastHeight = 560;
+    /// <summary>No step of a moving thing is longer, though the window slept before it.</summary>
+    private const double LongestStep = 0.05;
+    private const int Second = 1000;
+
+    private readonly ShellOptions _options;
+    private readonly Context? _platform;
+    private readonly Window? _window;
+    private readonly WindowFrame? _frame;
+    private readonly WindowThread _thread;
+    private readonly SynchronizationContext? _threadBefore = SynchronizationContext.Current;
+    private readonly InterfaceFonts _fonts = new();
+    private readonly InterfaceSurface _surface;
+    private readonly PanelUi _ui;
+    private readonly Stopwatch _clock = Stopwatch.StartNew();
+    private readonly string? _layoutFile;
+    private double _lastFrame;
+    private uint _width, _height;
+    private float _screenScale = 1;
+    private volatile bool _needsFrame = true;
+    private bool _isLaying, _layoutChanged, _isClosing, _disposed;
+
+    public Shell(ShellOptions options)
+    {
+        _options = options;
+        if (options.Offscreen)
+        {
+            _screenScale = options.Scale > 0 ? options.Scale : 1;
+            (_width, _height) = ((uint)(options.Width * _screenScale), (uint)(options.Height * _screenScale));
+            _thread = new(() => { });
+            Graphics = GraphicsDevice.Offscreen(_width, _height, options.Software);
+        }
+        else
+        {
+            _platform = Context.Create();
+            _thread = new(_platform.Post);
+            var window = _platform.CreateWindow(new WindowOptions { Title = options.Title, Width = (uint)options.Width, Height = (uint)options.Height, Visible = false });
+            _window = window;
+            _frame = new((nint)window.NativeHandle) { IsTitle = IsTitleAt, Resized = ResizedInLoop, PointerLeft = PointerLeft };
+            SizeWindow(options.Width, options.Height);
+            (_width, _height) = window.FramebufferSize;
+            Graphics = GraphicsDevice.ForWindow((nint)window.NativeHandle, _width, _height);
+        }
+        // Plugins are started with work handed to this thread, whichever theirs is.
+        SynchronizationContext.SetSynchronizationContext(_thread);
+        _surface = new(Graphics, _fonts, Drag);
+        _ui = _surface.Panel;
+
+        var basics = Path.Combine(AppContext.BaseDirectory, BasicsFolder);
+        // The words are read at the start, before there are settings: their file is asked for the language alone.
+        var language = InUserFolder(SettingsFile) is { } file ? new SettingFile(file).Values.GetValueOrDefault(LanguageSetting)?.ToString() : null;
+        Plugins = PluginHost.Start(options.Plugins with { Language = language ?? options.Plugins.Language, Folders = [new(basics, FromSource: false, Ours: true), .. options.Plugins.Folders] });
+        var files = new RowFiles(Plugins);
+        Settings = new(InUserFolder(SettingsFile));
+        Settings.Refresh(Plugins.Context, files, Words);
+        Looks = new(Plugins.Context, files, Settings);
+        Commands = new(Plugins.Context, () => Words);
+        Commands.Refresh();
+        AddCommands();
+        Keys = new(Plugins.Context, files, Commands, Settings, InUserFolder(KeysFile));
+        _layoutFile = InUserFolder(LayoutFile);
+        Layout = FirstLayout(files);
+        UseTheme();
+
+        Looks.Changed += UseTheme;
+        Settings.FileTouched += Redraw;
+        Layout.Changed += NoteLayout;
+        Commands.Failed += (command, fault) => Notify(Words.Say("fluxion.shell.failed", ("what", command.Title), ("why", fault.Message)), NoticeKind.Fault);
+        Commands.Done += _ => Redraw();
+        Commands.Changed += Redraw;
+        Plugins.Changed += () =>
+        {
+            // The last change is that all of them go.
+            if (_disposed) return;
+            Settings.Refresh(Plugins.Context, files, Words);
+            Looks.Refresh();
+            Commands.Refresh();
+            DropPanels(of: null);
+            Redraw();
+        };
+        Plugins.Context.Add("service", "shell", this);
+        Plugins.Context.Add("service", "settings", Settings);
+        Plugins.Context.Add("service", "commands", Commands);
+        Plugins.Context.Add("service", "keys", Keys);
+        Plugins.Context.Add("service", "looks", Looks);
+    }
+
+    /// <summary>What the pictures are drawn with, for views that draw into textures of their own.</summary>
+    public GraphicsDevice Graphics { get; }
+    public PluginHost Plugins { get; }
+    public IEditorContext Editor => Plugins.Context;
+    public Words Words => Plugins.Words;
+    public CommandTable Commands { get; }
+    public Keys Keys { get; }
+    public SettingStore Settings { get; }
+    public Looks Looks { get; }
+    public DockLayout Layout { get; private set; }
+    public DragDrop Drag { get; } = new();
+    public PictureStore Pictures => _surface.Panel.Pictures;
+    /// <summary>What the title says beside the program's name, as the project's.</summary>
+    public string? Subtitle { get; set; }
+    /// <summary>Asked before the window closes; false keeps it open, as while a question about unsaved work is.</summary>
+    public Func<bool>? Closing { get; set; }
+    /// <summary>How many frames were drawn, to see that it sleeps.</summary>
+    public long FramesDrawn { get; private set; }
+    /// <summary>The seconds the last frame took to lay out and hand to the graphics card.</summary>
+    public double LastFrameSeconds { get; private set; }
+    public float Scale => _options.Scale > 0 ? _options.Scale * (float)Looks.Theme.Choices.Scale : _screenScale * (float)Looks.Theme.Choices.Scale;
+
+    internal PanelUi Ui => _ui;
+    /// <summary>Whether something is still to be drawn.</summary>
+    internal bool WantsFrame => _needsFrame || !double.IsPositiveInfinity(_ui.WakeAt);
+
+    private double Now => _options.Clock ?? _clock.Elapsed.TotalSeconds;
+
+    /// <summary>Has the window drawn again, from any thread. Several calls before the next frame make one frame.</summary>
+    public void Redraw()
+    {
+        if (_needsFrame) return;
+        _needsFrame = true;
+        _platform?.Post();
+    }
+
+    /// <summary>Has something done on the window's thread, before its next frame.</summary>
+    public void Post(Action act) => _thread.Post(static act => ((Action)act!)(), act);
+
+    /// <summary>Shows the window and lives until it is closed.</summary>
+    public void Run()
+    {
+        if (_window is not { } window) throw new InvalidOperationException("a shell without a window has nothing to run; ask it for a frame");
+        Frame();
+        window.Show();
+        if (_options.Maximized) window.Maximize();
+        while (!_isClosing) Step();
+        SaveLayout();
+    }
+
+    /// <summary>Closes the window, unless <see cref="Closing"/> keeps it open.</summary>
+    public void Close()
+    {
+        if (Closing?.Invoke() == false) return;
+        _isClosing = true;
+        _platform?.Post();
+    }
+
+    /// <summary>Waits until something happens and answers it.</summary>
+    internal void Step()
+    {
+        _platform!.PumpWait(WaitTime());
+        while (_platform.Poll(out var happened)) Take(happened);
+        _thread.Work(Failed);
+        if (Settings.ReadChanges()) _needsFrame = true;
+        if (Now >= _ui.WakeAt) _needsFrame = true;
+        if (_needsFrame && _window is { IsIconified: false }) Frame();
+    }
+
+    /// <summary>In milliseconds; -1 is for as long as nothing happens.</summary>
+    private int WaitTime()
+    {
+        if (_thread.HasWork || _isClosing) return 0;
+        if (_window is { IsIconified: true }) return -1;
+        if (_needsFrame) return 0;
+        return double.IsPositiveInfinity(_ui.WakeAt) ? -1 : Math.Max(0, (int)Math.Ceiling((_ui.WakeAt - Now) * Second));
+    }
+
+    /// <summary>Lays the window out and draws it.</summary>
+    public void Frame()
+    {
+        if (_isLaying || _disposed) return;
+        var began = Stopwatch.GetTimestamp();
+        _needsFrame = false;
+        _thread.Work(Failed);
+        Lay();
+        Graphics.DrawFrame();
+        FramesDrawn++;
+        LastFrameSeconds = Stopwatch.GetElapsedTime(began).TotalSeconds;
+        if (_ui.Raw.Animating()) _ui.Wake(0);
+        if (_layoutChanged && !_ui.PointerDown) SaveLayout();
+        if (_window is { } window) UseCursor(window);
+    }
+
+    private void Lay()
+    {
+        if (_isLaying) return;
+        _isLaying = true;
+        try
+        {
+            var now = Now;
+            _ui.Now = now;
+            _surface.Lay(_width, _height, Scale, (float)Math.Min(now - _lastFrame, LongestStep), TakeInput(), Draw);
+            _lastFrame = now;
+        }
+        finally { _isLaying = false; }
+    }
+
+    /// <summary>Writes the last frame of a shell without a window as a PNG.</summary>
+    public void SavePicture(string file) => Graphics.SaveCapture(file);
+
+    /// <summary>Makes the window another size, in units: for one without a window.</summary>
+    internal void Resize(int width, int height)
+    {
+        (_width, _height) = ((uint)(width * _screenScale), (uint)(height * _screenScale));
+        Graphics.Resize(_width, _height);
+        _needsFrame = true;
+    }
+
+    private void SizeWindow(float width, float height)
+    {
+        if (_window is not { } window) return;
+        _screenScale = window.ContentScale.X;
+        var monitors = _platform!.Monitors;
+        var (mostWidth, mostHeight) = (float.PositiveInfinity, float.PositiveInfinity);
+        if ((uint)window.Monitor < monitors.Length) (mostWidth, mostHeight) = (monitors[window.Monitor].WorkArea.Width, monitors[window.Monitor].WorkArea.Height);
+        window.SetSizeLimits((uint)Math.Min(LeastWidth * _screenScale, mostWidth), (uint)Math.Min(LeastHeight * _screenScale, mostHeight));
+        if (!window.IsMaximized) window.SetSize((uint)Math.Min(width * _screenScale, mostWidth), (uint)Math.Min(height * _screenScale, mostHeight));
+    }
+
+    private void ResizedInLoop(uint width, uint height)
+    {
+        if (_isLaying || width == _width && height == _height) return;
+        (_width, _height) = (width, height);
+        Graphics.Resize(width, height);
+        Frame();
+    }
+
+    private void UseTheme()
+    {
+        _ui.Shades = new Shades(Looks.Theme);
+        var ground = _ui.Shades.Window;
+        Graphics.ClearColor = new(ground.R, ground.G, ground.B, 1);
+        Redraw();
+    }
+
+    private void Failed(Exception fault) => Notify(fault.Message, NoticeKind.Fault);
+
+    private string? InUserFolder(string file) => _options.UserFolder is { } folder ? Path.Combine(folder, file) : null;
+
+    private DockLayout FirstLayout(RowFiles files)
+    {
+        try
+        {
+            if (_layoutFile is not null && File.Exists(_layoutFile)) return DockLayout.FromJson(File.ReadAllText(_layoutFile));
+        }
+        catch (Exception error) when (error is FormatException or IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
+        {
+            // A layout is quickly made again: the first one does for it.
+        }
+        return Editor.FindRow(_options.Layout) is { } row && files.PathOf(row) is { } file ? DockLayout.FromJson(File.ReadAllText(file)) : new();
+    }
+
+    /// <summary>Takes another layout, as one of the plugins' by its row's id.</summary>
+    public void UseLayout(DockLayout layout)
+    {
+        Layout.Changed -= NoteLayout;
+        Layout = layout;
+        Layout.Changed += NoteLayout;
+        NoteLayout();
+    }
+
+    private void NoteLayout()
+    {
+        _layoutChanged = true;
+        Redraw();
+    }
+
+    private void SaveLayout()
+    {
+        _layoutChanged = false;
+        if (_layoutFile is null) return;
+        foreach (var (tab, open) in _panels)
+            if (open.Panel?.Save() is { } state) tab.State = state;
+        Directory.CreateDirectory(Path.GetDirectoryName(_layoutFile)!);
+        File.WriteAllText(_layoutFile, Layout.ToJson());
+    }
+
+    public void Dispose()
+    {
+        if (_disposed) return;
+        _disposed = true;
+        DropPanels(of: null);
+        Plugins.Dispose();
+        Settings.Dispose();
+        _surface.Dispose();
+        _fonts.Dispose();
+        Graphics.Dispose();
+        _frame?.Dispose();
+        _platform?.Dispose();
+        SynchronizationContext.SetSynchronizationContext(_threadBefore);
+    }
+}

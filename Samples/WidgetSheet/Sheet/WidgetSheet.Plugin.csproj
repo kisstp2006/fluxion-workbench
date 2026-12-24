@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <Description>A plugin that draws each widget the workbench has, to look at them and to learn from.</Description>
+    <!-- The program that writes the card, as it was built with the engine. -->
+    <FluxionCommand Condition="'$(FluxionCommand)' == '' And Exists('$(FluxionEngine)Code/Tools/ProjectTool/bin/$(Configuration)/net10.0/fluxion.dll')">dotnet "$(FluxionEngine)Code/Tools/ProjectTool/bin/$(Configuration)/net10.0/fluxion.dll"</FluxionCommand>
+  </PropertyGroup>
+  <ItemGroup>
+    <Using Include="Fluxion.Core.Graphics.Color" Alias="Color" />
+    <Content Include="layout.json" CopyToOutputDirectory="PreserveNewest" />
+    <!-- The program has it already: beside the plugin it would be there twice. -->
+    <ProjectReference Include="../../../Code/Workbench/Fluxion.Workbench.csproj" Private="false" ExcludeAssets="runtime" />
+  </ItemGroup>
+  <Import Project="$(FluxionEngine)Code/Tools/PluginKernel/build/EditorPlugin.targets" />
+</Project>

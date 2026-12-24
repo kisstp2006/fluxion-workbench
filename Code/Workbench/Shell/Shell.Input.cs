@@ -1,0 +1,251 @@
+// SPDX-License-Identifier: MIT OR Apache-2.0
+using System.Numerics;
+using System.Text;
+using Fluxion.Platform;
+using Fluxion.RendererCore.UI;
+using Fluxion.Workbench.Commands;
+using Fluxion.Workbench.Interface;
+using Event = Fluxion.Platform.Event;
+
+namespace Fluxion.Workbench;
+
+public sealed partial class Shell
+{
+    private const float WheelRows = 3;
+    private static readonly Vector2 Nowhere = new(-1, -1);
+    private static readonly Dictionary<Key, byte> Moves = new()
+    {
+        [Key.Left] = MoveTo.Left, [Key.Right] = MoveTo.Right, [Key.Up] = MoveTo.Up, [Key.Down] = MoveTo.Down, [Key.Home] = MoveTo.Start, [Key.End] = MoveTo.End,
+    };
+
+    private Vector2 _pointer = Nowhere;
+    private bool _leftDown;
+    private FrameInput _pending;
+    private Panel? _pressedPanel;
+    /// <summary>A key's letter comes after it; that of a key that did something is not to be typed.</summary>
+    private bool _dropsLetter;
+
+    private void Take(in Event happened)
+    {
+        switch (happened.Kind)
+        {
+            case EventKind.Close:
+                Close();
+                break;
+            case EventKind.FramebufferResize when happened.Size is { Width: > 0, Height: > 0 } && (happened.Size.Width, happened.Size.Height) != (_width, _height):
+                (_width, _height) = (happened.Size.Width, happened.Size.Height);
+                Graphics.Resize(_width, _height);
+                Redraw();
+                break;
+            case EventKind.Scale:
+                SizeWindow(_width / _screenScale, _height / _screenScale);
+                Redraw();
+                break;
+            case EventKind.Focus:
+                Redraw();
+                break;
+            case EventKind.Cursor:
+                PointerMoved((float)happened.Cursor.X, (float)happened.Cursor.Y);
+                break;
+            case EventKind.MouseButton:
+                PointerMoved((float)happened.Button.X, (float)happened.Button.Y);
+                PointerButton(happened.Button.Button, happened.Button.Action != KeyAction.Release, happened.Button.Mods, happened.Button.DoubleClick);
+                break;
+            case EventKind.Scroll:
+                Wheel((float)happened.Scroll.X, (float)happened.Scroll.Y, happened.Scroll.Mods);
+                break;
+            case EventKind.Key:
+                KeyTurned(happened.Key.Key, happened.Key.Action, happened.Key.Mods);
+                break;
+            case EventKind.Char when Rune.IsValid(happened.Character.Codepoint):
+                Typed(new Rune(happened.Character.Codepoint).ToString());
+                break;
+            case EventKind.Drop:
+                Dropped?.Invoke([.. happened.Paths.ToArray()]);
+                Redraw();
+                break;
+        }
+    }
+
+    /// <summary>Files were dropped on the window from outside; where is what <see cref="PanelUi.Pointer"/> says.</summary>
+    public event Action<IReadOnlyList<string>>? Dropped;
+
+    // ---- What the window tells of. Tests and what drives the program from outside make it up. Places are in pixels.
+
+    public void PointerMoved(float x, float y)
+    {
+        if (_pointer == new Vector2(x, y)) return;
+        _pointer = new(x, y);
+        _ui.Raw.SetPointer(x, y, _leftDown);
+        Tell(new(PanelInputKind.Moved, _pointer / Scale, Held));
+        Redraw();
+    }
+
+    public void PointerButton(MouseButton button, bool down, Mods held = Mods.None, bool isDouble = false)
+    {
+        // One frame answers one press or one release: the one before it is answered first.
+        if (_pending.Pressed || _pending.Released || _pending.RightPressed) Lay();
+        // What is typed in a field counts before what is pressed outside of it.
+        if (down && _ui.IsTyping && !_ui.IsTypingAt())
+        {
+            _ui.Raw.ClearFocus();
+            Lay();
+        }
+        if (down) _focused = PanelAtPointer() ?? _focused;
+        var told = Tell(new(down ? PanelInputKind.Pressed : PanelInputKind.Released, _pointer / Scale, held, button, IsDouble: isDouble));
+        Redraw();
+        if (told) return;
+        if (button == MouseButton.Left)
+        {
+            _leftDown = down;
+            _ui.Raw.SetPointer(_pointer.X, _pointer.Y, down);
+            _pending = _pending with { Pressed = down, Released = !down, DoubleClicked = down && isDouble };
+        }
+        else if (down && button == MouseButton.Right) _pending = _pending with { RightPressed = true };
+        else if (down && button == MouseButton.Middle) CloseTabAtPointer();
+    }
+
+    /// <param name="x">The notches to the right.</param>
+    /// <param name="y">The notches up.</param>
+    public void Wheel(float x, float y, Mods held = Mods.None)
+    {
+        Redraw();
+        if (Tell(new(PanelInputKind.Wheel, _pointer / Scale, held, Wheel: new(x, y)))) return;
+        var notch = WheelRows * _ui.Shades.RowHeight * Scale;
+        if (held.HasFlag(Mods.Shift) && x == 0) (x, y) = (-y, 0);
+        _ui.Wheel(new Vector2(x, -y) * notch);
+    }
+
+    public void KeyTurned(Key key, KeyAction action, Mods held = Mods.None)
+    {
+        _dropsLetter = false;
+        if (action == KeyAction.Release)
+        {
+            if (_dialog is null) _ = Guarded(PanelAtFront, panel => panel.Handle(new(PanelInputKind.KeyUp, _pointer / Scale, held, Key: key)));
+            return;
+        }
+        Redraw();
+        if (_ui.IsTyping && KeyInField(key, held)) return;
+        if (QuickKey(key, action)) return;
+        if (key == Key.Escape && (_dialog is not null || _quick is not null || _ui.IsMenuOpen || _ui.IsPopupOpen || Drag.Payload is not null))
+        {
+            _pending = _pending with { Escape = true };
+            return;
+        }
+        if (_dialog is not null)
+        {
+            if (key is Key.Enter or Key.KpEnter) _pending = _pending with { Enter = true };
+            return;
+        }
+        var chord = new Chord(key, held);
+        // Letters alone are typed while a field takes them.
+        if (_ui.IsTyping && (held & (Mods.Control | Mods.Alt)) == 0 && key is < Key.F1 or > Key.F25) return;
+        if (!_ui.IsTyping && Guarded(PanelAtFront, panel => panel.Handle(new(PanelInputKind.Key, _pointer / Scale, held, Key: key, Repeats: action == KeyAction.Repeat)))) return;
+        if (Keys.Map.Find(chord, [.. KeyPlaces()]) is not { } command) return;
+        _dropsLetter = true;
+        if (Commands.Find(command) is { } found && Commands.StateOf(found).HasFlag(CommandState.CanRun)) Commands.Run(command);
+    }
+
+    public void Typed(string letter)
+    {
+        if (_dropsLetter || letter.Length == 0 || char.IsControl(letter[0])) return;
+        Redraw();
+        if (_ui.IsTyping) _ui.Raw.TypeText(Encoding.UTF8.GetBytes(letter));
+        else if (_dialog is null) Guarded(PanelAtFront, panel => panel.Handle(new(PanelInputKind.Typed, _pointer / Scale, Held, Letter: letter)));
+    }
+
+    private void PointerLeft()
+    {
+        if (_leftDown) return;
+        PointerMoved(Nowhere.X, Nowhere.Y);
+    }
+
+    private Mods Held => _platform?.Mods ?? _madeUpHeld;
+    /// <summary>What is held down, for tests.</summary>
+    internal Mods _madeUpHeld;
+
+    /// <summary>What happened since the last frame, answered by the next one.</summary>
+    private FrameInput TakeInput()
+    {
+        var input = _pending with { Pointer = _pointer / Scale, Down = _leftDown };
+        _pending = default;
+        (_ui.Control, _ui.Shift, _ui.Alt) = (Held.HasFlag(Mods.Control), Held.HasFlag(Mods.Shift), Held.HasFlag(Mods.Alt));
+        return input;
+    }
+
+    private IEnumerable<string> KeyPlaces()
+    {
+        if (PanelAtFront is not { } front) yield break;
+        foreach (var place in front.KeyPlaces) yield return place;
+        if (Editor.FindRow(front.Tab.Panel) is not { } row) yield break;
+        if (row.Text("keyPlace") is { } named) yield return named;
+        yield return row.Id;
+    }
+
+    /// <summary>A key in a field: it moves the caret, takes something away or ends the typing.</summary>
+    private unsafe bool KeyInField(Key key, Mods held)
+    {
+        var raw = _ui.Raw;
+        var (isControl, isShift) = (held.HasFlag(Mods.Control), held.HasFlag(Mods.Shift));
+        if (Moves.TryGetValue(key, out var way))
+        {
+            if (isControl) way = key switch { Key.Left => (byte)MoveTo.WordLeft, Key.Right => (byte)MoveTo.WordRight, Key.Home => (byte)MoveTo.TextStart, Key.End => (byte)MoveTo.TextEnd, _ => way };
+            // The rows of an open list are gone through while its field is typed in.
+            if (_quick is not null && key is Key.Up or Key.Down) return false;
+            raw.TextAction(new EditAction { Kind = EditKind.Move, To = way, Select = isShift });
+            return true;
+        }
+        switch (key)
+        {
+            case Key.Backspace: Act(isControl ? EditKind.BackspaceWord : EditKind.Backspace); return true;
+            case Key.Delete: Act(isControl ? EditKind.DeleteWord : EditKind.Delete); return true;
+            case Key.A when isControl: Act(EditKind.SelectAll); return true;
+            case Key.Z when isControl: Act(isShift ? EditKind.Redo : EditKind.Undo); return true;
+            case Key.Y when isControl: Act(EditKind.Redo); return true;
+            case Key.C when isControl: Copy(EditKind.Copy); return true;
+            case Key.X when isControl: Copy(EditKind.Cut); return true;
+            case Key.V when isControl:
+            {
+                var text = Encoding.UTF8.GetBytes(_platform?.ClipboardText.ReplaceLineEndings(" ") ?? "");
+                fixed (byte* bytes = text) raw.TextAction(new EditAction { Kind = EditKind.Paste, Text = new Str(bytes, (nuint)text.Length) });
+                return true;
+            }
+            case Key.Enter or Key.KpEnter when _quick is null:
+                if (_ui.TypesLines && !isControl) raw.TypeText("\n"u8);
+                else raw.SubmitFocused();
+                return true;
+            case Key.Escape when _quick is null:
+                _pending = _pending with { Escape = true };
+                return true;
+            case Key.Tab:
+                raw.Navigate(isShift ? (byte)Way.Previous : (byte)Way.Next);
+                return true;
+            default: return false;
+        }
+        void Act(int kind) => raw.TextAction(new EditAction { Kind = (byte)kind });
+        void Copy(int kind)
+        {
+            var taken = raw.TextAction(new EditAction { Kind = (byte)kind });
+            if (taken.Len > 0 && _platform is not null) _platform.ClipboardText = taken.ToString();
+        }
+    }
+
+    /// <summary>Tells the panel under the pointer, or the one a button went down in for as long as it is held.</summary>
+    private bool Tell(PanelInput input)
+    {
+        var panel = _pressedPanel ?? PanelAtPointer();
+        if (panel is null) return false;
+        var taken = Guarded(panel, each => each.Handle(input));
+        if (input.Kind == PanelInputKind.Pressed && taken) _pressedPanel = panel;
+        else if (input.Kind == PanelInputKind.Released) _pressedPanel = null;
+        return taken;
+    }
+
+    private void UseCursor(Window window)
+    {
+        var shape = _ui.Raw.Cursor();
+        window.CursorShape = shape == 0 ? CursorShape.Arrow : (CursorShape)(shape - 1);
+        if (window.TextInput != _ui.IsTyping) window.TextInput = _ui.IsTyping;
+        if (_ui.IsTyping && _ui.Raw.Caret(out var caret)) window.SetTextInputArea((int)caret.X, (int)caret.Y, (uint)Math.Max(1, caret.Width), (uint)Math.Max(1, caret.Height));
+    }
+}

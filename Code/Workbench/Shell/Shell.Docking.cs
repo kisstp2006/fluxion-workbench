@@ -1,0 +1,380 @@
+// SPDX-License-Identifier: MIT OR Apache-2.0
+using System.Numerics;
+using Fluxion.Core.Graphics;
+using Fluxion.Plugins.Kernel;
+using Fluxion.RendererCore.UI;
+using Fluxion.Workbench.Docking;
+using Fluxion.Workbench.Interface;
+
+namespace Fluxion.Workbench;
+
+public sealed partial class Shell
+{
+    private const int LeastPanelWidth = 180, LeastPanelHeight = 90;
+    private const float LeastTabWidth = 60, PreviewStrength = 0.22f;
+
+    private readonly Dictionary<DockTab, OpenPanel> _panels = [];
+    /// <summary>Panels of the program itself, which no plugin gives.</summary>
+    private readonly Dictionary<string, (string Icon, Func<Panel> Make)> _ownPanels = [];
+    private DockArrangement? _arrangement;
+    private Panel? _focused;
+    /// <summary>The gap that is dragged, and where in it the pointer took hold.</summary>
+    private (DockSplit Split, int Index, float Grip)? _divider;
+    /// <summary>What was closed, the last on top, to be opened again.</summary>
+    private readonly Stack<(string Panel, string? State)> _closed = [];
+
+    /// <summary>A panel that is there, or why it is not.</summary>
+    private sealed class OpenPanel
+    {
+        public Panel? Panel { get; set; }
+        /// <summary>What it threw, as text: the exception would keep its plugin's code in memory.</summary>
+        public string? Fault { get; set; }
+    }
+
+    /// <summary>The panel that was used last, to which keys go.</summary>
+    public Panel? PanelAtFront => _focused is { } focused && focused.Tab.IsActive && _panels.ContainsKey(focused.Tab) ? focused
+        : Layout.Stacks.OrderByDescending(stack => stack.Home == DockHome.Middle).FirstOrDefault(stack => stack.Active is not null)?.Active is { } first ? _panels.GetValueOrDefault(first)?.Panel : null;
+
+    /// <summary>All panels that were seen and are still open.</summary>
+    public IEnumerable<Panel> Panels => _panels.Values.Select(open => open.Panel).OfType<Panel>();
+
+    /// <summary>Adds a panel of the program itself. Its title is the word <c>id.title</c>.</summary>
+    public void AddPanel(string id, string icon, Func<Panel> make) => _ownPanels[id] = (icon, make);
+
+    /// <summary>Opens a panel where its row says it first stands, or goes to it where it is open.</summary>
+    /// <param name="panel">The whole id of its row.</param>
+    /// <param name="another">Opens one more of a kind that may be open more than once.</param>
+    /// <param name="state">What it is to show, kept as <see cref="DockTab.State"/>.</param>
+    /// <returns>The panel; null where nobody gives it or it could not be made.</returns>
+    public Panel? Open(string panel, bool another = false, string? state = null)
+    {
+        var row = Editor.FindRow(panel);
+        var tab = Layout.Open(row?.Id ?? panel, row?.Choice("home", DockHome.Middle) ?? DockHome.Middle, another && row?.Yes("several") == true);
+        if (state is not null) tab.State = state;
+        var made = PanelOf(tab).Panel;
+        _focused = made ?? _focused;
+        Redraw();
+        return made;
+    }
+
+    public void CloseTab(DockTab tab)
+    {
+        if (_panels.TryGetValue(tab, out var open) && open.Panel is { } panel && Guarded(panel, each => !each.MayClose())) return;
+        if (open?.Panel is { } closing) Guarded(closing, each => (tab.State = each.Save()) is not null);
+        _closed.Push((tab.Panel, tab.State));
+        Layout.Close(tab);
+        if (_panels.Remove(tab, out open)) Dispose(open);
+    }
+
+    private void CloseTabAtPointer()
+    {
+        foreach (var tab in Layout.Tabs)
+            if (_ui.IsWithin(_ui.IdOf(TabId(tab))))
+            {
+                CloseTab(tab);
+                return;
+            }
+    }
+
+    /// <summary>Lets go of all panels, or of one plugin's; those still in the layout are made anew when they are next seen.</summary>
+    private void DropPanels(string? of)
+    {
+        _status.Clear();
+        foreach (var (tab, open) in _panels.ToArray())
+        {
+            if (of is not null && !tab.Panel.StartsWith(of + ".", StringComparison.Ordinal)) continue;
+            if (open.Panel is { } panel)
+                Guarded(panel, each =>
+                {
+                    tab.State = each.Save() ?? tab.State;
+                    return true;
+                });
+            _panels.Remove(tab);
+            Dispose(open);
+        }
+        (_focused, _pressedPanel) = (null, null);
+    }
+
+    private void Dispose(OpenPanel open)
+    {
+        try { open.Panel?.Dispose(); }
+        catch (Exception fault) { Failed(fault); }
+        if (_focused == open.Panel) _focused = null;
+        if (_pressedPanel == open.Panel) _pressedPanel = null;
+    }
+
+    private OpenPanel PanelOf(DockTab tab)
+    {
+        if (_panels.TryGetValue(tab, out var open)) return open;
+        _panels[tab] = open = new();
+        var row = Editor.FindRow(tab.Panel);
+        if (_ownPanels.TryGetValue(tab.Panel, out var own)) open.Panel = own.Make();
+        else if (row is not null) open.Panel = Editor.Make<Panel>(row);
+        if (open.Panel is { } panel) (panel.Tab, panel.Shell) = (tab, this);
+        else if (row is not null) open.Fault = Plugins.Problems.LastOrDefault(problem => problem.PluginId == row.PluginId)?.Fault.Message ?? "";
+        return open;
+    }
+
+    /// <summary>Asks a panel something. What it throws is shown in its place.</summary>
+    private bool Guarded(Panel? panel, Func<Panel, bool> ask)
+    {
+        if (panel is null) return false;
+        try { return ask(panel); }
+        catch (Exception fault)
+        {
+            if (_panels.TryGetValue(panel.Tab, out var open)) open.Fault = fault.Message;
+            Redraw();
+            return false;
+        }
+    }
+
+    private Panel? PanelAtPointer()
+    {
+        if (_dialog is not null || _quick is not null || _ui.IsMenuOpen || _ui.IsPopupOpen) return null;
+        foreach (var (tab, open) in _panels)
+            if (tab.IsActive && open is { Panel: { } panel, Fault: null } && _ui.IsWithin(_ui.IdOf(BodyId(tab)))) return panel;
+        return null;
+    }
+
+    private static string TabId(DockTab tab) => "tab." + tab.Key;
+    private static string BodyId(DockTab tab) => "panel." + tab.Key;
+
+    // ---- Drawing
+
+    private void DrawDocks(PanelUi ui)
+    {
+        var (gap, padding) = ((int)MathF.Round(BodyPadding * Scale), (int)MathF.Round(BodyPadding * Scale));
+        var (top, bottom) = ((int)MathF.Round(ui.Shades.TitleHeight * Scale), (int)MathF.Round(ui.Shades.StatusHeight * Scale));
+        var area = new PixelBox(padding, top, Math.Max(1, (int)_width - padding * 2), Math.Max(1, (int)_height - top - bottom));
+        var sizes = new DockSizes(gap, (int)(LeastPanelWidth * Scale), (int)(LeastPanelHeight * Scale));
+        _arrangement = new(Layout, area, sizes);
+        if (DragDivider(ui, _arrangement)) _arrangement = new(Layout, area, sizes);
+        using (ui.Opened(new Declaration { Width = Sizing.Grow(), Height = Sizing.Grow(), Padding = Padding.Xy(BodyPadding, 0) })) DrawNode(ui, Layout.Root, _arrangement);
+        DrawTabTarget(ui, _arrangement);
+    }
+
+    private Sizing Pixels(int pixels) => Sizing.Fixed(pixels / Scale);
+
+    private void DrawNode(PanelUi ui, DockNode node, DockArrangement arrangement)
+    {
+        var box = arrangement.BoxOf(node);
+        if (node is DockStack stack)
+        {
+            DrawStack(ui, stack, box);
+            return;
+        }
+        var split = (DockSplit)node;
+        using (ui.Opened(new Declaration { Direction = split.IsRow ? (byte)Direction.LeftToRight : (byte)Direction.TopToBottom, Width = Pixels(box.Width), Height = Pixels(box.Height) }))
+            for (var index = 0; index < split.Children.Count; index++)
+            {
+                DrawNode(ui, split.Children[index], arrangement);
+                if (index == split.Children.Count - 1) break;
+                var divider = arrangement.Dividers.First(each => each.Split == split && each.Index == index);
+                var number = DividerId(ui, divider);
+                var isUsed = _divider is { } used && used.Split == split && used.Index == index;
+                ui.Raw.Empty(new Declaration
+                {
+                    Id = ui.Name(number), Width = Pixels(divider.Box.Width), Height = Pixels(divider.Box.Height), Capture = true, Cursor = split.IsRow ? (byte)Cursor.ResizeEw : (byte)Cursor.ResizeNs, CornerRadius = Corners.All(1),
+                    BackgroundColor = PanelUi.Of(isUsed ? ui.Shades.Accent : ui.IsOver(number) ? ui.Shades.Line : default),
+                });
+            }
+    }
+
+    private static ulong DividerId(PanelUi ui, PlacedDivider divider) => ui.IdOf($"divider.{divider.Box.X}.{divider.Box.Y}.{divider.Split.IsRow}");
+
+    private bool DragDivider(PanelUi ui, DockArrangement arrangement)
+    {
+        if (!ui.PointerDown) _divider = null;
+        if (ui.PointerPressed)
+            foreach (var each in arrangement.Dividers)
+                if (ui.IsOver(DividerId(ui, each))) _divider = (each.Split, each.Index, (each.Split.IsRow ? _pointer.X - each.Box.X : _pointer.Y - each.Box.Y));
+        if (_divider is not { } used || arrangement.Dividers.FirstOrDefault(each => each.Split == used.Split && each.Index == used.Index) is not { Split: not null } divider) return false;
+        ui.Raw.SetCursor(used.Split.IsRow ? (byte)Cursor.ResizeEw : (byte)Cursor.ResizeNs);
+        var to = (int)MathF.Round((used.Split.IsRow ? _pointer.X : _pointer.Y) - used.Grip);
+        if (to == (used.Split.IsRow ? divider.Box.X : divider.Box.Y)) return false;
+        arrangement.Drag(divider, to);
+        return true;
+    }
+
+    private void DrawStack(PanelUi ui, DockStack stack, PixelBox box)
+    {
+        var hidesTabs = stack.Tabs.Count == 0 || stack.HidesOneTab && stack.Tabs.Count == 1;
+        var round = ui.Shades.Round;
+        using var all = ui.Opened(new Declaration { Direction = Direction.TopToBottom, Width = Pixels(box.Width), Height = Pixels(box.Height) });
+        if (!hidesTabs) DrawTabs(ui, stack);
+        var isFirst = !hidesTabs && stack.Tabs[0].IsActive;
+        var corners = Corners.All(round);
+        if (isFirst) corners.TopLeft = 0;
+        using (ui.Opened(new Declaration
+        {
+            Width = Sizing.Grow(), Height = Sizing.Grow(), Direction = Direction.TopToBottom, BackgroundColor = PanelUi.Of(stack.Active is null ? ui.Shades.Around : ui.Shades.Panel), CornerRadius = corners,
+            Clip = new Clip { Horizontal = true, Vertical = true, NoDragScroll = true },
+        }))
+            if (stack.Active is { } tab) DrawPanel(ui, tab);
+    }
+
+    private void DrawPanel(PanelUi ui, DockTab tab)
+    {
+        var open = PanelOf(tab);
+        using var scope = ui.Opened(new Declaration { Id = ui.Name(ui.IdOf(BodyId(tab))), Width = Sizing.Grow(), Height = Sizing.Grow(), Direction = Direction.TopToBottom });
+        using (ui.Scope(tab.Key))
+        {
+            if (open is { Panel: { } panel, Fault: null })
+            {
+                var (depth, inScope) = (ui.Depth, ui.ScopeNow);
+                try
+                {
+                    panel.Draw(ui);
+                    ui.CloseTo(depth, inScope);
+                    return;
+                }
+                catch (Exception fault)
+                {
+                    ui.CloseTo(depth, inScope);
+                    open.Fault = fault.Message;
+                    ui.Again();
+                    return;
+                }
+            }
+            DrawMissing(ui, tab, open);
+        }
+    }
+
+    /// <summary>In place of a panel that failed, or that no plugin gives.</summary>
+    private void DrawMissing(PanelUi ui, DockTab tab, OpenPanel open)
+    {
+        using (ui.Inset(16, 16, 16, 16))
+        using (ui.Column(gap: 10))
+        {
+            using (ui.Row(gap: 8))
+            {
+                ui.Icon(Icons.WarningTriangle, open.Fault is null ? ui.Shades.Warning : ui.Shades.Fault);
+                ui.Fitting(open.Fault is null ? Words.Say("fluxion.shell.no-panel", ("panel", tab.Panel)) : Words["fluxion.shell.panel-failed"], strong: true);
+            }
+            if (!string.IsNullOrEmpty(open.Fault)) ui.Paragraph(open.Fault);
+            if (open.Fault is not null && ui.Button("again", Words["fluxion.shell.try-again"], Icons.Refresh))
+            {
+                _panels.Remove(tab);
+                Dispose(open);
+            }
+        }
+    }
+
+    private void DrawTabs(PanelUi ui, DockStack stack)
+    {
+        using var strip = ui.Opened(new Declaration { Width = Sizing.Grow(), Height = Sizing.Fixed(ui.Shades.TabHeight), Gap = 2, AlignY = AlignY.Bottom, Clip = new Clip { Horizontal = true, NoDragScroll = true } });
+        foreach (var tab in stack.Tabs.ToArray())
+        {
+            var id = TabId(tab);
+            var number = ui.IdOf(id);
+            var row = Editor.FindRow(tab.Panel);
+            var panel = _panels.GetValueOrDefault(tab)?.Panel;
+            var title = TitleOf(tab, row, panel);
+            var isOver = ui.IsWithin(number) && Drag.Payload is null;
+            if (ui.PointerPressed && ui.IsWithin(number) && !tab.IsActive)
+            {
+                Layout.Activate(tab);
+                ui.Again();
+            }
+            if (tab.IsActive && ui.PointerPressed && ui.IsWithin(number)) _focused = panel ?? _focused;
+            if (ui.RightClicked(id)) ui.ShowMenu(TabMenu(tab));
+            ui.Drags(id, () => tab, title, IconOf(tab, row));
+            using (ui.Opened(new Declaration
+            {
+                Id = ui.Name(number), Height = Sizing.Fixed(ui.Shades.TabHeight), Width = Sizing.Fit(LeastTabWidth), Padding = new Padding { Left = 9, Right = 12 }, Gap = 7, AlignY = AlignY.CenterY, Capture = true, PreserveFocus = true,
+                CornerRadius = new Corners { TopLeft = ui.Shades.Round, TopRight = ui.Shades.Round }, BackgroundColor = PanelUi.Of(tab.IsActive ? ui.Shades.Panel : isOver ? ui.Shades.Hover.WithAlpha(0.5f) : default),
+                Border = tab.IsActive ? new Border { Color = PanelUi.Of(ui.Shades.Accent), Width = new Padding { Top = 2 } } : default,
+            }))
+            {
+                ui.Icon(IconOf(tab, row), tab.IsActive ? ui.Shades.Text : ui.Shades.Quiet);
+                ui.Text(title, tab.IsActive ? ui.Shades.Text : ui.Shades.Quiet);
+                if (isOver)
+                {
+                    if (ui.Mark(id + ".close", Icons.Cross, ui.Shades.Quiet, null, 12)) CloseTab(tab);
+                }
+                else if (panel is not null && Guarded(panel, each => each.IsChanged)) ui.Spot(ui.Shades.Text);
+            }
+        }
+    }
+
+    private string IconOf(DockTab tab, PluginRow? row) => row?.Icon ?? (_ownPanels.TryGetValue(tab.Panel, out var own) ? own.Icon : Icons.QuestionCircle);
+
+    private string TitleOf(DockTab tab, PluginRow? row, Panel? panel)
+    {
+        string? own = null;
+        if (panel is not null) Guarded(panel, each => (own = each.Title) is null);
+        return own ?? row?.Title(Words) ?? (_ownPanels.ContainsKey(tab.Panel) ? Words[tab.Panel + ".title"] : tab.Panel);
+    }
+
+    private IReadOnlyList<MenuItem> TabMenu(DockTab tab) =>
+    [
+        new(Words["fluxion.shell.close"], () => CloseTab(tab)) { Icon = Icons.Cross },
+        new(Words["fluxion.shell.close-others"], () =>
+        {
+            foreach (var other in tab.Stack.Tabs.Where(each => each != tab).ToArray()) CloseTab(other);
+        }) { Enabled = tab.Stack.Tabs.Count > 1 },
+        .. Editor.FindRow(tab.Panel)?.Yes("several") == true
+            ? (ReadOnlySpan<MenuItem>)[new(Words["fluxion.shell.another"], () => Open(tab.Panel, another: true)) { StartsGroup = true, Icon = Icons.Plus }] : [],
+    ];
+
+    /// <summary>Where a dragged tab would go, and that it goes there.</summary>
+    private void DrawTabTarget(PanelUi ui, DockArrangement arrangement)
+    {
+        if (Drag.Payload is not DockTab tab) return;
+        var (x, y) = ((int)_pointer.X, (int)_pointer.Y);
+        PixelBox preview;
+        Action move;
+        if (InsertAt(ui, arrangement, x, y) is { } insert)
+        {
+            preview = insert.Mark;
+            move = () => Layout.Move(tab, insert.Stack, insert.Index);
+        }
+        else if (arrangement.TargetAt(x, y) is { } target)
+        {
+            preview = target.Preview;
+            move = () =>
+            {
+                if (target.Side != DockSide.Into) Layout.Move(tab, target.Node, target.Side);
+                else if (target.Node is DockStack stack && stack != tab.Stack) Layout.Move(tab, stack);
+            };
+        }
+        else return;
+        Drag.IsTaken = true;
+        if (ui.PointerReleased)
+        {
+            Drag.Cancel();
+            move();
+            ui.Again();
+            return;
+        }
+        ShowPreview(ui, preview);
+    }
+
+    /// <summary>Between which tabs a pixel of a row of tabs is.</summary>
+    private (DockStack Stack, int Index, PixelBox Mark)? InsertAt(PanelUi ui, DockArrangement arrangement, int x, int y)
+    {
+        var height = (int)(ui.Shades.TabHeight * Scale);
+        foreach (var (stack, box) in arrangement.Stacks)
+        {
+            if (!(box with { Height = height }).Holds(x, y) || stack.Tabs.Count == 0) continue;
+            var (index, at) = (0, box.X);
+            foreach (var each in stack.Tabs)
+            {
+                if (ui.BoxOf(TabId(each)) is not { } tab || x < (tab.X + tab.Width / 2) * Scale) break;
+                (index, at) = (index + 1, (int)((tab.X + tab.Width) * Scale));
+            }
+            return (stack, index, new(at, box.Y, Math.Max(2, (int)(3 * Scale)), height));
+        }
+        return null;
+    }
+
+    private unsafe void ShowPreview(PanelUi ui, PixelBox box)
+    {
+        var place = new Floating { Attach = Attach.Root, Offset = new Vector2(box.X, box.Y) / Scale, ZIndex = Layer.Drop };
+        ui.Raw.Empty(new Declaration
+        {
+            Floating = &place, Width = Pixels(box.Width), Height = Pixels(box.Height), Passthrough = true, CornerRadius = Corners.All(Math.Min(ui.Shades.Round, box.Width / Scale / 2)), BackgroundColor = PanelUi.Of(ui.Shades.Accent.WithAlpha(PreviewStrength)),
+            Border = new Border { Color = PanelUi.Of(ui.Shades.Accent), Width = Padding.All(1) },
+        });
+    }
+}

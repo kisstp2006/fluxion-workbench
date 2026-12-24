@@ -196,7 +196,7 @@ public sealed unsafe partial class PanelUi
     /// <summary>Says what a thing just drawn is for, once the pointer rests on it.</summary>
     public void Tip(string id, string words) => TipOf(IdOf(id), words);
 
-    private void TipOf(ulong id, string? words)
+    internal void TipOf(ulong id, string? words)
     {
         if (string.IsNullOrEmpty(words) || !IsOver(id) || PointerDown || _popup != 0) return;
         if (_tip != id) (_tip, _tipSince) = (id, Now);

@@ -1,0 +1,27 @@
+// SPDX-License-Identifier: MIT OR Apache-2.0
+using Fluxion.Plugins.Kernel;
+
+namespace Fluxion.Workbench;
+
+public sealed record ShellOptions
+{
+    public required string Title { get; init; }
+    /// <summary>The plugins the window is made of. The looks, keys and layouts beside the program are added to them.</summary>
+    public PluginHostOptions Plugins { get; init; } = new();
+    /// <summary>Where the user's settings, keys and layout are kept; null keeps none.</summary>
+    public string? UserFolder { get; init; }
+    /// <summary>The layout it begins with where the user has none yet, by the id of its row.</summary>
+    public string Layout { get; init; } = "fluxion.build";
+    /// <summary>In units: pixels at a scale of one.</summary>
+    public int Width { get; init; } = 1600;
+    public int Height { get; init; } = 900;
+    public bool Maximized { get; init; }
+    /// <summary>The pixels to a unit; 0 takes what the screen is set to.</summary>
+    public float Scale { get; init; }
+    /// <summary>Draws into a picture and opens no window: for tests and pictures.</summary>
+    public bool Offscreen { get; init; }
+    /// <summary>With <see cref="Offscreen"/>: draws on the processor, alike on all machines.</summary>
+    public bool Software { get; init; }
+    /// <summary>With <see cref="Offscreen"/>: no thing glides or fades, and time stands still.</summary>
+    internal double? Clock { get; init; }
+}

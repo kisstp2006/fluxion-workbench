@@ -1,0 +1,12 @@
+{
+  "root": { "row": [
+    { "share": 0.8, "column": [
+      { "share": 0.76, "row": [
+        { "share": 0.2, "home": "left", "tabs": ["sheet.things", "sheet.rows"] },
+        { "share": 0.8, "home": "middle", "stays": true, "tabs": ["sheet.view", "sheet.buttons"] }
+      ] },
+      { "share": 0.24, "home": "bottom", "tabs": ["sheet.files", "sheet.lost"] }
+    ] },
+    { "share": 0.2, "home": "right", "tabs": ["sheet.fields"] }
+  ] }
+}

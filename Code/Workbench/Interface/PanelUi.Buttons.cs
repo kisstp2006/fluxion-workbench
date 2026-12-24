@@ -65,7 +65,7 @@ public sealed unsafe partial class PanelUi
     /// <summary>A small icon at the end of a row or a field, as the eye in a tree.</summary>
     public bool Mark(string id, string icon, Color? color = null, string? tip = null, int size = IconSize) => Mark(IdOf(id), icon, color, tip, size);
 
-    private bool Mark(ulong number, string icon, Color? color, string? tip, int size = IconSize)
+    internal bool Mark(ulong number, string icon, Color? color, string? tip, int size = IconSize)
     {
         var clicked = Clicks(number);
         using (Opened(new Declaration { Id = Name(number), Capture = true, PreserveFocus = true })) Icon(icon, IsOver(number) ? Shades.Text : color ?? Shades.Quiet, size);

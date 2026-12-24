@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <Description>Starts the workbench with a plugin that draws each widget, in a window or into a picture.</Description>
+    <InvariantGlobalization>true</InvariantGlobalization>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../../Code/Workbench/Fluxion.Workbench.csproj" />
+    <!-- Not referred to: the program finds it as any other plugin, in the folder it is copied to. -->
+    <ProjectReference Include="../Sheet/WidgetSheet.Plugin.csproj" ReferenceOutputAssembly="false" Private="false" />
+  </ItemGroup>
+  <Target Name="TakePluginAlong" AfterTargets="Build">
+    <ItemGroup><SheetFile Include="../Sheet/bin/$(Configuration)/net10.0/WidgetSheet.Plugin.dll;../Sheet/bin/$(Configuration)/net10.0/**/*.json" Exclude="../Sheet/bin/$(Configuration)/net10.0/WidgetSheet.Plugin.*.json" /></ItemGroup>
+    <Copy SourceFiles="@(SheetFile)" DestinationFiles="@(SheetFile->'$(OutDir)Plugins/widget-sheet/%(RecursiveDir)%(Filename)%(Extension)')" SkipUnchangedFiles="true" />
+  </Target>
+</Project>

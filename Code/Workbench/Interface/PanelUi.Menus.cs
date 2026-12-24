@@ -28,6 +28,7 @@ public sealed unsafe partial class PanelUi
     private IReadOnlyList<MenuItem>? _menu;
     private Vector2 _menuAt;
     private ulong _menuOwner;
+    private string? _menuKin;
     /// <summary>Which entry is open at each depth.</summary>
     private readonly List<int> _menuPath = [];
 
@@ -37,7 +38,16 @@ public sealed unsafe partial class PanelUi
     public void ShowMenu(IReadOnlyList<MenuItem> entries) => ShowMenu(entries, Pointer, 0);
 
     /// <summary>Opens a menu below a thing.</summary>
-    public void ShowMenu(IReadOnlyList<MenuItem> entries, string below) => ShowMenu(entries, BoxOf(below) is { } box ? new(box.X, box.Y + box.Height + 2) : Pointer, IdOf(below));
+    public void ShowMenu(IReadOnlyList<MenuItem> entries, string below) => ShowMenu(entries, below, null);
+
+    /// <param name="kin">What several menus have in common, as those of one bar.</param>
+    internal void ShowMenu(IReadOnlyList<MenuItem> entries, string below, string? kin)
+    {
+        ShowMenu(entries, BoxOf(below) is { } box ? new(box.X, box.Y + box.Height + 2) : Pointer, IdOf(below));
+        _menuKin = kin;
+    }
+
+    internal bool IsMenuFrom(string kin) => _menu is not null && _menuKin == kin;
 
     private void ShowMenu(IReadOnlyList<MenuItem> entries, Vector2 at, ulong owner)
     {
@@ -50,7 +60,7 @@ public sealed unsafe partial class PanelUi
     internal bool CloseMenu()
     {
         if (_menu is null) return false;
-        (_menu, _menuOwner) = (null, 0);
+        (_menu, _menuOwner, _menuKin) = (null, 0, null);
         Again();
         return true;
     }
@@ -63,7 +73,7 @@ public sealed unsafe partial class PanelUi
         if (_menu is not { } entries) return;
         var isWithin = false;
         for (uint depth = 0; depth <= _menuPath.Count; depth++) isWithin |= IsWithin(Sub(MenuId, depth));
-        if ((_input.Pressed || _input.RightPressed) && !isWithin && (_menuOwner == 0 || !IsWithin(_menuOwner)))
+        if ((_input.Pressed || _input.RightPressed) && !isWithin && (_menuKin is not null ? !IsWithin(_menuOwner) : true))
         {
             CloseMenu();
             return;

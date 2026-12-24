@@ -192,6 +192,8 @@ public sealed unsafe partial class PanelUi
 
     // ---- What opens over the rest
 
+    internal bool IsPopupOpen => _popup != 0;
+
     /// <summary>Opens what belongs to a thing, or closes it.</summary>
     public void TogglePopup(string id) => TogglePopup(IdOf(id));
 
@@ -232,7 +234,7 @@ public sealed unsafe partial class PanelUi
     }
 
     /// <summary>The ground of lists, menus and pickers.</summary>
-    private unsafe Part Floats(ulong number, Floating place, float width, int padding, float mostHeight)
+    internal unsafe Part Floats(ulong number, Floating place, float width, int padding, float mostHeight)
     {
         _scrolls.Add(number);
         return Opened(new Declaration
@@ -244,7 +246,7 @@ public sealed unsafe partial class PanelUi
         });
     }
 
-    private Part EntryBox(ulong number, bool enabled) => Opened(new Declaration
+    internal Part EntryBox(ulong number, bool enabled) => Opened(new Declaration
     {
         Id = Name(number), Width = Sizing.Grow(), Height = Sizing.Fixed(Shades.RowHeight), Padding = Padding.Xy(8, 0), Gap = 8, AlignY = AlignY.CenterY, Capture = true, PreserveFocus = true,
         CornerRadius = Corners.All(Shades.SmallRound), BackgroundColor = enabled && IsOver(number) ? Of(Shades.Hover) : default,

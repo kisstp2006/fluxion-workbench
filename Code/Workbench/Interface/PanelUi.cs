@@ -70,6 +70,8 @@ public sealed unsafe partial class PanelUi : IDisposable
     /// <summary>Whether the button went down, or came up, since the last frame.</summary>
     public bool PointerPressed => _input.Pressed;
     public bool PointerReleased => _input.Released;
+    internal bool EscapePressed => _input.Escape;
+    internal bool EnterPressed => _input.Enter;
     public bool Control { get; internal set; }
     public bool Shift { get; internal set; }
     public bool Alt { get; internal set; }
@@ -133,9 +135,9 @@ public sealed unsafe partial class PanelUi : IDisposable
         return hash;
     }
 
-    private static ulong Sub(ulong id, uint number) => (id ^ number + 1) * HashStep;
+    internal static ulong Sub(ulong id, uint number) => (id ^ number + 1) * HashStep;
 
-    private static UiColor Of(Color color) => Unsafe.BitCast<Color, UiColor>(color);
+    internal static UiColor Of(Color color) => Unsafe.BitCast<Color, UiColor>(color);
 
     /// <summary>Opens a scope: ids within it are apart from the same ones elsewhere.</summary>
     public Part Scope(string id)
@@ -152,7 +154,7 @@ public sealed unsafe partial class PanelUi : IDisposable
         return part;
     }
 
-    private Str Name(ulong id) => Str.Of(_text[id]);
+    internal Str Name(ulong id) => Str.Of(_text[id]);
 
     private void Open(in Declaration declaration)
     {
@@ -176,7 +178,7 @@ public sealed unsafe partial class PanelUi : IDisposable
         _scope = scope;
     }
 
-    private Part Opened(in Declaration declaration)
+    internal Part Opened(in Declaration declaration)
     {
         var part = new Part(this, _depth, _scope);
         Open(declaration);
@@ -185,8 +187,8 @@ public sealed unsafe partial class PanelUi : IDisposable
 
     // ---- What is pointed at and pressed
 
-    private bool IsOver(ulong id) => Drag.Payload is null && Raw.IsPointerOver(_text[id]);
-    private bool IsWithin(ulong id) => Raw.IsPointerWithin(_text[id]);
+    internal bool IsOver(ulong id) => Drag.Payload is null && Raw.IsPointerOver(_text[id]);
+    internal bool IsWithin(ulong id) => Raw.IsPointerWithin(_text[id]);
 
     /// <summary>Whether the pointer is over a thing of the last frame, or over something in it.</summary>
     public bool IsPointedAt(string id) => IsWithin(IdOf(id));
@@ -194,11 +196,11 @@ public sealed unsafe partial class PanelUi : IDisposable
     /// <summary>Where a thing was in the last frame, in units.</summary>
     public Box? BoxOf(string id) => BoxOf(IdOf(id));
 
-    private Box? BoxOf(ulong id) => Raw.BoxOf(_text[id], out var box)
+    internal Box? BoxOf(ulong id) => Raw.BoxOf(_text[id], out var box)
         ? new Box { X = box.X / Scale, Y = box.Y / Scale, Width = box.Width / Scale, Height = box.Height / Scale } : null;
 
     /// <summary>Whether a thing was clicked: pressed, and let go of over it.</summary>
-    private bool Clicks(ulong id)
+    internal bool Clicks(ulong id)
     {
         if (_input.Pressed && IsOver(id)) _held = id;
         if (!_input.Released || _held != id || _pulled && !IsOver(id) || !IsOver(id)) return false;
@@ -206,7 +208,7 @@ public sealed unsafe partial class PanelUi : IDisposable
         return true;
     }
 
-    private bool IsHeld(ulong id) => _held == id;
+    internal bool IsHeld(ulong id) => _held == id;
 
     /// <summary>Whether it was clicked with the right button, for its menu.</summary>
     public bool RightClicked(string id) => _input.RightPressed && IsWithin(IdOf(id));
@@ -217,11 +219,13 @@ public sealed unsafe partial class PanelUi : IDisposable
     /// <param name="height">Its height; 0 is as high as what is in it.</param>
     /// <param name="gap">The room between its things.</param>
     /// <param name="grow">Whether it takes what room is left along its parent.</param>
+    /// <param name="fills">Whether it takes all of the height there is, its things at the top.</param>
+    /// <param name="least">The least height where it is as high as what is in it.</param>
     /// <param name="right">Whether its things stand at its right end.</param>
-    public Part Row(float height = 0, int gap = 6, int padding = 0, Color fill = default, bool grow = true, bool right = false, float width = 0, float round = 0) => Opened(new Declaration
+    public Part Row(float height = 0, int gap = 6, int padding = 0, Color fill = default, bool grow = true, bool right = false, float width = 0, float round = 0, bool fills = false, float least = 0) => Opened(new Declaration
     {
-        Width = width > 0 ? Sizing.Fixed(width) : grow ? Sizing.Grow() : Sizing.Fit(), Height = height > 0 ? Sizing.Fixed(height) : Sizing.Fit(), Gap = (ushort)gap,
-        Padding = Padding.Xy((ushort)padding, 0), AlignY = AlignY.CenterY, AlignX = (byte)(right ? AlignX.Right : AlignX.Left), BackgroundColor = Of(fill), CornerRadius = Corners.All(round),
+        Width = width > 0 ? Sizing.Fixed(width) : grow ? Sizing.Grow() : Sizing.Fit(), Height = height > 0 ? Sizing.Fixed(height) : fills ? Sizing.Grow() : Sizing.Fit(least), Gap = (ushort)gap,
+        Padding = Padding.Xy((ushort)padding, 0), AlignY = fills ? (byte)AlignY.Top : (byte)AlignY.CenterY, AlignX = (byte)(right ? AlignX.Right : AlignX.Left), BackgroundColor = Of(fill), CornerRadius = Corners.All(round),
     });
 
     /// <summary>A part whose things stand below each other.</summary>
@@ -258,6 +262,9 @@ public sealed unsafe partial class PanelUi : IDisposable
         using (Row(18, 0, 4, grow: false)) Raw.Empty(new Declaration { Width = Sizing.Fixed(1), Height = Sizing.Fixed(18), BackgroundColor = Of(Shades.Line) });
     }
 
+    /// <summary>A line between two parts beside each other, as high as they are.</summary>
+    public void Upright() => Raw.Empty(new Declaration { Width = Sizing.Fixed(1), Height = Sizing.Grow(), BackgroundColor = Of(Shades.Window) });
+
     /// <summary>A line across.</summary>
     public void Rule() => Raw.Empty(new Declaration { Width = Sizing.Grow(), Height = Sizing.Fixed(1), BackgroundColor = Of(Shades.Line) });
 
@@ -283,15 +290,15 @@ public sealed unsafe partial class PanelUi : IDisposable
     public void Title(string words) => Say(words, Shades.Text, StrongFont, 22);
     public void Heading(string words) => Say(words, Shades.Text, StrongFont, Shades.HeadTextSize);
 
-    private void Say(string words, Color color, ushort font, int size)
+    internal void Say(string words, Color color, ushort font, int size)
     {
         if (words.Length > 0) Raw.Text(_text[words], new TextStyle { Color = Of(color), FontSize = (ushort)(size > 0 ? size : TextSize), Font = font, Wrap = WrapMode.None });
     }
 
     /// <summary>Words that give way: they take the room there is, and what does not fit is cut off.</summary>
-    public void Fitting(string words, Color? color = null, bool strong = false, bool centred = false, int size = 0)
+    public void Fitting(string words, Color? color = null, bool strong = false, bool centred = false, int size = 0, bool right = false)
     {
-        Open(new Declaration { Width = Sizing.Grow(), AlignX = (byte)(centred ? AlignX.CenterX : AlignX.Left), Clip = new Clip { Horizontal = true, NoDragScroll = true } });
+        Open(new Declaration { Width = Sizing.Grow(), AlignX = (byte)(centred ? AlignX.CenterX : right ? AlignX.Right : AlignX.Left), Clip = new Clip { Horizontal = true, NoDragScroll = true } });
         Say(words, color ?? Shades.Text, strong ? StrongFont : PlainFont, size);
         Close();
     }
@@ -308,10 +315,11 @@ public sealed unsafe partial class PanelUi : IDisposable
     public void Spot(Color color, float size = 7) => Raw.Empty(new Declaration { Width = Sizing.Fixed(size), Height = Sizing.Fixed(size), CornerRadius = Corners.All(size / 2), BackgroundColor = Of(color) });
 
     /// <summary>A picture, as large as asked for; 0 takes the room there is.</summary>
-    public void Picture(PictureId picture, float width = 0, float height = 0, float round = 0)
+    /// <param name="covers">It fills all of that, and what does not fit is cut off.</param>
+    public void Picture(PictureId picture, float width = 0, float height = 0, float round = 0, bool covers = false)
     {
         Open(new Declaration { Width = width > 0 ? Sizing.Fixed(width) : Sizing.Grow(), Height = height > 0 ? Sizing.Fixed(height) : Sizing.Grow() });
-        Paint(picture, round);
+        Paint(picture, round, covers);
         Close();
     }
 

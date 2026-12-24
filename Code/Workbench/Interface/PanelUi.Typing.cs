@@ -43,6 +43,9 @@ public sealed unsafe partial class PanelUi
 
     /// <summary>Whether a field is typed in, so that letters are no shortcuts.</summary>
     public bool IsTyping => _typing != 0;
+    /// <summary>Whether the pointer is in the field that is typed in.</summary>
+    internal bool IsTypingAt() => IsWithin(_typing);
+    internal bool TypesLines { get; private set; }
 
     /// <summary>A field for words.</summary>
     /// <returns>Whether they changed: once the field is left or Enter is pressed, or with each letter where
