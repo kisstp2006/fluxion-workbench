@@ -163,13 +163,7 @@ public sealed partial class Shell
     private bool _isTitleTight;
 
     /// <summary>How wide words are drawn, where no window is too small for them.</summary>
-    private float WidthOf(string words, int face = PanelUi.PlainFont)
-    {
-        const int MostBytesOfALetter = 3;
-        Span<byte> text = stackalloc byte[words.Length * MostBytesOfALetter];
-        var font = _fonts.Faces[face];
-        return MathF.Ceiling(font.Measure(font.ScaleFor(_ui.Shades.TextSize), text[..System.Text.Encoding.UTF8.GetBytes(words, text)]));
-    }
+    private float WidthOf(string words, int face = PanelUi.PlainFont) => _ui.WidthOf(words, strong: face == PanelUi.StrongFont);
 
     private const string MenusOwner = "bar";
 

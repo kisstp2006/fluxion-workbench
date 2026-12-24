@@ -26,6 +26,15 @@ public interface IProject
     /// <summary>Closes it and goes back to the start page, after the same question.</summary>
     Task<bool> Close();
 
+    /// <summary>Whether its game has a plugin of the engine, or can have it at once: one that began with nothing takes what is first used.</summary>
+    /// <param name="plugin">Its id, <c>Renderer3D</c>.</param>
+    bool Offers(string plugin) => !IsOpen || File.EnabledPlugins is { Count: 0 } || File.EnabledPlugins.Contains(plugin);
+
+    /// <summary>Has the game use a plugin of the engine, with those that it needs: they are written into the project's files, which the
+    /// person is told and can take back. It is done at once where the game has it.</summary>
+    /// <returns>False where it could not be, which the person was told.</returns>
+    Task<bool> TurnOn(string plugin) => Task.FromResult(File.EnabledPlugins.Contains(plugin));
+
     /// <summary>Another one was opened, or none is.</summary>
     event Action? Changed;
 }
@@ -114,6 +123,9 @@ public sealed record DraggedAssets(IReadOnlyList<AssetEntry> Assets);
 
 public static class AssetDrops
 {
+    /// <summary>The files that are carried, however many they are; none where it is something else.</summary>
+    public static IReadOnlyList<AssetEntry> In(object? payload) => payload switch { AssetEntry one => [one], DraggedAssets several => several.Assets, _ => [] };
+
     /// <summary>Takes one file that is dropped on what was just drawn, as on a field. Who drops several is told why none is taken.</summary>
     public static bool DropsAsset(this PanelUi ui, Shell shell, string id, out AssetEntry dropped, Func<AssetEntry, bool>? takes = null)
     {
@@ -143,7 +155,16 @@ public readonly record struct AssetUse(string File, AssetId Asset, AssetUseKind 
 public interface IAssets
 {
     AssetDatabase Database { get; }
+    /// <summary>Done when the files' ids are known, be it from the last time the project was open: until then whoever asks the
+    /// <see cref="Database"/> has it look through the whole project, for which the window's thread is not to wait.</summary>
+    Task Known => Task.CompletedTask;
     IReadOnlyList<AssetEntry> All { get; }
+    /// <summary>The files are gone through for the first time, and one that is not found may be there.</summary>
+    bool IsReading => false;
+    /// <summary>The icon of a file: that of its kind, but for a scene that others are made of, which has the icon of an instance; null for one of no
+    /// kind.</summary>
+    /// <param name="path">From the project's folder, or whole.</param>
+    string? IconOf(string path) => null;
     AssetEntry? Find(AssetId id);
     AssetEntry? Find(string path);
 
@@ -196,6 +217,17 @@ public interface IFiles
     /// stays where it is.</param>
     /// <returns>The assets that came of them. What cannot be copied is told to the person and is not among them.</returns>
     Task<IReadOnlyList<AssetEntry>> CopyIn(IReadOnlyList<string> files, string? folder = null);
+
+    /// <summary>Has a new file written, which goes again when that is taken back among the files, or with the step of a document that it was made for.</summary>
+    /// <param name="stepName">What the person did.</param>
+    /// <param name="path">The file, whole.</param>
+    /// <param name="write">Writes it, beside the window.</param>
+    /// <returns>Null where it could not be, which the person was told; else what is to be asked right after the document has its step.</returns>
+    async Task<Action<IDocument>?> Make(string stepName, string path, Action write)
+    {
+        await Task.Run(write);
+        return _ => { };
+    }
 
     /// <summary>Something else is picked, or another folder is shown.</summary>
     event Action? Changed;
@@ -280,6 +312,8 @@ public sealed class AssetKindAttribute(string id, string endings) : RowAttribute
     public string? Types { get; set; }
     /// <summary>The name of the theme's colour that it is marked with, beside its icon.</summary>
     public string? Color { get; set; }
+    /// <summary>A name that a file ending in <c>.json</c> has near its beginning when it is one of these: other data ends so too.</summary>
+    public string? Mark { get; set; }
 }
 
 /// <summary>On a class that is an <see cref="IThumbnail"/>: makes the small pictures of a kind of asset.</summary>

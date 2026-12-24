@@ -32,6 +32,21 @@ public abstract class FieldView
     public virtual bool IsTall => false;
 }
 
+/// <summary>On an <see cref="IStandIn"/>: the field that it tells of, by its component and the keys of the row.</summary>
+/// <param name="field">With a comma and a space between those that stand in one row: <c>width, height</c>.</param>
+public sealed class StandInAttribute(string part, string field) : RowAttribute("")
+{
+    public string Part { get; } = part;
+    public string Field { get; } = field;
+}
+
+/// <summary>Tells what counts while a field says nothing of its own, as the size of its picture for a sprite whose size is nought.</summary>
+public interface IStandIn
+{
+    /// <returns>A few quiet words under the field; null where the field's own value counts.</returns>
+    string? Of(FieldRow row);
+}
+
 /// <summary>A document of fields that rows show and change: a scene, or the settings files are imported by. What a field is of goes by
 /// a UUID: a thing of the scene, an asset.</summary>
 public interface IFieldOwner : IDocument
@@ -195,6 +210,8 @@ public sealed class FieldRow
     public double? Least => Number("range.minimum");
     public double? Most => Number("range.maximum");
     public double? Step => Number("range.step") is > 0 and var step ? step : null;
+    /// <summary>From where to where it usually is; it may go beyond (<see cref="Core.Scripting.UsualAttribute"/>). Null where nobody says it.</summary>
+    public (double Least, double Most)? Usual => Number("usual.minimum") is { } least && Number("usual.maximum") is { } most ? (least, most) : null;
     public bool Has(string hint) => Field.Hints.Keys.Any(name => name == hint || name.StartsWith(hint + ".", StringComparison.Ordinal));
 
     /// <summary>What a shown number is times the kept one: an angle is kept in radians and shown in degrees, and so is how fast one turns. A cone is

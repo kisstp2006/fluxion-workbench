@@ -350,7 +350,10 @@ public sealed partial class Shell
             }
             if (tab.IsActive && ui.PointerPressed && ui.IsWithin(number)) _focused = panel ?? _focused;
             if (ui.RightClicked(id)) ui.ShowMenu(TabMenu(tab));
-            ui.Drags(id, () => tab, title, IconOf(tab, row));
+            string? icon = null;
+            Guarded(panel, each => (icon = each.Icon) is null);
+            icon ??= IconOf(tab, row);
+            ui.Drags(id, () => tab, title, icon);
             using (ui.Opened(new Declaration
             {
                 Id = ui.Name(number), Height = Sizing.Fixed(ui.Shades.TabHeight), Width = Sizing.Fit(LeastTabWidth), Padding = new Padding { Left = 9, Right = 12 }, Gap = 7, AlignY = AlignY.CenterY, Capture = true, PreserveFocus = true,
@@ -358,7 +361,7 @@ public sealed partial class Shell
                 Border = tab.IsActive ? new Border { Color = PanelUi.Of(ui.Shades.Accent), Width = new Padding { Top = 2 } } : default,
             }))
             {
-                ui.Icon(IconOf(tab, row), tab.IsActive ? ui.Shades.Text : ui.Shades.Quiet);
+                ui.Icon(icon, tab.IsActive ? ui.Shades.Text : ui.Shades.Quiet);
                 ui.Text(title, tab.IsActive ? ui.Shades.Text : ui.Shades.Quiet);
                 if (isOver)
                 {

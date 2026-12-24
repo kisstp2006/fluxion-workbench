@@ -266,7 +266,7 @@ public readonly record struct PartOf(string Path, string Name, bool IsScript, bo
     public const string Unnamed = "?";
     private const char NumberMark = '#';
     /// <summary>What stands beside the components of a thing and is none.</summary>
-    private static readonly HashSet<string> NoComponents = [Scripts, "enabled", "groups", "removed", "removed_groups", "children", "changes", "connections"];
+    private static readonly HashSet<string> NoComponents = [Scripts, SceneTools.Locked, SceneTools.Icon, "enabled", "groups", "removed", "removed_groups", "children", "changes", "connections"];
 
     /// <summary>Those a thing has by its scene's text alone.</summary>
     public static IReadOnlyList<PartOf> In(SceneEntity? text)

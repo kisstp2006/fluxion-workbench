@@ -21,6 +21,12 @@ public sealed partial class Shell : IDisposable
     public const string LanguageSetting = "fluxion.look.language";
     /// <summary>The ids of the plugins a person switched off, with a space between each.</summary>
     public const string PluginsOffSetting = "fluxion.shell.plugins-off";
+    /// <summary>The colours that have a name, by their codes.</summary>
+    private static readonly (string Code, string Name)[] PlainColors =
+    [
+        ("#ffffff", "white"), ("#000000", "black"), ("#808080", "grey"), ("#ff0000", "red"), ("#00ff00", "green"), ("#0000ff", "blue"), ("#ffff00", "yellow"), ("#00ffff", "cyan"), ("#ff00ff", "magenta"),
+    ];
+
     private const string BasicsFolder = "Basics", SettingsFile = "settings.json", KeysFile = "keys.json", LayoutFile = "layout.json", LayoutsFolder = "layouts";
     private const uint LeastWidth = 900, LeastHeight = 560;
     /// <summary>No step of a moving thing is longer, though the window slept before it.</summary>
@@ -96,6 +102,7 @@ public sealed partial class Shell : IDisposable
         choices = choices with { Off = new HashSet<string>([.. choices.Off, .. IdsIn(known?.GetValueOrDefault(PluginsOffSetting)?.ToString())]) };
         Plugins = PluginHost.Start(options.Plugins with { Language = language ?? options.Plugins.Language, Choices = choices, Folders = [new(basics, FromSource: false, Ours: true), .. options.Plugins.Folders] });
         (_ui.SquareName, _ui.WheelName, _ui.DecimalSign) = (Words["fluxion.shell.square"], Words["fluxion.shell.wheel"], Words["fluxion.shell.decimal"]);
+        _ui.ColorNames = PlainColors.ToDictionary(color => color.Code, color => Words["fluxion.shell.color." + color.Name]);
         (_ui.OnWord, _ui.OffWord) = (Words["fluxion.shell.on"], Words["fluxion.shell.off"]);
         var files = _files = new RowFiles(Plugins);
         Settings = new(InUserFolder(SettingsFile));
