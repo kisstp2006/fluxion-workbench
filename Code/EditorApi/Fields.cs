@@ -252,6 +252,8 @@ public sealed class FieldRow
         number = Math.Clamp(number, Least ?? double.NegativeInfinity, Most ?? double.PositiveInfinity);
         if (Field.Shape == FieldShape.Whole) number = Math.Round(number);
         var json = Json(number);
+        // Before the code is read, nobody knows how a vector looks that the scene has not: a number alone would be none.
+        if (value is null && Field.Shape == FieldShape.Vector) return;
         switch (value is null ? null : Parsed(value))
         {
             case JsonArray numbers:
