@@ -234,6 +234,24 @@ public sealed partial class Shell
                 ui.Room = new Vector2(box.Width, box.Height) / Scale - new Vector2(0, hidesTabs ? 0 : ui.Shades.TabHeight);
                 DrawPanel(ui, tab);
             }
+            else if (stack.Home == DockHome.Middle) DrawNothingOpen(ui);
+    }
+
+    private (string Id, Action<PanelUi>? Draw)? _nothingOpen;
+
+    /// <summary>The ways to begin, in the middle of what is empty.</summary>
+    private void DrawNothingOpen(PanelUi ui)
+    {
+        if (Editor.Rows<NothingOpenAttribute>().MinBy(row => row.Order) is not { } row) return;
+        if (_nothingOpen?.Id != row.Id) _nothingOpen = (row.Id, Editor.Make<Action<PanelUi>>(row));
+        if (_nothingOpen?.Draw is not { } draw) return;
+        var (depth, scope) = (ui.Depth, ui.ScopeNow);
+        Safely(() =>
+        {
+            using (ui.Opened(new Declaration { Width = Sizing.Grow(), Height = Sizing.Grow(), Direction = Direction.TopToBottom, AlignX = AlignX.CenterX, AlignY = AlignY.CenterY, Gap = 12 }))
+            using (ui.Scope(row.Id)) draw(ui);
+        });
+        ui.CloseTo(depth, scope);
     }
 
     private void DrawPanel(PanelUi ui, DockTab tab)

@@ -44,6 +44,12 @@ public sealed unsafe partial class PanelUi
         return clicked;
     }
 
+    /// <summary>A box to tick with the word for how it is now, "on" or "off": all fields that are one of the two are drawn so.</summary>
+    public bool OnOff(string id, ref bool on, bool mixed = false, bool enabled = true) => Tick(id, ref on, mixed ? MixedMark : on ? OnWord : OffWord, mixed, enabled);
+
+    internal string OnWord { get; set; } = "on";
+    internal string OffWord { get; set; } = "off";
+
     /// <summary>A switch, as for a part that can be off.</summary>
     public bool Switch(string id, ref bool on, bool mixed = false, bool enabled = true) => Switch(IdOf(id), ref on, mixed, enabled);
 

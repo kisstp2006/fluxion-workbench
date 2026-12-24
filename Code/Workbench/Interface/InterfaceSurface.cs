@@ -42,6 +42,9 @@ internal sealed unsafe class InterfaceSurface : IDisposable
         graphics.AddLayer(_layer = new Layer(this));
     }
 
+    /// <summary>How heavy words are drawn, as the theme wants it.</summary>
+    public float LetterWeight { set => _renderer.LetterWeight = value; }
+
     public PanelUi Panel { get; }
     public Ui Ui => _ui;
 

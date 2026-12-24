@@ -38,6 +38,14 @@ static class CommandTests
         Check.Same(string.Join('|', done), "acme.save");
         Check.Same(string.Join(' ', commands.Find("acme.lost")!.Keys), "Ctrl+L");
 
+        // Many come and go at once, and what hears of others is told once.
+        var changes = 0;
+        commands.Changed += () => changes++;
+        var many = commands.AddAll([new("acme.one", "One", () => { }) { Menus = ["acme.recent"] }, new("acme.two", "Two", () => { }) { Menus = ["acme.recent"], Order = 1 }]);
+        Check.Same((changes, Short(Menus.Of("acme.file", host.Context, commands, host.Words))), (1, "Recent(One Two) Save / Lost"));
+        many.Dispose();
+        Check.True(changes == 2 && commands.Find("acme.one") is null);
+
         static string Short(IEnumerable<MenuEntry> entries) => string.Join(' ', entries.Select(entry => (entry.StartsGroup ? "/ " : "") + entry.Title + (entry.Entries.Count > 0 ? $"({Short(entry.Entries)})" : "")));
         // The empty ones are left out, and one that stands in itself does no harm.
         Check.Same(Short(Menus.Of(Menus.Bar, host.Context, commands, host.Words)), "File(Save / Lost) Edit(Save)");

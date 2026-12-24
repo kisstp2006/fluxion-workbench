@@ -21,7 +21,8 @@
 
     { "kind": "menu", "id": "window", "in": "bar", "order": "80" },
 
-    { "kind": "settingPage", "id": "look", "icon": "Picture", "order": "1" },
+    { "kind": "settingPage", "id": "general", "icon": "Window", "order": "1" },
+    { "kind": "settingPage", "id": "look", "icon": "Picture", "order": "2" },
     { "kind": "setting", "id": "look.theme", "of": "Text", "default": "fluxion.dark", "page": "look", "order": "1" },
     { "kind": "setting", "id": "look.accent", "of": "Text", "default": "", "page": "look", "order": "2" },
     { "kind": "setting", "id": "look.tint", "of": "Whole", "default": "50", "least": "0", "most": "100", "page": "look", "order": "3" },
@@ -30,8 +31,8 @@
     { "kind": "setting", "id": "look.scale", "of": "Whole", "default": "100", "least": "100", "most": "200", "step": "10", "unit": "%", "page": "look", "order": "6" },
     { "kind": "setting", "id": "look.edges", "of": "Switch", "default": "false", "page": "look", "order": "7" },
     { "kind": "setting", "id": "look.contrast", "of": "Choice", "default": "normal", "choices": "normal high", "page": "look", "order": "8" },
-    { "kind": "setting", "id": "look.language", "of": "Text", "default": "en", "afterRestart": "true", "page": "look", "order": "9" },
-    { "kind": "settingPage", "id": "keys-page", "icon": "Keyboard", "order": "2" },
+    { "kind": "setting", "id": "look.language", "of": "Text", "default": "en", "afterRestart": "true", "page": "general", "order": "1" },
+    { "kind": "settingPage", "id": "keys-page", "icon": "Keyboard", "order": "3" },
     { "kind": "setting", "id": "keys.set", "of": "Text", "default": "fluxion.keys", "page": "keys-page", "order": "1" }
   ]
 }

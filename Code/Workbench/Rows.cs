@@ -39,7 +39,8 @@ public sealed class CommandAttribute(string id) : RowAttribute(id)
     public bool Unlisted { get; set; }
 }
 
-/// <summary>On a method that gives a <see cref="Commands.CommandState"/>: whether a command can be done now, and is ticked.</summary>
+/// <summary>On a method that gives a <see cref="Commands.CommandState"/>: whether a command can be done now, and is ticked. For a menu of the
+/// plugin, whether it is hidden.</summary>
 public sealed class CommandStateAttribute(string command) : RowAttribute("")
 {
     public string Command { get; } = command;
@@ -97,6 +98,16 @@ public sealed class SettingFieldAttribute(string setting) : RowAttribute("")
 {
     public string Setting { get; } = setting;
 }
+
+/// <summary>On a method that gives a text: what is used while a setting for a file or folder is empty, which its field shows then.</summary>
+public sealed class SettingHintAttribute(string setting) : RowAttribute("")
+{
+    public string Setting { get; } = setting;
+}
+
+/// <summary>On a method that takes a <see cref="Interface.PanelUi"/>: draws what stands in the middle of the window while nothing is open
+/// there, as the ways to begin. The first by its order is asked.</summary>
+public sealed class NothingOpenAttribute(string id) : RowAttribute(id);
 
 /// <summary>On a method that takes a <see cref="Interface.PanelUi"/>: draws more on a page of the settings, below its fields.</summary>
 public sealed class SettingPartAttribute(string page) : RowAttribute("")

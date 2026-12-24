@@ -257,6 +257,12 @@ public sealed partial class Shell
         return input;
     }
 
+    /// <summary>Where keys count now besides everywhere: in what the panel at front does, and in that panel.</summary>
+    public IReadOnlyList<string> KeyPlacesNow => [.. KeyPlaces().Distinct()];
+
+    /// <summary>What such a place is called: "in the view".</summary>
+    public string TitleOfKeyPlace(string place) => Words.Find("fluxion.place." + place) ?? Editor.FindRow(place)?.Title(Words) ?? place;
+
     private IEnumerable<string> KeyPlaces()
     {
         if (PanelAtFront is not { } front) yield break;

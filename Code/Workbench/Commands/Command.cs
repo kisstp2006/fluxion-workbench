@@ -2,9 +2,10 @@
 namespace Fluxion.Workbench.Commands;
 
 /// <summary>Whether a command can be done now, is ticked in menus, or does not stand in menus and in the title for now, as one
-/// that another takes the place of. A hidden one still runs from its keys.</summary>
+/// that another takes the place of. A hidden one still runs from its keys. One that is said to be an icon alone has no word beside it
+/// in the title.</summary>
 [Flags]
-public enum CommandState { CannotRun = 0, CanRun = 1, Ticked = 2, Hidden = 4 }
+public enum CommandState { CannotRun = 0, CanRun = 1, Ticked = 2, Hidden = 4, IconAlone = 8 }
 
 /// <summary>Something a person can have done, from a menu, a key, a button or by its name.</summary>
 public sealed class Command(string id, string title, Action run)

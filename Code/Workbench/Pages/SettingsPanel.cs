@@ -72,7 +72,7 @@ public sealed class SettingsPanel : Panel
             using (ui.Scroll("page"))
             using (ui.Column(padding: PagePadding)) DrawPage(ui, pages);
             // What was found by its name is brought in sight, once, as soon as it is laid out.
-            if (_seeksIt && Sought is { } sought) _seeksIt = !ui.Reveal("page", sought);
+            if (_seeksIt && Sought is { } sought) _seeksIt = !(ui.SoughtAt is { } at ? ui.Reveal("page", at) : ui.Reveal("page", sought));
             if (ui.Room.X < LeastWithFile) return;
             ui.Upright();
             using (ui.Column(ui.Room.X - ListWidth - PageWidth - 2, padding: PagePadding, gap: 12, fills: true)) DrawFile(ui);
@@ -108,7 +108,7 @@ public sealed class SettingsPanel : Panel
             var place = _forProject ? 1 : 0;
             if (ui.Tabs("place", ref place, Shell.Words["fluxion.settings.for-me"], Shell.Words["fluxion.settings.for-project"])) _forProject = place == 1;
         }
-        var shown = Store.All.Where(setting => isFinding ? setting.Page.Length > 0 && Fits(setting) : setting.Page == _page).OrderBy(setting => setting.Group, StringComparer.Ordinal).ThenBy(setting => setting.Order).ToArray();
+        var shown = Store.All.Where(setting => isFinding ? setting.Page.Length > 0 && Fits(setting) : setting.IsOn(_page)).OrderBy(setting => setting.Group, StringComparer.Ordinal).ThenBy(setting => setting.Order).ToArray();
         var group = "";
         foreach (var setting in shown)
         {
@@ -121,7 +121,9 @@ public sealed class SettingsPanel : Panel
         foreach (var part in parts)
         {
             if (!_parts.TryGetValue(part, out var draw)) _parts[part] = draw = Shell.Editor.Make<Action<PanelUi>>(part);
+            ui.Sought = Sought;
             using (ui.Scope(part.Id)) draw?.Invoke(ui);
+            ui.Sought = null;
         }
         if (shown.Length + parts.Length == 0) ui.Quiet(Shell.Words["fluxion.shell.nothing-found"]);
         foreach (var problem in Store.Problems)
@@ -174,7 +176,7 @@ public sealed class SettingsPanel : Panel
             case Setting<bool> on:
             {
                 var value = on.Value;
-                if (ui.Tick("value", ref value)) on.Set(value, Place);
+                if (ui.OnOff("value", ref value)) on.Set(value, Place);
                 break;
             }
             case Setting<int> whole:
@@ -198,7 +200,8 @@ public sealed class SettingsPanel : Panel
             case Setting<string> { Choices.Count: 0 } text:
             {
                 var value = text.Value;
-                if (ui.TextField("value", ref value)) text.Set(value, Place);
+                if (ui.TextField("value", ref value, new() { Hint = HintOf(setting) })) text.Set(value, Place);
+                if (setting.Shape is SettingShape.File or SettingShape.Folder && ui.Tool("choose", Icons.FolderOpen, raised: true, tip: Shell.Words[setting.Shape == SettingShape.Folder ? "fluxion.settings.choose-folder" : "fluxion.settings.choose-file"])) _ = Choose(text, HintOf(setting));
                 break;
             }
             default:
@@ -210,6 +213,25 @@ public sealed class SettingsPanel : Panel
                 break;
             }
         }
+    }
+
+    /// <summary>Has the system's dialog choose the file or folder, beginning where the one there is stands.</summary>
+    private async Task Choose(Setting<string> setting, string? used)
+    {
+        var (place, isFolder) = (Place, setting.Shape == SettingShape.Folder);
+        var now = setting.Value.Length > 0 ? setting.Value : used;
+        var folder = isFolder ? now : Path.GetDirectoryName(now);
+        if (await Shell.AskFiles(new Platform.DialogOptions { Folder = isFolder, Title = setting.Title, InitialFolder = Directory.Exists(folder) ? folder : null }) is [var chosen, ..]) setting.Set(chosen, place);
+    }
+
+    private readonly Dictionary<PluginRow, Func<string?>?> _hints = [];
+
+    /// <summary>What is used while a setting is empty.</summary>
+    private string? HintOf(Setting setting)
+    {
+        if (Shell.Editor.Rows<SettingHintAttribute>().FirstOrDefault(row => CommandTable.Whole(row, row.Text("setting") ?? "") == setting.Id) is not { } row) return null;
+        if (!_hints.TryGetValue(row, out var ask)) _hints[row] = ask = Shell.Editor.Make<Func<string?>>(row);
+        return ask?.Invoke();
     }
 
     /// <summary>A setting that names one of the plugins' rows.</summary>
@@ -239,7 +261,7 @@ public sealed class SettingsPanel : Panel
     /// <summary>What was chosen on this page, as it stands in the file, and the way back.</summary>
     private void DrawFile(PanelUi ui)
     {
-        var changed = Store.All.Where(setting => setting.Page == _page && Store.PlaceOf(setting) == Place).ToArray();
+        var changed = Store.All.Where(setting => setting.IsOn(_page) && Store.PlaceOf(setting) == Place).ToArray();
         ui.Heading(Shell.Words["fluxion.settings.as-file"]);
         var file = Place == SettingPlace.Project ? Store.Project : Store.User;
         using (ui.Column(padding: 18, gap: 8, fill: ui.Shades.Well, round: ui.Shades.Round))

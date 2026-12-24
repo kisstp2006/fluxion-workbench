@@ -16,6 +16,8 @@ public abstract class Setting
     public string Id { get; }
     /// <summary>The page it stands on, by that page's id.</summary>
     public string Page { get; init; } = "";
+    /// <summary>Others it stands on too, as what counts for two kinds of views.</summary>
+    public IReadOnlyList<string> AlsoOn { get; init; } = [];
     public string Group { get; init; } = "";
     public int Order { get; init; }
     public string Title { get => field ?? RowValues.FromId(Id); init; }
@@ -37,6 +39,8 @@ public abstract class Setting
     internal SettingStore? Store { get; set; }
     internal abstract JsonNode? Standard { get; }
 
+    internal bool IsOn(string page) => Page == page || AlsoOn.Contains(page);
+
     /// <summary>Whether a value from a file is one of this setting.</summary>
     internal abstract bool CanBe(JsonNode? value);
 
@@ -47,7 +51,7 @@ public abstract class Setting
     internal bool IsAs(Setting other) =>
         (GetType(), Id, Page, Group, Order, Title, Tip) == (other.GetType(), other.Id, other.Page, other.Group, other.Order, other.Title, other.Tip)
         && (Shape, Range, Step, Unit, AfterRestart, PluginId) == (other.Shape, other.Range, other.Step, other.Unit, other.AfterRestart, other.PluginId)
-        && Choices.SequenceEqual(other.Choices) && JsonNode.DeepEquals(Standard, other.Standard);
+        && Choices.SequenceEqual(other.Choices) && AlsoOn.SequenceEqual(other.AlsoOn) && JsonNode.DeepEquals(Standard, other.Standard);
 
     private protected void Raise() => Changed?.Invoke();
 }

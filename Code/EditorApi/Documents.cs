@@ -30,7 +30,9 @@ public interface IDocument
     /// <summary>What it stood on is gone, as when its plugin was switched off: it is let go of without being asked anything.</summary>
     bool IsGone => false;
 
-    /// <summary>Its content, its title or whether it is saved has become another. Raised once for each step.</summary>
+    /// <summary>Gives all of it as it would be saved now, to be written to a file of another name; null for one that belongs to the file it is of.</summary>
+    Func<byte[]>? ToBytes => null;
+
     /// <summary>What a program would read in place of its files on the disk, for the game to be played with it: none where all is saved.</summary>
     IReadOnlyList<UnsavedFile> Unsaved => [];
 
@@ -44,6 +46,7 @@ public interface IDocument
     /// <summary>When it was changed last, in UTC, for what is undone to be the newest where two things are worked on at once; null where it does not say.</summary>
     DateTime? ChangedAt => null;
 
+    /// <summary>Its content, its title or whether it is saved has become another. Raised once for each step.</summary>
     event Action? Changed;
 }
 
@@ -286,9 +289,31 @@ public readonly record struct PartOf(string Path, string Name, bool IsScript, bo
         : SceneJson.Read(text.Json($"{Scripts}/{index}/{ScriptType}")) is JsonValue name && name.GetValueKind() == JsonValueKind.String ? name.GetValue<string>() : Unnamed;
 }
 
+/// <summary>A version of a file that was saved over.</summary>
+/// <param name="Saved">When it was, in this computer's time.</param>
+/// <param name="File">Where it is kept.</param>
+public sealed record OlderVersion(DateTime Saved, string File);
+
 /// <summary>Where the versions of files are that were saved over.</summary>
 public static class OlderVersions
 {
+    /// <summary>How many of each file are kept, unless the person's settings say otherwise.</summary>
+    public const int UsuallyKept = 10;
+    public const string KeptSetting = "fluxion.scene.versions-kept";
+    /// <summary>How the engine's saving calls them, by their time in UTC.</summary>
+    private const string TimeFormat = "yyyy-MM-dd HH-mm-ss-fffffff";
+
+    /// <summary>Those of a file, the newest first.</summary>
+    public static IReadOnlyList<OlderVersion> Of(string ownFolder, string path)
+    {
+        var folder = System.IO.Path.Combine(FolderOf(ownFolder, path), System.IO.Path.GetFileName(path));
+        if (!Directory.Exists(folder)) return [];
+        var found = new List<OlderVersion>();
+        foreach (var file in Directory.EnumerateFiles(folder))
+            if (DateTime.TryParseExact(System.IO.Path.GetFileNameWithoutExtension(file), TimeFormat, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AssumeUniversal, out var saved)) found.Add(new(saved, file));
+        return [.. found.OrderByDescending(version => version.Saved)];
+    }
+
     /// <summary>The folder for those of a file: files of one name in different folders have different ones.</summary>
     /// <param name="ownFolder">The project's <see cref="IProject.OwnFolder"/>.</param>
     public static string FolderOf(string ownFolder, string path)

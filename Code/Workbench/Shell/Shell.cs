@@ -96,6 +96,7 @@ public sealed partial class Shell : IDisposable
         choices = choices with { Off = new HashSet<string>([.. choices.Off, .. IdsIn(known?.GetValueOrDefault(PluginsOffSetting)?.ToString())]) };
         Plugins = PluginHost.Start(options.Plugins with { Language = language ?? options.Plugins.Language, Choices = choices, Folders = [new(basics, FromSource: false, Ours: true), .. options.Plugins.Folders] });
         (_ui.SquareName, _ui.WheelName, _ui.DecimalSign) = (Words["fluxion.shell.square"], Words["fluxion.shell.wheel"], Words["fluxion.shell.decimal"]);
+        (_ui.OnWord, _ui.OffWord) = (Words["fluxion.shell.on"], Words["fluxion.shell.off"]);
         var files = _files = new RowFiles(Plugins);
         Settings = new(InUserFolder(SettingsFile));
         Settings.Add(_pluginsOff);
@@ -163,6 +164,14 @@ public sealed partial class Shell : IDisposable
     public long FramesDrawn { get; private set; }
     /// <summary>The seconds the last frame took to lay out and hand to the graphics card.</summary>
     public double LastFrameSeconds { get; private set; }
+
+    /// <summary>A number as the language writes it, <c>0,25</c>: for what is drawn outside of a panel.</summary>
+    /// <param name="places">How many places behind the sign; as many as it has where it is left out.</param>
+    public string Written(double value, int? places = null) => _ui.Written(value, places);
+    /// <summary>What the language writes between a number and its parts.</summary>
+    public string DecimalSign => _ui.DecimalSign;
+    /// <summary>How many there are, with room between the thousands.</summary>
+    public string Counted(long count) => _ui.Counted(count);
     public float Scale => _options.Scale > 0 ? _options.Scale * (float)Looks.Theme.Choices.Scale : _screenScale * (float)Looks.Theme.Choices.Scale;
 
     /// <summary>Whether another frame would show the same: nothing happened since the last one and nothing moves. A program that
@@ -333,6 +342,7 @@ public sealed partial class Shell : IDisposable
     private void UseTheme()
     {
         _ui.Shades = new Shades(Looks.Theme);
+        _surface.LetterWeight = Looks.Theme.SizeOf(Look.Size.LetterWeight) is > 0 and var weight ? (float)weight : 1;
         var ground = _ui.Shades.Window;
         Graphics.ClearColor = new(ground.R, ground.G, ground.B, 1);
         Redraw();

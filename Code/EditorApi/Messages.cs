@@ -39,6 +39,8 @@ public sealed record OutputLine(DateTime Time, Severity Severity, string From, s
     public TextPlace? Place { get; init; }
     /// <summary>What belongs to it and is shown when it is opened, as where it was called from.</summary>
     public string? More { get; init; }
+    /// <summary>How many groups of its speaker's lines it stands in: those of a group come in one row of the output, under its first.</summary>
+    public int Depth { get; init; }
 }
 
 /// <summary>What is said while something runs, in order. Service; it may be used on any thread.</summary>

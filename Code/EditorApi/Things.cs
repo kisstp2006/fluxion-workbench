@@ -47,6 +47,19 @@ public sealed class AddableAttribute(string id, string json) : RowAttribute(id)
     public double Lift { get; set; }
 }
 
+/// <summary>On any class of the plugin, or on a card: what a new scene begins with.
+/// <code>[SceneStart("space", """[{ "name": "Camera", "Transform3D": {}, "Camera3D": {} }]""", Icon = "Cube", Needs = "Renderer3D")]</code>
+/// A name in it is that of a word of the plugin where there is one, <c>space.Camera</c>. The first by its order that a project can
+/// have is what "New scene" makes.</summary>
+/// <param name="json">The list of its things, as a scene has them.</param>
+[AttributeUsage(AttributeTargets.Class, Inherited = false, AllowMultiple = true)]
+public sealed class SceneStartAttribute(string id, string json) : RowAttribute(id)
+{
+    public string Json { get; } = json;
+    /// <summary>The engine's plugin without which it is not offered.</summary>
+    public string? Needs { get; set; }
+}
+
 /// <summary>Things of a scene that are dragged, as from the tree onto a field.</summary>
 public sealed record DraggedThings(ISceneDocument Scene, IReadOnlyList<Guid> Entities);
 

@@ -2,6 +2,7 @@
   "base": "fluxion.dark",
   "accent": "#00706A",
   "tint": 20,
+  "sizes": { "text.weight": 1 },
   "colours": {
     "around": "#D2D2D2", "window": "#E4E4E4", "field": "#FFFFFF", "panel": "#F4F4F4", "menu": "#FAFAFA", "raised": "#FFFFFF", "hover": "#E8E8E8", "pressed": "#DADADA",
     "picked.away": "#DEDEDE", "line": "#D0D0D0", "picked": "#BFE9E5", "picked.hover": "#AEDFDA", "accent.on": "#FFFFFF",

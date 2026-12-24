@@ -195,6 +195,10 @@ public sealed unsafe partial class PanelUi
     /// <summary>A number as people write it in the chosen language: with no more places than it needs, or with so many.</summary>
     public string Written(double value, int? places = null) => TextOf(value, new() { Places = places });
 
+    /// <summary>How many there are, with room between the thousands: "10 000".</summary>
+    public string Counted(long count) => count.ToString("#,0", Thousands);
+    private static readonly NumberFormatInfo Thousands = new() { NumberGroupSeparator = "\u00A0" };
+
     /// <summary>A number as it is shown.</summary>
     /// <param name="plain">As it is typed, without its unit and with an ordinary minus.</param>
     private string TextOf(double value, in NumberLook look, bool plain = false)

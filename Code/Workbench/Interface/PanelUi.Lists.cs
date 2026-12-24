@@ -85,6 +85,30 @@ public sealed unsafe partial class PanelUi
     /// <returns>Whether both are there already.</returns>
     public bool Reveal(string scroll, string id) => ShowIn(IdOf(scroll), IdOf(id));
 
+    internal bool Reveal(string scroll, ulong shown) => ShowIn(IdOf(scroll), shown);
+
+    /// <summary>What on a page of the settings is to be looked at, and where a part of the page said that it stands.</summary>
+    internal string? Sought
+    {
+        get;
+        set
+        {
+            if (value is not null) SoughtAt = null;
+            field = value;
+        }
+    }
+    internal ulong? SoughtAt { get; private set; }
+
+    /// <summary>A row of a part of a settings page for something that may be what is looked for there, as the plugin somebody was led to: that
+    /// one is marked and brought in sight.</summary>
+    /// <param name="what">What it is of, by its id.</param>
+    public Part SoughtRow(string what, int gap = 6, int padding = 0)
+    {
+        var (number, isIt) = (IdOf(what), what == Sought);
+        if (isIt) SoughtAt = number;
+        return Opened(new Declaration { Id = Name(number), Width = Sizing.Grow(), Gap = (ushort)gap, Padding = Padding.All((ushort)padding), AlignY = AlignY.CenterY, CornerRadius = Corners.All(Shades.SmallRound), BackgroundColor = Of(isIt ? Shades.Raised : default) });
+    }
+
     private bool ShowIn(ulong scroll, ulong shown)
     {
         const float Beside = 4;

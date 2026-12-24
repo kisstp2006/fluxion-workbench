@@ -11,6 +11,8 @@ public sealed class CommandTable
     private readonly Func<Words> _words;
     private readonly Dictionary<string, Command> _added = [];
     private Dictionary<string, Command> _all = [];
+    /// <summary>What says of a menu whether it is seen, by the menu's id.</summary>
+    private Dictionary<string, (PluginRow Row, Func<CommandState>? Asked)> _menus = [];
 
     /// <param name="words">The words now, <c>() => host.Words</c>: they are others after a change of language.</param>
     public CommandTable(IEditorContext editor, Func<Words> words)
@@ -48,6 +50,23 @@ public sealed class CommandTable
         }
     }
 
+    /// <summary>Whether a menu is put away for now: a <see cref="CommandStateAttribute"/> can name one too.</summary>
+    public bool IsMenuHidden(string menu)
+    {
+        if (!_menus.TryGetValue(menu, out var known)) return false;
+        try
+        {
+            if (known.Asked is null) _menus[menu] = known = (known.Row, _editor.Make<Func<CommandState>>(known.Row));
+            return known.Asked?.Invoke().HasFlag(CommandState.Hidden) == true;
+        }
+        catch (Exception error)
+        {
+            _menus.Remove(menu);
+            Failed?.Invoke(new(menu, menu, static () => { }) { PluginId = known.Row.PluginId }, error);
+            return false;
+        }
+    }
+
     /// <summary>Does a command, unless there is none or it cannot be done now.</summary>
     /// <returns>Whether it was done to its end.</returns>
     public bool Run(string id)
@@ -63,15 +82,19 @@ public sealed class CommandTable
         return true;
     }
 
-    /// <summary>Adds a command that is only known while running, as one for each recent file. Disposing what is returned
-    /// takes it away; a plugin hands that to <see cref="IEditorContext.Own(IDisposable)"/>.</summary>
-    public IDisposable Add(Command command)
+    /// <summary>Adds a command that is only known while running. Disposing what is returned takes it away; a plugin hands that to
+    /// <see cref="IEditorContext.Own(IDisposable)"/>.</summary>
+    public IDisposable Add(Command command) => AddAll([command]);
+
+    /// <summary>Adds several at once, as one for each recent file: menus and keys are then made anew only once.</summary>
+    public IDisposable AddAll(IReadOnlyList<Command> commands)
     {
-        _added[command.Id] = command;
+        foreach (var command in commands) _added[command.Id] = command;
         Refresh();
         return new Undoing(() =>
         {
-            if (_added.GetValueOrDefault(command.Id) == command) _added.Remove(command.Id);
+            foreach (var command in commands)
+                if (_added.GetValueOrDefault(command.Id) == command) _added.Remove(command.Id);
             Refresh();
         });
     }
@@ -88,6 +111,7 @@ public sealed class CommandTable
         foreach (var command in Following?.Invoke() ?? []) all[command.Id] = command;
         foreach (var command in _added.Values) all[command.Id] = command;
         _all = all;
+        _menus = states.Where(state => !all.ContainsKey(state.Key)).ToDictionary(state => state.Key, state => (state.Value, (Func<CommandState>?)null));
         Changed?.Invoke();
     }
 

@@ -199,6 +199,10 @@ static class ShellTests
             shell.Frame();
         }
 
+        // Numbers and words are written as the language of the window has them.
+        Check.Same(shell.Counted(1234567), "1\u00A0234\u00A0567");
+        Check.Same((shell.Counted(12), shell.Written(6.94, 1), shell.Written(0.25)), ("12", "6.9", "0.25"));
+
         // A click with the keys held does nothing but say what is there.
         void SaysWhatItIs()
         {

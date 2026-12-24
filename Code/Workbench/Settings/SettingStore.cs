@@ -227,6 +227,7 @@ public sealed class SettingStore : IDisposable
     {
         var standard = row.Text("default") ?? "";
         var shape = row.Choice("of", SettingShape.Switch);
+        string[] pages = [.. RowValues.Several(row.Text("page")).Select(page => CommandTable.Whole(row, page))];
         return shape switch
         {
             SettingShape.Switch => Made(standard == "true"),
@@ -237,7 +238,7 @@ public sealed class SettingStore : IDisposable
         };
         Setting Made<T>(T value) where T : notnull => new Setting<T>(row.Id, value, shape)
         {
-            Page = row.Text("page") is { } page ? CommandTable.Whole(row, page) : "", Group = row.Text("group") ?? "", Order = row.Order, Title = row.Title(words), Tip = row.Tip(words),
+            Page = pages.FirstOrDefault() ?? "", AlsoOn = [.. pages.Skip(1)], Group = row.Text("group") ?? "", Order = row.Order, Title = row.Title(words), Tip = row.Tip(words),
             Range = (row.Number("least", double.NegativeInfinity), row.Number("most", double.PositiveInfinity)), Step = row.Number("step", 0), Unit = row.Text("unit"),
             Choices = [.. RowValues.Several(row.Text("choices")).Select(name => new SettingChoice(name, words.Find($"{row.Id}.{name}") ?? RowValues.FromId(name)))],
             AfterRestart = row.Yes("afterRestart"), PluginId = row.PluginId,

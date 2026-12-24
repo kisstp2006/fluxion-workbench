@@ -215,6 +215,8 @@ public static class Size
 {
     public const string Row = "row", TitleBar = "titlebar", ToolBar = "toolbar", Status = "status", Tab = "tab";
     public const string Text = "text", SmallText = "text.small", HeadText = "text.head";
+    /// <summary>How heavy words are drawn: 1 as their outlines are, more for bright words on a dark ground, which look thinner.</summary>
+    public const string LetterWeight = "text.weight";
     public const string Icon = "icon", ToolIcon = "icon.tool", Indent = "indent", Corner = "corner", SmallCorner = "corner.small";
     /// <summary>The edge round fields, buttons and cards; none where it is 0.</summary>
     public const string FieldEdge = "field.edge";

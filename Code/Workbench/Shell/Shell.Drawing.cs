@@ -154,7 +154,8 @@ public sealed partial class Shell
             return;
         }
         var state = Commands.StateOf(command);
-        if (ui.Tool(tool.Id, tool.Icon, tool.Title, on: state.HasFlag(CommandState.Ticked), enabled: state.HasFlag(CommandState.CanRun), tip: TipOf(command), main: isMain)) Commands.Run(command.Id);
+        var isAlone = state.HasFlag(CommandState.IconAlone);
+        if (ui.Tool(tool.Id, tool.Icon, isAlone ? null : tool.Title, on: state.HasFlag(CommandState.Ticked), raised: isAlone, enabled: state.HasFlag(CommandState.CanRun), tip: TipOf(command), main: isMain)) Commands.Run(command.Id);
     }
 
     private static readonly Declaration SearchRoom = new() { Width = Sizing.Grow(), Height = Sizing.Grow(), AlignX = AlignX.CenterX, AlignY = AlignY.CenterY };
@@ -205,7 +206,7 @@ public sealed partial class Shell
     public IReadOnlyList<MenuItem> MenuOf(string menu) => ItemsOf(Menus.Of(menu, Editor, Commands, Words));
 
     /// <summary>A menu in which nothing can be seen is not seen either.</summary>
-    private bool IsHidden(MenuEntry entry) => entry.Command is { } command ? Commands.StateOf(command).HasFlag(CommandState.Hidden) : entry.Entries.Count > 0 && entry.Entries.All(IsHidden);
+    private bool IsHidden(MenuEntry entry) => entry.Command is { } command ? Commands.StateOf(command).HasFlag(CommandState.Hidden) : Commands.IsMenuHidden(entry.Id) || entry.Entries.Count > 0 && entry.Entries.All(IsHidden);
 
     private IReadOnlyList<MenuItem> ItemsOf(IReadOnlyList<MenuEntry> entries) => [.. entries.Where(entry => !IsHidden(entry)).Select(entry =>
     {
