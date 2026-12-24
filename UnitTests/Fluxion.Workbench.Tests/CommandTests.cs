@@ -38,6 +38,13 @@ static class CommandTests
         Check.Same(string.Join('|', done), "acme.save");
         Check.Same(string.Join(' ', commands.Find("acme.lost")!.Keys), "Ctrl+L");
 
+        // Menus ask in every frame: one that throws then is told of once, and once more only after it was away.
+        failed.Clear();
+        for (var time = 0; time < 2; time++)
+            using (commands.Add(new("acme.unsure", "Unsure", () => { }) { Asked = () => throw new InvalidOperationException("who knows") }))
+                for (var frame = 0; frame < 3; frame++) Check.Same(commands.StateOf(commands.Find("acme.unsure")!), CommandState.CannotRun);
+        Check.Same(string.Join('|', failed), "acme.unsure: who knows|acme.unsure: who knows");
+
         // Many come and go at once, and what hears of others is told once.
         var changes = 0;
         commands.Changed += () => changes++;

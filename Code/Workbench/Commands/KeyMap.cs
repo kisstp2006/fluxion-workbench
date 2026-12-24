@@ -115,6 +115,9 @@ public sealed class KeyMap
 
     public IReadOnlyList<KeyClash> Clashes { get; }
 
+    /// <summary>All that has a line in the sets, also what there is no command for, as its plugin is off.</summary>
+    public IEnumerable<string> Named => _chords.Keys;
+
     /// <summary>The command of a chord in the nearest of these places that knows it, and else everywhere.</summary>
     /// <param name="places">The nearest first, as the tool in hand and then the panel.</param>
     public string? Find(Chord chord, params ReadOnlySpan<string> places)

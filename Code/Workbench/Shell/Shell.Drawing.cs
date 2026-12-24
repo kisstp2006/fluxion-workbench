@@ -14,7 +14,7 @@ public sealed partial class Shell
     /// <summary>The menu whose commands stand in the title as buttons, the first of them as the main one: Play.</summary>
     public const string TitleMenu = "fluxion.title";
     private const string SearchId = "title.search", MenusId = "title.menus", ToolsId = "title.tools", ButtonsId = "title.buttons";
-    private const float SearchWidth = 400, WindowButtonWidth = 46, TitleGap = 26, LogoHeight = 20;
+    private const float SearchWidth = 400, LeastSearchWidth = 90, WindowButtonWidth = 46, TitleGap = 26, LogoHeight = 20;
     private const int BodyPadding = 4;
     private const string RunningId = "status.running";
     /// <summary>In seconds: how long work goes on before it is shown, and how often it is drawn at least.</summary>
@@ -136,11 +136,25 @@ public sealed partial class Shell
             if (isOpen) ui.CloseMenu();
             else ui.ShowMenu(ItemsOf(menu.Entries), menu.Id, MenusOwner);
         }
+        // In a small window the search has less room, and a menu keeps its whole name.
         using (ui.Opened(new Declaration
         {
-            Id = ui.Name(number), Height = Sizing.Fixed(ui.Shades.RowHeight), Padding = Padding.Xy(10, 0), AlignY = AlignY.CenterY, Capture = true, PreserveFocus = true, CornerRadius = Corners.All(ui.Shades.FieldRound),
+            Id = ui.Name(number), Width = Sizing.Fit(WidthOf(menu.Title) + 2 * MenuPadding), Height = Sizing.Fixed(ui.Shades.RowHeight), Padding = Padding.Xy(MenuPadding, 0), AlignY = AlignY.CenterY, Capture = true, PreserveFocus = true, CornerRadius = Corners.All(ui.Shades.FieldRound),
             BackgroundColor = PanelUi.Of(isOpen || ui.IsOver(number) ? ui.Shades.Hover : default),
         })) ui.Text(menu.Title, isOpen || ui.IsOver(number) ? ui.Shades.Text : ui.Shades.Quiet);
+    }
+
+    /// <summary>What the first tool has beside its words: its icon and what is around.</summary>
+    private const int MainToolBeside = 48;
+    private const int MenuPadding = 10;
+
+    /// <summary>How wide words are drawn, where no window is too small for them.</summary>
+    private float WidthOf(string words, int face = PanelUi.PlainFont)
+    {
+        const int MostBytesOfALetter = 3;
+        Span<byte> text = stackalloc byte[words.Length * MostBytesOfALetter];
+        var font = _fonts.Faces[face];
+        return MathF.Ceiling(font.Measure(font.ScaleFor(_ui.Shades.TextSize), text[..System.Text.Encoding.UTF8.GetBytes(words, text)]));
     }
 
     private const string MenusOwner = "bar";
@@ -155,6 +169,8 @@ public sealed partial class Shell
         }
         var state = Commands.StateOf(command);
         var isAlone = state.HasFlag(CommandState.IconAlone);
+        // The first is what is pressed most: its words stay whole in a small window.
+        using var room = ui.Opened(new Declaration { Width = Sizing.Fit(isMain ? WidthOf(tool.Title, PanelUi.StrongFont) + MainToolBeside : 0) });
         if (ui.Tool(tool.Id, tool.Icon, isAlone ? null : tool.Title, on: state.HasFlag(CommandState.Ticked), raised: isAlone, enabled: state.HasFlag(CommandState.CanRun), tip: TipOf(command), main: isMain)) Commands.Run(command.Id);
     }
 
@@ -164,7 +180,7 @@ public sealed partial class Shell
     {
         var number = ui.IdOf(SearchId);
         if (ui.Clicks(number)) OpenQuickList();
-        using (ui.Opened(SearchRoom with { Width = new Sizing { Kind = SizingKind.GrowKind, Min = SearchWidth / 3, Max = SearchWidth } }))
+        using (ui.Opened(SearchRoom with { Width = new Sizing { Kind = SizingKind.GrowKind, Min = LeastSearchWidth, Max = SearchWidth } }))
         using (ui.Opened(new Declaration
         {
             Id = ui.Name(number), Width = Sizing.Grow(), Height = Sizing.Fixed(ui.Shades.RowHeight), Padding = Padding.Xy(8, 0), Gap = 8, AlignY = AlignY.CenterY, CornerRadius = Corners.All(ui.Shades.FieldRound), Capture = true, Cursor = Cursor.Ibeam,
