@@ -221,6 +221,9 @@ public abstract class ViewLook : IDisposable
     /// <summary>What can be chosen of it, for the menu beside its name: cameras, sizes of the screen.</summary>
     public virtual IReadOnlyList<MenuItem> Choices(IView view) => [];
 
+    /// <summary>What only this look can do at a point of the view, for the menu of the pointer there. It is asked as the menu opens.</summary>
+    public virtual IReadOnlyList<MenuItem> DoneAt(IView view, Vector2 point) => [];
+
     /// <summary>What of it stands in the bar, before its own name.</summary>
     public virtual IReadOnlyList<ViewChoice> Bar(IView view) => [];
 
