@@ -9,6 +9,7 @@ using Fluxion.Workbench.Docking;
 using Fluxion.Workbench.Interface;
 using Fluxion.Workbench.Look;
 using Fluxion.Workbench.Settings;
+using RhiBackend = Fluxion.Rhi.Backend;
 
 namespace Fluxion.Workbench;
 
@@ -45,6 +46,21 @@ public sealed partial class Shell : IDisposable
     private volatile bool _needsFrame = true;
     private bool _isLaying, _layoutChanged, _isClosing, _disposed;
 
+    private static GraphicsDevice FirstThatOpens(IReadOnlyList<RhiBackend> backends, Func<RhiBackend, GraphicsDevice> open)
+    {
+        for (var index = 0; ; index++)
+        {
+            try
+            {
+                return open(backends[index]);
+            }
+            catch (Exception failure) when (index + 1 < backends.Count)
+            {
+                Fluxion.Core.Diagnostics.Log.Warning($"The window cannot be drawn with {backends[index]}: {failure.Message}");
+            }
+        }
+    }
+
     public Shell(ShellOptions options)
     {
         _options = options;
@@ -53,7 +69,7 @@ public sealed partial class Shell : IDisposable
             _screenScale = options.Scale > 0 ? options.Scale : 1;
             (_width, _height) = ((uint)(options.Width * _screenScale), (uint)(options.Height * _screenScale));
             _thread = new(() => { });
-            Graphics = GraphicsDevice.Offscreen(_width, _height, options.Software);
+            Graphics = options.Software ? GraphicsDevice.Offscreen(_width, _height) : FirstThatOpens(options.Backends, backend => GraphicsDevice.Offscreen(_width, _height, software: false, backend));
         }
         else
         {
@@ -64,7 +80,7 @@ public sealed partial class Shell : IDisposable
             _frame = new((nint)window.NativeHandle) { IsTitle = IsTitleAt, Resized = ResizedInLoop, PointerLeft = PointerLeft };
             SizeWindow(options.Width, options.Height);
             (_width, _height) = window.FramebufferSize;
-            Graphics = GraphicsDevice.ForWindow((nint)window.NativeHandle, _width, _height);
+            Graphics = FirstThatOpens(options.Backends, backend => GraphicsDevice.ForWindow((nint)window.NativeHandle, _width, _height, backend));
         }
         // Plugins are started with work handed to this thread, whichever theirs is.
         SynchronizationContext.SetSynchronizationContext(_thread);

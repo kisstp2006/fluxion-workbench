@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 using Fluxion.Plugins.Kernel;
+using Fluxion.Rhi;
 
 namespace Fluxion.Workbench;
 
@@ -20,6 +21,9 @@ public sealed record ShellOptions
     public float Scale { get; init; }
     /// <summary>Draws into a picture and opens no window: for tests and pictures.</summary>
     public bool Offscreen { get; init; }
+    /// <summary>What the window is drawn with: the first of these that opens. Direct3D 11 compiles the shaders of things in space
+    /// for minutes, which Direct3D 12 does in seconds.</summary>
+    public IReadOnlyList<Backend> Backends { get; init; } = [Backend.D3D12, Backend.D3D11];
     /// <summary>With <see cref="Offscreen"/>: draws on the processor, alike on all machines.</summary>
     public bool Software { get; init; }
     /// <summary>With <see cref="Offscreen"/>: no thing glides or fades, and time stands still.</summary>
