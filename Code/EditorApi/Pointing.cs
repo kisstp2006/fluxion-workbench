@@ -39,11 +39,18 @@ public interface IPointing
 /// <param name="Path">The field, as <c>scripts/0/Target</c>.</param>
 public readonly record struct LinkUse(Guid Entity, string Path);
 
+/// <summary>A place in the project's code that names a thing.</summary>
+/// <param name="File">For people, <c>Night.cs</c>.</param>
+public readonly record struct CodeUse(string File, TextPlace Place);
+
 /// <summary>Knows which things of a scene are linked to which. Service.</summary>
 public interface ILinks
 {
     /// <summary>The fields that name a thing, as far as they are known: they are looked for beside the window.</summary>
     IReadOnlyList<LinkUse> UsesOf(ISceneDocument scene, Guid thing);
+
+    /// <summary>Where the project's code looks for a thing by its name, as with <c>World.FindPath("Post/Lamp")</c>.</summary>
+    IReadOnlyList<CodeUse> CodeUsesOf(ISceneDocument scene, Guid thing) => [];
     event Action? Changed;
 }
 
