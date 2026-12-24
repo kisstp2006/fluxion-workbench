@@ -228,7 +228,7 @@ public readonly record struct PartOf(string Path, string Name, bool IsScript, bo
     public const string Unnamed = "?";
     private const char NumberMark = '#';
     /// <summary>What stands beside the components of a thing and is none.</summary>
-    private static readonly HashSet<string> NoComponents = [Scripts, "enabled", "groups", "removed", "children", "changes", "connections"];
+    private static readonly HashSet<string> NoComponents = [Scripts, "enabled", "groups", "removed", "removed_groups", "children", "changes", "connections"];
 
     /// <summary>Those a thing has by its scene's text alone.</summary>
     public static IReadOnlyList<PartOf> In(SceneEntity? text)
@@ -254,6 +254,16 @@ public readonly record struct PartOf(string Path, string Name, bool IsScript, bo
         if (int.TryParse(name, out _)) return null;
         var mark = name.LastIndexOf(NumberMark);
         return mark > 0 && int.TryParse(name.AsSpan(mark + 1), out var number) && number > 0 ? (name[..mark], number - 1, rest) : (name, 0, rest);
+    }
+
+    /// <summary>The path in a text that a path made by <see cref="ByType"/> leads to; any other as it is. Null where the thing has no such script.</summary>
+    public static string? PathIn(SceneEntity text, string path)
+    {
+        if (ScriptIn(path) is not { } script) return path;
+        var left = script.Nth;
+        for (var index = 0; ScriptAt(text, index) is { } type; index++)
+            if (type == script.Type && left-- == 0) return $"{Scripts}/{index}" + (script.Field.Length > 0 ? "/" + script.Field : "");
+        return null;
     }
 
     /// <summary>What a script is, by its place among those of a thing; null where there is none.</summary>

@@ -48,4 +48,19 @@ public static class SceneJson
         try { return json is null ? null : JsonNode.Parse(json, null, AsWritten); }
         catch (JsonException) { return null; }
     }
+
+    /// <summary>Whether two values are the same, numbers to the digits a scene has. An object is where it says nothing else than the other,
+    /// which may say more.</summary>
+    public static bool AreSame(JsonNode? one, JsonNode? other)
+    {
+        const double Near = 1e-6;
+        return (one, other) switch
+        {
+            (JsonObject here, JsonObject there) => here.All(member => there.ContainsKey(member.Key) && AreSame(member.Value, there[member.Key])),
+            (JsonArray here, JsonArray there) => here.Count == there.Count && here.Zip(there).All(pair => AreSame(pair.First, pair.Second)),
+            (JsonValue here, JsonValue there) when here.GetValueKind() == JsonValueKind.Number && there.GetValueKind() == JsonValueKind.Number =>
+                Math.Abs(here.GetValue<double>() - there.GetValue<double>()) <= Near * Math.Max(1, Math.Abs(there.GetValue<double>())),
+            _ => JsonNode.DeepEquals(one, other),
+        };
+    }
 }
