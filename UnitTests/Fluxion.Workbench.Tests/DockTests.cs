@@ -115,7 +115,24 @@ static class DockTests
 
     private static void RefusesWhatIsNoLayout()
     {
-        foreach (var text in (string[])["", "[]", "{}", """{ "root": 3 }""", """{ "root": { "row": 1 } }""", """{ "root": { "tabs": [3] } }"""]) Check.Throws<FormatException>(() => DockLayout.FromJson(text));
+        foreach (var text in (string[])["", "[]", "{}", """{ "root": 3 }""", """{ "root": { "row": 1 } }""", """{ "root": { "tabs": [3] } }""", """{ "root": { "tabs": [null] } }""", """{ "root": { "tabs": [{ "panel": null }] } }"""]) Check.Throws<FormatException>(() => DockLayout.FromJson(text));
+        // Rows left with nothing in them are no rows.
+        foreach (var text in (string[])["""{ "root": { "row": [] } }""", """{ "root": { "row": [{ "tabs": [] }] } }""", """{ "root": { "row": [{ "column": [{ "tabs": [] }, { "row": [] }] }] } }"""])
+        {
+            var layout = DockLayout.FromJson(text);
+            layout.Open("a");
+            Check.Same(Short(layout.Root), Short(OfOne("a").Root), text);
+        }
+        var mended = DockLayout.FromJson("""{ "root": { "row": [{ "column": [{ "tabs": [] }] }, { "column": [{ "tabs": ["a"] }, { "tabs": [] }] }, { "tabs": ["b"] }] } }""");
+        Check.True(mended.Root is DockSplit { IsRow: true, Children: [DockStack, DockStack] });
+        Tidy(mended.Root, null);
+    }
+
+    private static DockLayout OfOne(string panel)
+    {
+        var layout = new DockLayout();
+        layout.Open(panel);
+        return layout;
     }
 
     /// <summary>Many changes by chance: after each the tree is tidy, no tab is lost or doubled, and the file says the same.</summary>

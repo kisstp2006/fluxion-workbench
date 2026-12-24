@@ -107,6 +107,6 @@ static class ThemeTests
         // Two that stand on each other, and one that stands on nothing there is.
         Check.Same(Theme.Of("a", id => new() { Base = id == "a" ? "b" : "a" })[Ink.Text].ToHex(), "#ececec");
         Check.Same(Theme.Of("gone", _ => null)[Ink.Text].ToHex(), "#ececec");
-        foreach (var text in (string[])["", "[]", """{ "accent": "blue" }""", """{ "tint": "much" }"""]) Check.Throws<FormatException>(() => ThemeFile.Parse(text));
+        foreach (var text in (string[])["", "[]", """{ "accent": "blue" }""", """{ "tint": "much" }""", """{ "colours": { "panel": "#111111", "panel": "#222222" } }""", """{ "tinted": [null] }"""]) Check.Throws<FormatException>(() => ThemeFile.Parse(text));
     }
 }

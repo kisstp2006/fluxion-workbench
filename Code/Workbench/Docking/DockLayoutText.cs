@@ -33,13 +33,13 @@ public sealed partial class DockLayout
             using var document = JsonDocument.Parse(json, AsPeopleWrite);
             var layout = new DockLayout();
             layout.Root = layout.Node(document.RootElement.GetProperty("root"));
-            foreach (var empty in layout.Stacks.Where(stack => stack.Items.Count == 0).ToArray()) layout.Tidy(empty);
+            if (layout.Root is DockStack only) layout.Tidy(only);
             foreach (var split in Splits(layout.Root).Reverse().ToArray()) layout.Straighten(split);
             layout.DropDoubles();
             if (document.RootElement.TryGetProperty("closed", out var closed))
                 foreach (var each in closed.EnumerateArray())
-                    layout._closed.Add(new(each.GetProperty("panel").GetString()!, each.GetProperty("key").GetString()!, StateOf(each),
-                        [.. each.GetProperty("beside").EnumerateArray().Select(key => key.GetString()!)], Named<DockSide>(each, "side"), Whole(each, "index"), Number(each, "share", HalfShare), Named<DockHome>(each, "home")));
+                    layout._closed.Add(new(Id(each.GetProperty("panel")), Id(each.GetProperty("key")), StateOf(each),
+                        [.. each.GetProperty("beside").EnumerateArray().Select(Id)], Named<DockSide>(each, "side"), Whole(each, "index"), Number(each, "share", HalfShare), Named<DockHome>(each, "home")));
             return layout;
         }
         catch (Exception error) when (error is JsonException or KeyNotFoundException or InvalidOperationException)
@@ -75,7 +75,8 @@ public sealed partial class DockLayout
         if (isRow || text.TryGetProperty("column", out parts))
         {
             var split = new DockSplit(isRow) { Share = Share(text) };
-            foreach (var part in parts.EnumerateArray()) split.Insert(split.Parts.Count, Node(part));
+            foreach (var part in parts.EnumerateArray())
+                if (Node(part) is var node && node is not DockStack { Stays: false, Items.Count: 0 }) split.Insert(split.Parts.Count, node);
             if (split.Parts.Count == 0) return new DockStack { Share = split.Share };
             split.Even();
             return split;
@@ -83,8 +84,8 @@ public sealed partial class DockLayout
         var stack = new DockStack { Share = Share(text), Home = Named<DockHome>(text, "home"), Stays = Yes(text, "stays"), HidesOneTab = Yes(text, "hidesOneTab") };
         if (text.TryGetProperty("tabs", out var tabs))
             foreach (var each in tabs.EnumerateArray())
-                stack.Items.Add(each.ValueKind == JsonValueKind.String ? new(each.GetString()!, 1) { Stack = stack }
-                    : new(each.GetProperty("panel").GetString()!, Math.Max(1, Whole(each, "number"))) { State = StateOf(each), Stack = stack });
+                stack.Items.Add(each.ValueKind == JsonValueKind.String ? new(Id(each), 1) { Stack = stack }
+                    : new(Id(each.GetProperty("panel")), Math.Max(1, Whole(each, "number"))) { State = StateOf(each), Stack = stack });
         stack.Active = stack.Items.ElementAtOrDefault(Whole(text, "active")) ?? stack.Items.FirstOrDefault();
         return stack;
     }
@@ -102,6 +103,7 @@ public sealed partial class DockLayout
         }
     }
 
+    private static string Id(JsonElement text) => text.GetString() is { Length: > 0 } id ? id : throw new FormatException("this is no layout: a panel has no id");
     private static double Share(JsonElement text) => Math.Max(LeastShare, Number(text, "share", 1));
     private static double Number(JsonElement text, string name, double otherwise) => text.TryGetProperty(name, out var value) ? value.GetDouble() : otherwise;
     private static int Whole(JsonElement text, string name) => text.TryGetProperty(name, out var value) ? value.GetInt32() : 0;

@@ -50,7 +50,7 @@ public sealed record ThemeFile
                 };
             return theme;
         }
-        catch (Exception error) when (error is JsonException or InvalidOperationException)
+        catch (Exception error) when (error is JsonException or InvalidOperationException or ArgumentException)
         {
             throw new FormatException("this is no theme: " + error.Message, error);
         }
@@ -76,7 +76,7 @@ public sealed record ThemeFile
     private static Color Colour(JsonProperty member) => Color.TryParse(member.Value.GetString(), out var colour) ? colour
         : throw new FormatException($"{member.Name} is to be a colour as #2FD0C2, and is {member.Value.GetRawText()}");
 
-    private static string[] Names(JsonElement list) => [.. list.EnumerateArray().Select(each => each.GetString()!)];
+    private static string[] Names(JsonElement list) => [.. list.EnumerateArray().Select(each => each.GetString() ?? throw new FormatException("a list of names has something in it that is none"))];
 
     private static IReadOnlyDictionary<string, double> Numbers(JsonElement pairs) => pairs.EnumerateObject().ToDictionary(each => each.Name, each => each.Value.GetDouble());
 }
