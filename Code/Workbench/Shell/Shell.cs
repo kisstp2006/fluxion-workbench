@@ -28,7 +28,7 @@ public sealed partial class Shell : IDisposable
         ("#ffffff", "white"), ("#000000", "black"), ("#808080", "grey"), ("#ff0000", "red"), ("#00ff00", "green"), ("#0000ff", "blue"), ("#ffff00", "yellow"), ("#00ffff", "cyan"), ("#ff00ff", "magenta"),
     ];
 
-    private const string BasicsFolder = "Basics", SettingsFile = "settings.json", KeysFile = "keys.json", LayoutFile = "layout.json", LayoutsFolder = "layouts";
+    private const string BasicsFolder = "Basics", SettingsFile = "settings.json", KeysFile = "keys.json", LayoutFile = "layout.json", LayoutsFolder = "layouts", GroundFile = "ground.txt";
     private const uint LeastWidth = 900, LeastHeight = 560;
     /// <summary>No step of a moving thing is longer, though the window slept before it.</summary>
     private const double LongestStep = 0.05;
@@ -74,13 +74,13 @@ public sealed partial class Shell : IDisposable
     {
         using var opening = Times.Of(TimedKind.Window, WindowTimes.Opening);
         _options = options;
+        // It takes its time while the window is made and the plugins are found.
+        var firstDevice = options.Software ? null : Task.Run(() => GraphicsDevice.OpenDevice(options.Backends[0]));
         if (options.Offscreen)
         {
             _screenScale = options.Scale > 0 ? options.Scale : 1;
             (_width, _height) = ((uint)(options.Width * _screenScale), (uint)(options.Height * _screenScale));
             _thread = new(() => { });
-            using var device = Times.Of(TimedKind.Window, WindowTimes.Device);
-            Graphics = options.Software ? GraphicsDevice.Offscreen(_width, _height) : FirstThatOpens(options.Backends, backend => GraphicsDevice.Offscreen(_width, _height, software: false, backend));
         }
         else
         {
@@ -90,15 +90,13 @@ public sealed partial class Shell : IDisposable
             _window = window;
             _frame = new((nint)window.NativeHandle) { IsTitle = IsTitleAt, Resized = ResizedInLoop, PointerLeft = PointerLeft };
             SizeWindow(options.Width, options.Height);
+            _frame.Ground = LastGround();
+            if (_frame.Ground is not null) ShowWindow();
             (_width, _height) = window.FramebufferSize;
-            using var device = Times.Of(TimedKind.Window, WindowTimes.Device);
-            Graphics = FirstThatOpens(options.Backends, backend => GraphicsDevice.ForWindow((nint)window.NativeHandle, _width, _height, backend));
         }
         // Plugins are started with work handed to this thread, whichever theirs is.
         SynchronizationContext.SetSynchronizationContext(_thread);
         Running = new(Post, Redraw, () => Now);
-        using (Times.Of(TimedKind.Window, WindowTimes.InterfaceDrawing)) _surface = new(Graphics, _fonts, Drag, Times);
-        _ui = _surface.Panel;
 
         var basics = Path.Combine(AppContext.BaseDirectory, BasicsFolder);
         // The words are read at the start, before there are settings: their file is asked for the language alone.
@@ -112,6 +110,15 @@ public sealed partial class Shell : IDisposable
                 Language = language ?? options.Plugins.Language, Choices = choices, Folders = [new(basics, FromSource: false, Ours: true), .. options.Plugins.Folders],
                 Timed = id => new WindowTimes.ForPlugin(Times, id),
             });
+        using (Times.Of(TimedKind.Window, WindowTimes.Device))
+            Graphics = FirstThatOpens(options.Backends, backend =>
+            {
+                if (options.Software) return GraphicsDevice.Offscreen(_width, _height);
+                var device = backend == options.Backends[0] ? firstDevice!.GetAwaiter().GetResult() : GraphicsDevice.OpenDevice(backend);
+                return GraphicsDevice.ForWindow(device, (nint)(_window?.NativeHandle ?? 0), _width, _height, capture: _window is null);
+            });
+        using (Times.Of(TimedKind.Window, WindowTimes.InterfaceDrawing)) _surface = new(Graphics, _fonts, Drag, Times);
+        _ui = _surface.Panel;
         (_ui.SquareName, _ui.WheelName, _ui.DecimalSign) = (Words["fluxion.shell.square"], Words["fluxion.shell.wheel"], Words["fluxion.shell.decimal"]);
         _ui.ColorNames = PlainColors.ToDictionary(color => color.Code, color => Words["fluxion.shell.color." + color.Name]);
         (_ui.OnWord, _ui.OffWord) = (Words["fluxion.shell.on"], Words["fluxion.shell.off"]);
@@ -150,13 +157,38 @@ public sealed partial class Shell : IDisposable
             DropPanels(of: null);
             Redraw();
         };
-        Plugins.Context.Add("service", "shell", this);
-        Plugins.Context.Add("service", "settings", Settings);
-        Plugins.Context.Add("service", "commands", Commands);
-        Plugins.Context.Add("service", "keys", Keys);
-        Plugins.Context.Add("service", "looks", Looks);
-        Plugins.Context.Add("service", "running-work", Running);
+        Plugins.Together(() =>
+        {
+            foreach (var (id, service) in (ReadOnlySpan<(string, object)>)[("shell", this), ("settings", Settings), ("commands", Commands), ("keys", Keys), ("looks", Looks), ("running-work", Running)])
+                Plugins.Context.Add("service", id, service);
+        });
     }
+
+    /// <summary>The colour of the window as it was last, for before there is a theme: null at the very first start.</summary>
+    private uint? LastGround() => InUserFolder(GroundFile) is { } file && File.Exists(file) && uint.TryParse(File.ReadAllText(file), out var ground) ? ground : null;
+
+    /// <summary>Keeps the colour of the window for the next start.</summary>
+    private void KeepGround(Color ground)
+    {
+        const int Most = 255, GreenPlace = 8, BluePlace = 16;
+        var kept = (uint)(ground.R * Most + 0.5f) | (uint)(ground.G * Most + 0.5f) << GreenPlace | (uint)(ground.B * Most + 0.5f) << BluePlace;
+        if (_window is null || InUserFolder(GroundFile) is not { } file || LastGround() == kept) return;
+        try { WholeFile.Write(file, kept.ToString(System.Globalization.CultureInfo.InvariantCulture)); }
+        // The window is then seen a little later at the next start.
+        catch (Exception error) when (IsOfFile(error)) { }
+    }
+
+    private void ShowWindow()
+    {
+        if (_window is not { } window || _isShown) return;
+        _isShown = true;
+        window.Show();
+        if (_options.Maximized) window.Maximize();
+        _frame!.ShowGround();
+        Times.SeeWindow();
+    }
+
+    private bool _isShown;
 
     /// <summary>What the pictures are drawn with, for views that draw into textures of their own.</summary>
     public GraphicsDevice Graphics { get; }
@@ -237,8 +269,9 @@ public sealed partial class Shell : IDisposable
     {
         if (_window is not { } window) throw new InvalidOperationException("a shell without a window has nothing to run; ask it for a frame");
         Frame();
-        window.Show();
-        if (_options.Maximized) window.Maximize();
+        ShowWindow();
+        _frame!.Ground = null;
+        Times.SeePicture();
         while (!_isClosing) Step();
         SaveLayout();
     }
@@ -431,6 +464,7 @@ public sealed partial class Shell : IDisposable
         _surface.LetterWeight = Looks.Theme.SizeOf(Look.Size.LetterWeight) is > 0 and var weight ? (float)weight : 1;
         var ground = _ui.Shades.Window;
         Graphics.ClearColor = new(ground.R, ground.G, ground.B, 1);
+        KeepGround(ground);
         Redraw();
     }
 
