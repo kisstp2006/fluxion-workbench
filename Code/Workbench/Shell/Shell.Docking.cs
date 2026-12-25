@@ -11,7 +11,9 @@ namespace Fluxion.Workbench;
 public sealed partial class Shell
 {
     private const int LeastPanelWidth = 180, LeastPanelHeight = 90;
-    private const float LeastTabWidth = 60, PreviewStrength = 0.22f;
+    private const float LeastTabWidth = 60, MostActiveTabWidth = 240, PreviewStrength = 0.22f;
+    /// <summary>What a tab has at the left and the right of what stands in it, between its icon and its title, and between two tabs.</summary>
+    private const int TabLeft = 9, TabRight = 12, TabGap = 7, BetweenTabs = 2;
 
     private readonly Dictionary<DockTab, OpenPanel> _panels = [];
     /// <summary>Panels of the program itself, which no plugin gives.</summary>
@@ -225,7 +227,7 @@ public sealed partial class Shell
         var hidesTabs = stack.Tabs.Count == 0 || stack.HidesOneTab && stack.Tabs.Count == 1 && stack != _whole;
         var round = ui.Shades.Round;
         using var all = ui.Opened(new Declaration { Direction = Direction.TopToBottom, Width = Pixels(box.Width), Height = Pixels(box.Height) });
-        if (!hidesTabs) DrawTabs(ui, stack);
+        if (!hidesTabs) DrawTabs(ui, stack, box.Width / Scale);
         var isFirst = !hidesTabs && stack.Tabs[0].IsActive;
         var corners = Corners.All(round);
         if (isFirst) corners.TopLeft = 0;
@@ -273,6 +275,7 @@ public sealed partial class Shell
         using var scope = ui.Opened(new Declaration { Id = ui.Name(ui.IdOf(BodyId(tab))), Width = Sizing.Grow(), Height = Sizing.Grow(), Direction = Direction.TopToBottom });
         using (ui.Scope(tab.Key))
         {
+            ui.EnterPanel(ui.ScopeNow);
             if (open is { Panel: { } panel, Fault: null })
             {
                 var (depth, inScope) = (ui.Depth, ui.ScopeNow);
@@ -330,16 +333,37 @@ public sealed partial class Shell
 
     private const float TabBarWidth = 26;
 
-    private void DrawTabs(PanelUi ui, DockStack stack)
+    /// <summary>What a tab shows: its icon, and its title.</summary>
+    private (string Icon, string Title) FaceOf(DockTab tab)
     {
-        using var strip = ui.Opened(new Declaration { Width = Sizing.Grow(), Height = Sizing.Fixed(ui.Shades.TabHeight), Gap = 2, AlignY = AlignY.Bottom, Clip = new Clip { Horizontal = true, NoDragScroll = true } });
+        var (row, panel) = (Editor.FindRow(tab.Panel), _panels.GetValueOrDefault(tab)?.Panel);
+        string? icon = null;
+        Guarded(panel, each => (icon = each.Icon) is null);
+        return (icon ?? IconOf(tab, row), TitleOf(tab, row, panel));
+    }
+
+    private static float TabWidth(PanelUi ui, string title) => TabLeft + PanelUi.IconSize + TabGap + ui.WidthOf(title) + TabRight;
+
+    /// <summary>Whether the titles of a stack have no room beside each other, and its icons tell its tabs apart: then only the one in front has its
+    /// title. Those of files have one icon, and grow narrower.</summary>
+    private bool ShowsOnlyIcons(PanelUi ui, DockStack stack, float room)
+    {
+        if (stack.Tabs.Count < 2) return false;
+        var faces = stack.Tabs.Select(FaceOf).ToArray();
+        return faces.Sum(face => TabWidth(ui, face.Title) + BetweenTabs) > room && faces.DistinctBy(face => face.Icon).Count() == faces.Length;
+    }
+
+    private void DrawTabs(PanelUi ui, DockStack stack, float room)
+    {
+        var onlyIcons = ShowsOnlyIcons(ui, stack, room);
+        using var strip = ui.Opened(new Declaration { Width = Sizing.Grow(), Height = Sizing.Fixed(ui.Shades.TabHeight), Gap = BetweenTabs, AlignY = AlignY.Bottom, Clip = new Clip { Horizontal = true, NoDragScroll = true } });
         foreach (var tab in stack.Tabs.ToArray())
         {
             var id = TabId(tab);
             var number = ui.IdOf(id);
-            var row = Editor.FindRow(tab.Panel);
             var panel = _panels.GetValueOrDefault(tab)?.Panel;
-            var title = TitleOf(tab, row, panel);
+            var (icon, title) = FaceOf(tab);
+            var isShort = onlyIcons && !tab.IsActive;
             ui.IsOf(number, tab.Panel, title);
             var isOver = ui.IsWithin(number) && Drag.Payload is null;
             if (Drag.Payload is not (null or DockTab) && ui.IsWithin(number) && !tab.IsActive) ComeForward(ui, tab);
@@ -350,26 +374,24 @@ public sealed partial class Shell
             }
             if (tab.IsActive && ui.PointerPressed && ui.IsWithin(number)) _focused = panel ?? _focused;
             if (ui.RightClicked(id)) ui.ShowMenu(TabMenu(tab));
-            string? icon = null;
-            Guarded(panel, each => (icon = each.Icon) is null);
-            icon ??= IconOf(tab, row);
             ui.Drags(id, () => tab, title, icon);
             using (ui.Opened(new Declaration
             {
-                Id = ui.Name(number), Height = Sizing.Fixed(ui.Shades.TabHeight), Width = Sizing.Fit(LeastTabWidth), Padding = new Padding { Left = 9, Right = 12 }, Gap = 7, AlignY = AlignY.CenterY, Capture = true, PreserveFocus = true,
+                Id = ui.Name(number), Height = Sizing.Fixed(ui.Shades.TabHeight), Width = Sizing.Fit(isShort ? 0 : tab.IsActive ? Math.Clamp(TabWidth(ui, title), LeastTabWidth, MostActiveTabWidth) : LeastTabWidth), Padding = new Padding { Left = TabLeft, Right = (ushort)(isShort ? TabLeft : TabRight) }, Gap = TabGap, AlignY = AlignY.CenterY, Capture = true, PreserveFocus = true,
                 CornerRadius = new Corners { TopLeft = ui.Shades.Round, TopRight = ui.Shades.Round }, BackgroundColor = PanelUi.Of(tab.IsActive ? ui.Shades.Panel : isOver ? ui.Shades.Hover.WithAlpha(0.5f) : default),
                 Border = tab.IsActive ? new Border { Color = PanelUi.Of(ui.Shades.Accent), Width = new Padding { Top = 2 } } : default,
             }))
             {
                 ui.Icon(icon, tab.IsActive ? ui.Shades.Text : ui.Shades.Quiet);
-                ui.Text(title, tab.IsActive ? ui.Shades.Text : ui.Shades.Quiet);
-                if (isOver)
+                if (!isShort) ui.Text(title, tab.IsActive ? ui.Shades.Text : ui.Shades.Quiet);
+                if (isOver && !isShort)
                 {
                     if (ui.Mark(id + ".close", Icons.Cross, ui.Shades.Quiet, null, 12)) CloseTab(tab);
                 }
                 else if (panel is not null && Guarded(panel, each => each.Progress is not null)) ui.Progress(panel.Progress ?? 1, TabBarWidth);
                 else if (panel is not null && Guarded(panel, each => each.IsChanged)) ui.Spot(ui.Shades.Text);
             }
+            if (isShort) ui.TipOf(number, title);
         }
         if (stack == _whole) DrawWayBack(ui);
     }

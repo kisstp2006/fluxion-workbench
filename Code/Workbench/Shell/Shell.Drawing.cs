@@ -33,6 +33,7 @@ public sealed partial class Shell
     /// <summary>All of the window.</summary>
     private void Draw(PanelUi ui)
     {
+        ui.IsBehind = _dialog is not null || _quick is not null;
         using (ui.Opened(new Declaration { Direction = Direction.TopToBottom, Width = Sizing.Grow(), Height = Sizing.Grow() }))
         {
             DrawTitle(ui);
@@ -40,7 +41,9 @@ public sealed partial class Shell
             DrawStatus(ui);
         }
         // What these show and do is others': where it throws, what it had opened is closed, and it is told.
+        ui.IsBehind = _dialog is not null;
         Part(DrawQuickList);
+        ui.IsBehind = false;
         Part(DrawDialog);
         DrawNotices(ui);
         Part(static ui => ui.DrawMenu());

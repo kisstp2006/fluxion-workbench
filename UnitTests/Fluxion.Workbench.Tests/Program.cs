@@ -5,7 +5,7 @@ using Fluxion.Workbench.Tests;
 // All tests, or those whose name is given.
 (string Name, Action Run)[] tests =
 [
-    ("docking", DockTests.Run), ("arrangement", ArrangementTests.Run), ("commands", CommandTests.Run), ("keys", KeyTests.Run), ("settings", SettingTests.Run), ("themes", ThemeTests.Run), ("data", DataTests.Run), ("fields", FieldTests.Run), ("rows", RowTests.Run), ("shell", ShellTests.Run), ("shell faults", ShellFaultTests.Run),
+    ("docking", DockTests.Run), ("arrangement", ArrangementTests.Run), ("commands", CommandTests.Run), ("keys", KeyTests.Run), ("settings", SettingTests.Run), ("themes", ThemeTests.Run), ("data", DataTests.Run), ("fields", FieldTests.Run), ("rows", RowTests.Run), ("fitting", FittingTests.Run), ("shell", ShellTests.Run), ("shell faults", ShellFaultTests.Run),
 ];
 var failed = 0;
 foreach (var (name, run) in tests.Where(test => args.Length == 0 || args.Contains(test.Name)))

@@ -318,6 +318,7 @@ public sealed unsafe partial class PanelUi : IDisposable
     /// <summary>How wide words are drawn, where no window is too small for them.</summary>
     public float WidthOf(string words, bool strong = false)
     {
+        if (Faces.Length == 0) return 0;
         const int MostBytesOfALetter = 3;
         Span<byte> text = stackalloc byte[words.Length * MostBytesOfALetter];
         var font = Faces[strong ? StrongFont : PlainFont];

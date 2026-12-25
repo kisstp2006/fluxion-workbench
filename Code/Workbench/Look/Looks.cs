@@ -95,6 +95,9 @@ public sealed class Looks
     /// <summary>A theme as the present choices make it, for a small picture of it.</summary>
     public Theme Preview(string id, ThemeChoices? choices = null) => Theme.Of(id, Read, choices ?? Choices());
 
+    /// <summary>The theme in use without a colour or a tint that the person chose.</summary>
+    public Theme AsItComes => Preview(_settings.ValueOf(ThemeSetting, StandardTheme), Choices() with { Accent = null, Tint = null });
+
     private void MakeAgain()
     {
         Theme = Made();

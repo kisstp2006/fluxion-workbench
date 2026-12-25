@@ -3,6 +3,7 @@ using System.Diagnostics;
 using System.Numerics;
 using Fluxion.Core.Graphics;
 using Fluxion.Platform;
+using Fluxion.Workbench.Docking;
 using Fluxion.RendererCore.UI;
 using Fluxion.Workbench.Commands;
 using Fluxion.Workbench.Interface;
@@ -185,9 +186,9 @@ public sealed partial class Shell
     }
 
     /// <summary>One for each panel there is, so that a closed one is found again. It is ticked while it is open.</summary>
-    private IEnumerable<Command> PanelCommands() => Editor.Rows<PanelAttribute>().Where(row => !row.Yes("unlisted")).Select(row => new Command(PanelCommand + row.Id, row.Title(Words), () => Open(row.Id))
+    private IEnumerable<Command> PanelCommands() => Editor.Rows<PanelAttribute>().Where(row => !row.Yes("unlisted")).OrderBy(row => row.Choice("home", DockHome.Middle)).ThenBy(row => row.Order).ThenBy(row => row.Title(Words)).Select((row, order) => new Command(PanelCommand + row.Id, row.Title(Words), () => Open(row.Id))
     {
-        Icon = row.Icon, Order = row.Order, Menus = [WindowMenu], Group = PanelGroup, Tip = Words["fluxion.shell.a-panel"], Asked = () => CommandState.CanRun | (Layout.Of(row.Id).Any() ? CommandState.Ticked : 0),
+        Icon = row.Icon, Order = order, Menus = [WindowMenu], Group = PanelGroup, Tip = Words["fluxion.shell.a-panel"], Asked = () => CommandState.CanRun | (Layout.Of(row.Id).Any() ? CommandState.Ticked : 0),
     });
 
     private IEnumerable<Command> LayoutCommands() => Editor.Rows<LayoutAttribute>().Where(row => !row.Yes("unlisted")).Select(row => new Command(LayoutCommand + row.Id, row.Title(Words), () => UseLayout(row.Id))
@@ -304,20 +305,34 @@ public sealed partial class Shell
             if (quick.Found.Count == 0)
                 using (ui.Row(QuickRow, padding: 10)) ui.Quiet(quick.Left is null ? Words["fluxion.shell.nothing-found"] : "");
             var rows = Math.Min(QuickShown, quick.Found.Count);
+            var wanted = (quick.Typed.StartsWith(CommandSign, StringComparison.Ordinal) ? quick.Typed[1..] : quick.Typed).Trim();
             using (ui.Opened(new Declaration { Width = Sizing.Grow(), Height = Sizing.Fixed(rows * QuickRow) }))
                 foreach (var index in ui.Rows(QuickRows, quick.Found.Count, QuickRow))
                 {
                     var item = quick.Found[index];
                     using var row = ui.ListRow($"quick.{index}", index == quick.Picked, QuickRow, 10, 10);
                     ui.Icon(item.Icon);
-                    ui.Text(item.Title);
-                    ui.Fitting(item.Detail ?? "", ui.Shades.Off);
+                    DrawFound(ui, item.Title, wanted);
+                    ui.Fitting(item.Detail ?? "", ui.Shades.Off, right: true);
                     if (item.Keys is not null) ui.Badge(item.Keys);
                     if (!row.Clicked) continue;
                     quick.Picked = index;
                     quick.Goes = true;
                     ui.Again();
                 }
+        }
+    }
+
+    /// <summary>A name that was found, with the letters that were typed in the accent's colour.</summary>
+    private static void DrawFound(PanelUi ui, string name, string typed)
+    {
+        var places = QuickMatch.Places(typed, name);
+        using var words = ui.Row(gap: 0, grow: false);
+        for (var (from, next) = (0, 0); from < name.Length; from = next)
+        {
+            var isTyped = places.Contains(from);
+            for (next = from + 1; next < name.Length && places.Contains(next) == isTyped; next++) { }
+            ui.Text(name[from..next], isTyped ? ui.Shades.AccentText : ui.Shades.Text);
         }
     }
 
