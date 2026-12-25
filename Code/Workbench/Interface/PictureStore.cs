@@ -36,6 +36,8 @@ public sealed class PictureStore : IDisposable
     private readonly CommandList _commands = new(capacity: 8);
     private Pipeline _pipeline;
     private Sampler _sampler;
+    /// <summary>The interface's renderer does not know the textures there are now yet.</summary>
+    private bool _isOld;
 
     internal PictureStore(GraphicsDevice graphics, Batcher batcher) => (_graphics, _batcher) = (graphics, batcher);
 
@@ -64,7 +66,7 @@ public sealed class PictureStore : IDisposable
     {
         LetGo(_entries[id.Number]);
         _entries[id.Number] = new Entry { Texture = texture, Width = width, Height = height };
-        Tell();
+        _isOld = true;
     }
 
     public (int Width, int Height) SizeOf(PictureId id) => (_entries[id.Number].Width, _entries[id.Number].Height);
@@ -76,7 +78,7 @@ public sealed class PictureStore : IDisposable
         LetGo(_entries[id.Number]);
         _entries[id.Number] = default;
         _free.Push(id.Number);
-        Tell();
+        _isOld = true;
     }
 
     private int Put(in Entry entry)
@@ -87,7 +89,7 @@ public sealed class PictureStore : IDisposable
             _entries.Add(default);
         }
         _entries[number] = entry;
-        Tell();
+        _isOld = true;
         return number;
     }
 
@@ -96,7 +98,13 @@ public sealed class PictureStore : IDisposable
         if (entry.Owned) _graphics.Device.Destroy(entry.Texture);
     }
 
-    private void Tell() => _batcher.SetTextures([.. _entries.Select(static entry => entry.Texture.Bits)]);
+    /// <summary>Has the renderer know the textures there are, once before it draws, however many came and went.</summary>
+    internal void Tell()
+    {
+        if (!_isOld) return;
+        _isOld = false;
+        _batcher.SetTextures([.. _entries.Select(static entry => entry.Texture.Bits)]);
+    }
 
     /// <summary>Draws a texture over its box without its alpha.</summary>
     internal void DrawOpaque(in Command command, Rect? scissor, in RenderTarget target)

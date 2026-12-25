@@ -108,7 +108,10 @@ internal sealed unsafe class InterfaceSurface : IDisposable
     {
         public override int Order => RenderOrder.Interface;
 
-        public override void Render(GraphicsDevice graphics, in RenderTarget target) =>
+        public override void Render(GraphicsDevice graphics, in RenderTarget target)
+        {
+            surface.Panel.Pictures.Tell();
             surface._renderer.Draw(new ReadOnlySpan<UiCommand>(surface._commands, surface._count), target, 0);
+        }
     }
 }
