@@ -48,7 +48,8 @@ public sealed class SceneDrops(IEditorContext editor)
     /// <returns>What was read, to be held until the things are there; null when they are not to be put there any more.</returns>
     public async Task<IDisposable?> ReadAhead(ISceneDocument scene, IEnumerable<JsonObject> made, string title)
     {
-        var list = new JsonArray([.. made]);
+        // Without its place a thing is not drawn, and what it is drawn with would not be made ready.
+        var list = new JsonArray([.. made.Select(WithNeeded)]);
         if (list.Count == 0) return Nothing.One;
         var reading = scene.ReadAheadAsync(SceneJson.Of(list));
         try { if (!reading.IsCompleted) await editor.Run(title, (_, stop) => reading.WaitAsync(stop)); }
@@ -105,12 +106,18 @@ public sealed class SceneDrops(IEditorContext editor)
     public Guid? AddUnder(ISceneEdit edit, ISceneDocument scene, AssetEntry asset, string? look, Guid? parent, Guid? after, bool isOneOfMany = false)
     {
         if (MadeOf(asset, look) is not { } made) return null;
-        var needed = made.ContainsKey(Instance) ? [] : made.SelectMany(part => Looks.NeededBy(part.Key, made.ContainsKey)).Distinct().ToList();
-        for (var index = 0; index < needed.Count; index++) made.Insert(index, needed[index], new JsonObject());
-        made.Insert(0, "name", asset.Name);
+        WithNeeded(made).Insert(0, "name", asset.Name);
         if (edit.Add(SceneJson.Of(made), parent, after) is not [var added, ..]) return null;
         if (!isOneOfMany) edit.GiveFreeName(scene.File, added);
         return added;
+    }
+
+    /// <summary>Gives a new thing the components before the others without which they do nothing.</summary>
+    private JsonObject WithNeeded(JsonObject made)
+    {
+        var needed = made.ContainsKey(Instance) ? [] : made.SelectMany(part => Looks.NeededBy(part.Key, made.ContainsKey)).Distinct().ToList();
+        for (var index = 0; index < needed.Count; index++) made.Insert(index, needed[index], new JsonObject());
+        return made;
     }
 
     /// <summary>Adds a component or a script to a thing, and before it those it does nothing without.</summary>
