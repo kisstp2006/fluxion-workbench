@@ -259,11 +259,11 @@ public sealed class SceneWatch : IDisposable
         documents.ActiveChanged += Follow;
         documents.Changed += Follow;
         documents.SelectionChanged += picked;
-        Scene = documents.ActiveScene;
+        Scene = documents.LastScene;
         if (Scene is not null) Scene.SceneChanged += changed;
     }
 
-    /// <summary>The scene worked on last: it stays while another kind of document is in front, until it is closed.</summary>
+    /// <summary>That of <see cref="IDocuments.LastScene"/>.</summary>
     public ISceneDocument? Scene { get; private set; }
 
     public void Dispose()
@@ -277,7 +277,7 @@ public sealed class SceneWatch : IDisposable
 
     private void Follow()
     {
-        var scene = _documents.ActiveScene ?? (Scene is not null && _documents.Open.Contains(Scene) ? Scene : null);
+        var scene = _documents.LastScene;
         if (scene == Scene) return;
         if (Scene is not null) Scene.SceneChanged -= _changed;
         Scene = scene;

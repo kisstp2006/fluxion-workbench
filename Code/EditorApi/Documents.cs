@@ -72,12 +72,16 @@ public interface IDocuments
     /// <summary>The one worked on last, which menus and keys go to.</summary>
     IDocument? Active { get; }
     ISceneDocument? ActiveScene => Active as ISceneDocument;
+    /// <summary>The scene worked on last: it stays while another kind of document is in front, as what the tree and the inspector show. Null only while no scene is open.</summary>
+    ISceneDocument? LastScene => ActiveScene ?? Open.OfType<ISceneDocument>().LastOrDefault();
 
     /// <summary>Opens a file of the project with the plugin that knows its kind, or shows it where it is open.</summary>
     /// <returns>Null where it cannot be opened; the person is told why.</returns>
     IDocument? OpenFile(string path);
     /// <summary>The same without holding the window up: the file is read beside it, for kinds that can (<see cref="IDocumentKind.OpenAsync"/>).</summary>
     Task<IDocument?> OpenFileAsync(string path) => Task.FromResult(OpenFile(path));
+    /// <param name="inFront">False for one whose tab is there already and is not to come forward.</param>
+    Task<IDocument?> OpenFileAsync(string path, bool inFront) => OpenFileAsync(path);
     /// <summary>Whether <see cref="OpenFileAsync"/> is reading this file and its document is not there yet.</summary>
     bool IsReading(string path) => false;
     /// <summary>The whole paths of what <see cref="OpenFileAsync"/> is reading and whose documents are not there yet.</summary>
@@ -111,7 +115,7 @@ public interface IDocuments
     /// <summary>One was opened or closed.</summary>
     event Action? Changed;
     event Action? ActiveChanged;
-    /// <summary>Something else is picked in the active one, or another one is active.</summary>
+    /// <summary>Something else is picked in <see cref="LastScene"/>, or that is another one.</summary>
     event Action? SelectionChanged;
 }
 
@@ -140,13 +144,21 @@ public interface IDocumentKind
     IDocument? New() => null;
 }
 
+/// <summary>On a panel that shows a document and changes it, in a tab of the document or beside it as the tree does: with the panel in front, that document
+/// is the one worked on, which undo, saving and all commands go to.</summary>
+public interface IShowsDocument
+{
+    /// <summary>Null while it shows none, or something that is of none.</summary>
+    IDocument? Document { get; }
+}
+
 /// <summary>A panel that shows one document: which one its tab's state says. Its title, its dot for what is not saved and the
 /// question before it is closed are the document's.
 /// <code>
 /// [Panel("view", Several = true, Home = DockHome.Middle, KeyPlace = "view")]
 /// public sealed class ViewPanel(IDocuments documents) : DocumentPanel(documents)
 /// </code></summary>
-public abstract class DocumentPanel(IDocuments documents) : Workbench.Panel
+public abstract class DocumentPanel(IDocuments documents) : Workbench.Panel, IShowsDocument
 {
     protected IDocuments Documents { get; } = documents;
     /// <summary>What it shows; null when its document is closed, or not open yet.</summary>
@@ -382,19 +394,18 @@ public static class Selections
     }
 }
 
-/// <summary>Work on scenes that was not saved when the editor ended without being closed. Service.</summary>
+/// <summary>Work on documents of whatever kind that was not saved when the editor ended without being closed. Service.</summary>
 public interface ILostWork
 {
     /// <param name="ownFolder">A project's <see cref="IProject.OwnFolder"/>, which need not be the open one's.</param>
     /// <returns>What can be given back there, the newest first.</returns>
-    IReadOnlyList<LostWork> In(string ownFolder);
+    IReadOnlyList<KeptWork> In(string ownFolder);
 
-    /// <summary>Opens a scene of the open project with that work done in it, not saved yet.</summary>
+    /// <summary>Opens a document of the open project with that work done in it, not saved yet.</summary>
     /// <param name="withoutLast">Without its last step, should that be what ended the editor.</param>
-    IDocument? Restore(LostWork work, bool withoutLast);
-    /// <summary>The same with the work read beside the window.</summary>
-    Task<IDocument?> RestoreAsync(LostWork work, bool withoutLast) => Task.FromResult(Restore(work, withoutLast));
+    /// <returns>Null where it could not be given back; the person is told why.</returns>
+    Task<IDocument?> RestoreAsync(KeptWork work, bool withoutLast);
 
-    /// <summary>The scene stays as it is saved. The work is put aside and asked about no more.</summary>
-    void PutAside(LostWork work);
+    /// <summary>The document stays as it is saved. The work is put aside and asked about no more.</summary>
+    void PutAside(KeptWork work);
 }
