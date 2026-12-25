@@ -115,6 +115,15 @@ public sealed partial class Shell
         Redraw();
     }
 
+    /// <summary>Takes a notice away that is true no longer, by its words.</summary>
+    public void PutAway(string words)
+    {
+        if (_notices.RemoveAll(each => each.Words == words) > 0) Redraw();
+    }
+
+    /// <summary>The words of what stands at the window's foot now.</summary>
+    internal IEnumerable<string> Notices => _notices.Select(each => each.Words);
+
     /// <summary>Opens the list that finds anything by its name.</summary>
     public void OpenQuickList(string typed = "")
     {
