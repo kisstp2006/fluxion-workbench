@@ -97,6 +97,17 @@ public interface IDocuments
     /// <param name="kind">The whole id of its kind.</param>
     void Take(string kind, IDocument document);
 
+    /// <summary>Saves one as a person does: one that was never saved is asked for a file first, and what goes wrong is told.</summary>
+    /// <returns>Whether all of it is in its file.</returns>
+    bool Save(IDocument document)
+    {
+        document.Save();
+        return !document.IsChanged;
+    }
+
+    /// <summary>Asks for another file and has the document go on there; false where that was thought better of, or where it cannot.</summary>
+    Task<bool> SaveAs(IDocument document) => Task.FromResult(false);
+
     /// <summary>The file of an open one was moved or renamed: it goes on there, in the same tab. Only for one that can (<see cref="IDocument.GoTo"/>).</summary>
     /// <param name="path">Where its file is now, whole.</param>
     void Moved(IDocument document, string path) { }
@@ -281,12 +292,14 @@ public readonly record struct PartOf(string Path, string Name, bool IsScript, bo
     private const char NumberMark = '#';
     /// <summary>What stands beside the components of a thing and is none.</summary>
     private static readonly HashSet<string> NoComponents = [Scripts, SceneTools.Locked, SceneTools.Icon, "enabled", "groups", "removed", "removed_groups", "children", "changes", "connections"];
+    /// <summary>Whether a key of a thing is a component, rather than something the scene keeps beside them, as its groups.</summary>
+    public static bool IsComponent(string key) => !NoComponents.Contains(key);
 
     /// <summary>Those a thing has by its scene's text alone.</summary>
     public static IReadOnlyList<PartOf> In(SceneEntity? text)
     {
         if (text is null) return [];
-        var parts = text.Parts.Where(part => !NoComponents.Contains(part)).Select(part => new PartOf(part, part, IsScript: false)).ToList();
+        var parts = text.Parts.Where(IsComponent).Select(part => new PartOf(part, part, IsScript: false)).ToList();
         for (var index = 0; ScriptAt(text, index) is { } type; index++) parts.Add(new($"{Scripts}/{index}", type, IsScript: true));
         return parts;
     }

@@ -10,7 +10,8 @@ using Fluxion.Workbench.Interface;
 namespace Fluxion.Editor.Api;
 
 /// <summary>On a <see cref="FieldView"/>: draws the fields of a shape, or only those with a hint or of a type. The one that asks
-/// for most wins.</summary>
+/// for most wins. Of two that ask for the same it is the one with the lesser <see cref="RowAttribute.Order"/>, and one that says none of a plugin that came from elsewhere
+/// stands behind all of the program: to have a shape in place of the program, say <see cref="ReplacesAttribute"/> with the id of its view, or an order below 0.</summary>
 [AttributeUsage(AttributeTargets.Class, Inherited = false, AllowMultiple = true)]
 public sealed class FieldViewAttribute(string id) : RowAttribute(id)
 {
@@ -118,6 +119,19 @@ public abstract class PartView
 {
     /// <param name="drawRow">Draws one as it would have been drawn, so that a field that is new in the code is never missing.</param>
     public abstract void Draw(PanelUi ui, IReadOnlyList<FieldRow> rows, Action<FieldRow> drawRow);
+}
+
+/// <summary>On an <see cref="IInspectorSection"/>: a stretch of the inspector of its own beside the cards of what is picked, as the groups it is in.
+/// With an <see cref="RowAttribute.Order"/> below 0 it stands above the cards, else under them.
+/// <code>[InspectorSection("uses", Order = 10)]</code></summary>
+public sealed class InspectorSectionAttribute(string id) : RowAttribute(id);
+
+/// <summary>Draws a section of the inspector. It is made once and let go of with its plugin.</summary>
+public interface IInspectorSection
+{
+    /// <summary>Whether there is something to show for what is picked. It is asked in every frame.</summary>
+    bool Fits(ISceneDocument scene, IReadOnlyList<Guid> picked) => true;
+    void Draw(PanelUi ui, ISceneDocument scene, IReadOnlyList<Guid> picked);
 }
 
 /// <summary>On an <see cref="InspectorPage"/>: what the inspector shows while a panel is worked in that picks something else than things

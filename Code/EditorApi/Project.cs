@@ -222,6 +222,9 @@ public interface IFiles
 
     /// <summary>Goes to a file and picks it, and brings the panel to the front.</summary>
     void Show(string path);
+    /// <summary>Picks files and folders of the shown folder, as a panel does in which they are clicked on; none for an empty list.</summary>
+    /// <param name="folder">The folder to show; the one that is shown where it is left out.</param>
+    void Pick(IReadOnlyList<string> paths, string? folder = null) { }
 
     /// <summary>Copies files and folders from anywhere on the computer into the project. A name that is taken gets a number.</summary>
     /// <param name="folder">Where they go, from the project's folder. Where it is left out they go to the shown one, and what is in the project already
@@ -243,6 +246,17 @@ public interface IFiles
 
     /// <summary>Something else is picked, or another folder is shown.</summary>
     event Action? Changed;
+}
+
+/// <summary>On any class of the plugin, or on a card: something a new project can begin as.
+/// <code>[Starter("racing", "starters/racing", Title = "Racing", Tip = "A car on a track", Icon = "Cube", Group = "3D")]</code></summary>
+/// <param name="folder">A folder beside the card as those of the engine: its files, with <c>template.xml</c>, and <c>template.png</c> as its picture.</param>
+[AttributeUsage(AttributeTargets.Class, Inherited = false, AllowMultiple = true)]
+public sealed class StarterAttribute(string id, string folder) : RowAttribute(id)
+{
+    public string Folder { get; } = folder;
+    /// <summary>Those of a group stand together among all starters.</summary>
+    public string? Group { get; set; }
 }
 
 /// <summary>On any class of the plugin, or on a card: a kind of file that can be made new, from a text beside the card.
