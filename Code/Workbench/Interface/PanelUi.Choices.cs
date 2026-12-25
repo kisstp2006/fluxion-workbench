@@ -109,6 +109,21 @@ public sealed unsafe partial class PanelUi
         return chosen != before || mixed && _popup == 0;
     }
 
+    /// <summary>The field of one that is chosen from a list of a plugin's own, as one to be searched: it opens <see cref="Popup"/> of the same id.</summary>
+    /// <returns>Whether that was opened now.</returns>
+    public bool Chooser(string id, string words, bool mixed = false, bool enabled = true)
+    {
+        var number = IdOf(id);
+        var clicked = enabled && Clicks(number);
+        if (clicked) TogglePopup(number);
+        using (FieldBox(number, _popup == number, 0, FieldHeight, !enabled, false, Cursor.PointingHand))
+        {
+            Fitting(mixed ? MixedMark : words, enabled ? Shades.Text : Shades.Off);
+            Icon(Icons.ChevronDown, Shades.Off, 14);
+        }
+        return clicked && _popup == number;
+    }
+
     /// <summary>How many entries the open list has, 0 where none is open; which one the keys are at; and whether that one is taken.</summary>
     private int _choiceCount, _choiceMark = -1;
     private bool _choiceByKeys, _choiceTaken;

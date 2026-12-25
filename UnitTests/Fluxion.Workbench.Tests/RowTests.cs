@@ -42,6 +42,8 @@ public sealed class ToySlider : ToyNumber;
 
 [FieldView("puppet", Of = "Toys.Puppet")]
 public sealed class ToyPuppet : ToyNumber;
+[FieldView("wheel", Field = "Toy/wheel Toy/a")]
+public sealed class ToyWheel : ToyNumber;
 
 static class RowTests
 {
@@ -73,6 +75,8 @@ static class RowTests
         Check.Same(string.Join(' ', ((FieldDescription[])[Field(null), Field(null, "range.minimum"), Field("Toys.Puppet", "range.minimum"), Field(null, "ranged")]).Select(field => views.Of(field)!.GetType().Name)),
             "ToyNumber ToySlider ToyPuppet ToyNumber");
         Check.True(views.Of(Field(null) with { Shape = FieldShape.Text }) is null);
+        // A view for one field of a component is asked for its row, and nobody else gets it.
+        Check.Same(string.Join(' ', ((string[])["Toy", "Car"]).Select(part => views.Of(new FieldRow(null!, [], part, Field("Toys.Puppet", "range.minimum")))!.GetType().Name)), "ToyWheel ToyPuppet");
         Check.Same(host.Context.Rows<AssetKindAttribute>().Single().Text("endings"), ".puppet .doll");
         Check.Same(host.Problems.Count, 0);
     });

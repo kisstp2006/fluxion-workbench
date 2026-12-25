@@ -17,6 +17,8 @@ public readonly record struct FieldLook
     public bool Several { get; init; }
     /// <summary>How deep it lies in others.</summary>
     public int Depth { get; init; }
+    /// <summary>Its name stands above its value and not beside it, as one that is long.</summary>
+    public bool IsAbove { get; init; }
 }
 
 /// <summary>How a row of a tree is.</summary>
@@ -106,14 +108,16 @@ public sealed unsafe partial class PanelUi
         var number = Sub(IdOf(name), FieldLine);
         var row = Opened(new Declaration
         {
-            Id = Name(number), Width = Sizing.Grow(), Height = Sizing.Fit(FieldRowHeight), Padding = new Padding { Left = (ushort)(10 + look.Depth * Indent), Right = 8, Top = 1, Bottom = 1 }, AlignY = AlignY.CenterY,
+            Id = Name(number), Width = Sizing.Grow(), Height = Sizing.Fit(FieldRowHeight), Padding = new Padding { Left = (ushort)(10 + look.Depth * Indent), Right = 8, Top = 1, Bottom = (ushort)(look.IsAbove ? 5 : 1) }, AlignY = (byte)(look.IsAbove ? AlignY.Top : AlignY.CenterY),
+            Direction = (byte)(look.IsAbove ? Direction.TopToBottom : 0),
         });
         if (look.Mark is { } mark) MarkAtLeft(mark);
         var words = Sub(number, 1);
         WantsReset = false;
-        using (Opened(new Declaration { Id = Name(words), Width = Sizing.Percent(ShareOfNames(name, look)), Gap = 5, AlignY = AlignY.CenterY, Clip = new Clip { Horizontal = true, NoDragScroll = true } }))
+        using (Opened(new Declaration { Id = Name(words), Width = look.IsAbove ? Sizing.Grow() : Sizing.Percent(ShareOfNames(name, look)), Gap = 5, AlignY = AlignY.CenterY, Clip = new Clip { Horizontal = true, NoDragScroll = true } }))
         {
-            Say(name, Shades.Quiet, PlainFont, TextSize);
+            if (look.IsAbove) Fitting(name, Shades.Quiet);
+            else Say(name, Shades.Quiet, PlainFont, TextSize);
             if (look.Changed) Dot(number);
         }
         TipOf(words, IsCut(words, name, look.Changed) ? look.Tip is { Length: > 0 } tip ? $"{name}\n{tip}" : name : look.Tip);
