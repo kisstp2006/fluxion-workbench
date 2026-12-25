@@ -242,13 +242,13 @@ public sealed unsafe partial class PanelUi
     {
         const string Between = "–";
         const uint LeastPart = 8, MostPart = 9;
-        const int AroundNumber = 14, WidestFirst = 96;
+        const int AroundNumber = 10, WidestFirst = 96;
         var number = IdOf(id);
         bool Is(uint part) => _typing == Sub(number, part) || IsHeld(Sub(number, part)) && _pulled;
         var edge = Is(LeastPart) || Is(MostPart) ? new Border { Color = Of(Shades.Accent), Width = Padding.All(2), Position = BorderPosition.Middle } : EdgeOf(true);
         using var box = Opened(new Declaration
         {
-            Id = Name(number), Width = look.Width > 0 ? Sizing.Fixed(look.Width) : Sizing.Grow(), Height = Sizing.Fixed(FieldHeight), Padding = Padding.Xy(2, 0), Gap = 2, AlignY = AlignY.CenterY,
+            Id = Name(number), Width = look.Width > 0 ? Sizing.Fixed(look.Width) : Sizing.Grow(), Height = Sizing.Fixed(FieldHeight), Padding = new Padding { Left = 2, Right = (ushort)(look.Unit is null ? 2 : 7) }, Gap = 2, AlignY = AlignY.CenterY,
             BackgroundColor = Of(Shades.Well), CornerRadius = Corners.All(Shades.FieldRound), Border = edge,
         });
         var inside = look with { Unit = null, Width = 0 };

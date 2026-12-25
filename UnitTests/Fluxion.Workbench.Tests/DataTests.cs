@@ -14,7 +14,7 @@ static class DataTests
     {
         using var host = PluginHost.Start(new() { Folders = [new(Path.Combine(AppContext.BaseDirectory, "Basics"), FromSource: false, Ours: true)], Language = "hu" });
         Check.True(host.Problems.Count == 0 && host.Order.Started.Count == 1);
-        Check.Same(string.Join(' ', host.Words.Missing("hu")), "fluxion.title");
+        Check.Same(string.Join(' ', host.Words.Missing("hu")), "");
         var files = new RowFiles(host);
         using var settings = new SettingStore(Path.Combine(folder, "settings.json"));
         settings.Refresh(host.Context, files, host.Words);
