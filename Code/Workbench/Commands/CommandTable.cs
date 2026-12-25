@@ -22,7 +22,7 @@ public sealed class CommandTable
         Refresh();
     }
 
-    public IReadOnlyCollection<Command> All => _all.Values;
+    public IReadOnlyCollection<Command> All => Fresh().Values;
 
     /// <summary>Gives commands that follow from what there is, as one for each panel. Asked at each <see cref="Refresh"/>.</summary>
     internal Func<IEnumerable<Command>>? Following { get; set; }
@@ -40,7 +40,7 @@ public sealed class CommandTable
     public event Action<Command, Exception>? Failed;
 
     /// <summary>A command by its id, or by that of one it took the place of.</summary>
-    public Command? Find(string id) => _all.GetValueOrDefault(id) ?? (_editor.FindRow(id) is { } row ? _all.GetValueOrDefault(row.Id) : null);
+    public Command? Find(string id) => Fresh().GetValueOrDefault(id) ?? (_editor.FindRow(id) is { } row ? _all.GetValueOrDefault(row.Id) : null);
 
     /// <summary>Whether it can be done now, and is ticked. One that says nothing of it always can.</summary>
     public CommandState StateOf(Command command)
@@ -60,6 +60,7 @@ public sealed class CommandTable
     /// <summary>Whether a menu is put away for now: a <see cref="CommandStateAttribute"/> can name one too.</summary>
     public bool IsMenuHidden(string menu)
     {
+        Fresh();
         if (!_menus.TryGetValue(menu, out var known)) return false;
         try
         {
@@ -94,7 +95,7 @@ public sealed class CommandTable
     /// <see cref="IEditorContext.Own(IDisposable)"/>.</summary>
     public IDisposable Add(Command command) => AddAll([command]);
 
-    /// <summary>Adds several at once, as one for each recent file: menus and keys are then made anew only once.</summary>
+    /// <summary>Adds several at once, as one for each recent file.</summary>
     public IDisposable AddAll(IReadOnlyList<Command> commands)
     {
         foreach (var command in commands) _added[command.Id] = command;
@@ -102,7 +103,11 @@ public sealed class CommandTable
         return new Undoing(() =>
         {
             foreach (var command in commands)
-                if (_added.GetValueOrDefault(command.Id) == command) _added.Remove(command.Id);
+                if (_added.GetValueOrDefault(command.Id) == command)
+                {
+                    _added.Remove(command.Id);
+                    _unsure.Remove(command.Id);
+                }
             Refresh();
         });
     }
@@ -110,9 +115,22 @@ public sealed class CommandTable
     /// <summary>The menus as they were made of what is there now: the title asks for them in every frame.</summary>
     internal Dictionary<string, IReadOnlyList<MenuEntry>> MenusMade { get; } = [];
 
-    /// <summary>Reads the plugins' rows again, after one came, went or changed, or the language did.</summary>
+    /// <summary>Has the plugins' rows read again, after one came, went or changed, or the language did: once somebody asks for a command, so that
+    /// many that are added one after the other cost no more than one.</summary>
     public void Refresh()
     {
+        _isOld = true;
+        MenusMade.Clear();
+        Changed?.Invoke();
+    }
+
+    private bool _isOld;
+
+    /// <summary>The commands as they are now.</summary>
+    private Dictionary<string, Command> Fresh()
+    {
+        if (!_isOld) return _all;
+        _isOld = false;
         var words = _words();
         var states = new Dictionary<string, PluginRow>();
         foreach (var row in _editor.Rows<CommandStateAttribute>())
@@ -122,10 +140,9 @@ public sealed class CommandTable
         foreach (var command in Following?.Invoke() ?? []) all[command.Id] = command;
         foreach (var command in _added.Values) all[command.Id] = command;
         _all = all;
-        MenusMade.Clear();
         _unsure.IntersectWith(all.Keys);
         _menus = states.Where(state => !all.ContainsKey(state.Key)).ToDictionary(state => state.Key, state => (state.Value, (Func<CommandState>?)null));
-        Changed?.Invoke();
+        return all;
     }
 
     /// <summary>An id as a row of a plugin may write it, with or without its plugin's in front.</summary>

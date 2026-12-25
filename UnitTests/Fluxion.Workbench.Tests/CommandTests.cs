@@ -53,6 +53,20 @@ static class CommandTests
         many.Dispose();
         Check.True(changes == 2 && commands.Find("acme.one") is null);
 
+        // However many are added one after the other, the table and the keys are made once somebody asks.
+        var made = 0;
+        commands.Following = () =>
+        {
+            made++;
+            return [];
+        };
+        var keys = new Keys(host.Context, new RowFiles(host), commands, new Settings.SettingStore(null));
+        for (var count = 0; count < 50; count++) commands.Add(new($"acme.each.{count}", "Each", () => { }) { Unlisted = true, Keys = count == 7 ? [Chord.Parse("Ctrl+J")] : [] });
+        Check.Same(made, 0);
+        Check.True(commands.Find("acme.each.49") is not null && commands.Find("acme.each.0") is not null && keys.Map.Of("acme.each.7").Count == 1);
+        Check.Same(made, 1);
+        commands.Following = null;
+
         static string Short(IEnumerable<MenuEntry> entries) => string.Join(' ', entries.Select(entry => (entry.StartsGroup ? "/ " : "") + entry.Title + (entry.Entries.Count > 0 ? $"({Short(entry.Entries)})" : "")));
         // The empty ones are left out, and one that stands in itself does no harm.
         Check.Same(Short(Menus.Of(Menus.Bar, host.Context, commands, host.Words)), "File(Save / Lost) Edit(Save)");
