@@ -245,6 +245,12 @@ public interface ISceneEdit : IFieldEdit
     /// <summary>Adds entities from their JSON, one or a list, as <see cref="SceneEdit.Add"/> does.</summary>
     IReadOnlyList<Guid> Add(string json, Guid? parent, Guid? after);
     void Delete(Guid entity);
+    /// <summary>Deletes many as one after the other would be, without going over the scene again for each.</summary>
+    /// <param name="entities">None may hang from another of them.</param>
+    void Delete(IReadOnlyCollection<Guid> entities)
+    {
+        foreach (var entity in entities) Delete(entity);
+    }
     void Move(Guid entity, Guid? parent, Guid? after);
     /// <summary>Gives a field or a component another key, in its place and with its value as it is.</summary>
     /// <param name="path">As <c>scripts/0/Health</c>.</param>

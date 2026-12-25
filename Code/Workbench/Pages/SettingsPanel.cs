@@ -24,7 +24,8 @@ public sealed class SettingsPanel : Panel
     private const float NameDrop = 1, NameDropByColours = 7;
     private const float ListWidth = 280, PageWidth = 760, NameWidth = 240, ControlWidth = 420, ListRow = 30, LeastRow = 38, WideList = 1000, LeastWithFile = 1300, NarrowList = 200, NarrowName = 150;
 
-    private static readonly Color[] Accents = [Color.Hex(0x2FD0C2), Color.Hex(0xFF9B57), Color.Hex(0x94A8FF), Color.Hex(0xF57FB0), Color.Hex(0xA2C63C), Color.Hex(0xE8E8E8)];
+    /// <summary>The accents offered beside the one the theme comes with.</summary>
+    private static readonly Color[] Accents = [Color.Hex(0xFF9B57), Color.Hex(0x94A8FF), Color.Hex(0xF57FB0), Color.Hex(0xA2C63C), Color.Hex(0xE8E8E8)];
 
     /// <summary>The languages there are words in, each by its own name.</summary>
     private static readonly (string Id, string Name)[] Languages = [("en", "English"), ("hu", "Magyar")];
@@ -158,7 +159,7 @@ public sealed class SettingsPanel : Panel
         {
             // The name stands on the first line of its field, however high that is.
             ui.Space(setting.Id == Looks.AccentSetting ? NameDropByColours : NameDrop);
-            ui.Text(setting.Title);
+            ui.Paragraph(setting.Title, ui.Shades.Text);
             var hint = setting.AfterRestart ? Shell.Words["fluxion.settings.after-restart"] : setting.Tip;
             if (hint is not null) ui.Paragraph(hint, size: ui.Shades.SmallTextSize);
         }
@@ -260,10 +261,13 @@ public sealed class SettingsPanel : Panel
 
     private void Accent(PanelUi ui, Setting<string> setting)
     {
-        var now = Shell.Looks.Theme.Accent;
+        var (now, own) = (Shell.Looks.Theme.Accent, Shell.Looks.AsItComes.Accent);
         using (ui.Row(gap: 0, grow: false))
+        {
+            if (ui.Swatch("own", own, now.ToHex() == own.ToHex())) setting.Set("", Place);
             foreach (var color in Accents)
                 if (ui.Swatch(color.ToHex(), color, now.ToHex() == color.ToHex())) setting.Set(color.ToHex(), Place);
+        }
         ui.Space(4);
         if (ui.ColorButton("other", Shell.Words["fluxion.settings.other"], ref now)) setting.Set(now.ToHex(), Place);
     }
@@ -285,20 +289,22 @@ public sealed class SettingsPanel : Panel
             ?? (text.Length > 0 ? text : HintOf(setting) ?? Shell.Words["fluxion.settings.nothing"]);
     }
 
-    /// <summary>What was chosen on this page, as it stands in the file, and the way back.</summary>
+    /// <summary>The page as it stands in the file, what nobody touched faint, and the way back from what was chosen.</summary>
     private void DrawFile(PanelUi ui)
     {
-        var changed = Store.All.Where(setting => setting.IsOn(_page) && Store.PlaceOf(setting) == Place).ToArray();
+        var all = Store.All.Where(setting => setting.IsOn(_page)).ToArray();
+        var changed = all.Where(setting => Store.PlaceOf(setting) == Place).ToArray();
         ui.Heading(Shell.Words["fluxion.settings.as-file"]);
         var file = Place == SettingPlace.Project ? Store.Project : Store.User;
         using (ui.Column(padding: 18, gap: 8, fill: ui.Shades.Well, round: ui.Shades.Round))
         {
             ui.Code("// " + (file is null ? "" : Path.GetFileName(file.Path)), ui.Shades.Off);
-            foreach (var setting in changed)
+            foreach (var setting in all)
                 using (ui.Row(gap: 0))
                 {
-                    ui.Code($"\"{setting.Id}\": ");
-                    ui.Code(file?.Values.GetValueOrDefault(setting.Id)?.ToJsonString() ?? "", ui.Shades.AccentText);
+                    var isChosen = changed.Contains(setting);
+                    ui.Code($"\"{setting.Id}\": ", isChosen ? ui.Shades.Text : ui.Shades.Off);
+                    ui.Code((isChosen ? file?.Values.GetValueOrDefault(setting.Id) : Store.Behind(setting, Place))?.ToJsonString() ?? "\"\"", isChosen ? ui.Shades.AccentText : ui.Shades.Off);
                 }
         }
         ui.Paragraph(Shell.Words["fluxion.settings.about-file"]);

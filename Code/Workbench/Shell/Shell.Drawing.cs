@@ -15,7 +15,7 @@ public sealed partial class Shell
     /// <summary>The menu whose commands stand in the title as buttons, the first of them as the main one: Play.</summary>
     public const string TitleMenu = "fluxion.title";
     private const string SearchId = "title.search", MenusId = "title.menus", ToolsId = "title.tools", ButtonsId = "title.buttons";
-    private const float SearchWidth = 400, LeastSearchWidth = 90, WindowButtonWidth = 46, TitleGap = 26, LogoHeight = 20;
+    private const float SearchWidth = 400, LeastSearchWidth = 90, WindowButtonWidth = 46, TitleGap = 26, LogoHeight = 20, SearchBeside = 8;
     private const int BodyPadding = 4;
     private const string RunningId = "status.running";
     /// <summary>In seconds: how long work goes on before it is shown, and how often it is drawn at least.</summary>
@@ -34,6 +34,7 @@ public sealed partial class Shell
     /// <summary>All of the window.</summary>
     private void Draw(PanelUi ui)
     {
+        ui.IsBehind = _dialog is not null || _quick is not null;
         _pictures.Clear();
         using (ui.Opened(new Declaration { Direction = Direction.TopToBottom, Width = Sizing.Grow(), Height = Sizing.Grow() }))
         {
@@ -43,7 +44,9 @@ public sealed partial class Shell
         }
         using var over = Times.Of(TimedKind.Window, WindowTimes.Over);
         // What these show and do is others': where it throws, what it had opened is closed, and it is told.
+        ui.IsBehind = _dialog is not null;
         Part(DrawQuickList);
+        ui.IsBehind = false;
         Part(DrawDialog);
         DrawNotices(ui);
         Part(static ui => ui.DrawMenu());
@@ -92,6 +95,7 @@ public sealed partial class Shell
                 })) DrawInTitle = null;
             }
         }
+        ui.Space(SearchBeside);
         DrawSearch(ui);
         using (ui.Row(gap: 0, right: true))
         {

@@ -86,6 +86,7 @@ public sealed unsafe partial class PanelUi
         if (!isTyping && WantsTyping(number)) isTyping = StartTyping(number, words);
         var changed = false;
         isEntered = isTyping && _fill is null && Raw.TextSubmitted(_text[Sub(number, InputPart)]);
+        hint = ShortHint(number, hint);
         using (FieldBox(number, isTyping, width, height, false, false, Cursor.Ibeam))
         {
             Icon(Fluxion.Core.Graphics.Icons.Search, Shades.Off);
@@ -106,6 +107,14 @@ public sealed unsafe partial class PanelUi
         }
         if (changed) Again();
         return changed;
+    }
+
+    /// <summary>The words that stand in an empty field to look for something: where they have no room, only the first, which says what it is for.</summary>
+    private string ShortHint(ulong field, string hint)
+    {
+        const float BesideHint = 14 + IconSize + 6;
+        if (Faces.Length == 0 || BoxOf(field) is not { } box || WidthOf(hint) <= box.Width - BesideHint) return hint;
+        return hint.Split(' ', 2)[0].TrimEnd(':', ',');
     }
 
     /// <summary>Goes into a field, as after a dialog opened, with all in it marked.</summary>

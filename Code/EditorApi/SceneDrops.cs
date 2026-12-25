@@ -42,6 +42,36 @@ public sealed class SceneDrops(IEditorContext editor)
     public JsonObject? MadeOf(AssetEntry asset, string? look) =>
         RowFor(asset, look)?.Text("json") is { } json ? JsonNode.Parse(json.Replace(Asset, asset.Id.ToString()))!.AsObject() : null;
 
+    /// <summary>Has what is about to be put into a scene read beside the window, which may be a large model, with a line and a stop where it takes
+    /// a while.</summary>
+    /// <param name="title">What that line says.</param>
+    /// <returns>What was read, to be held until the things are there; null when they are not to be put there any more.</returns>
+    public async Task<IDisposable?> ReadAhead(ISceneDocument scene, IEnumerable<JsonObject> made, string title)
+    {
+        // Without its place a thing is not drawn, and what it is drawn with would not be made ready.
+        var list = new JsonArray([.. made.Select(WithNeeded)]);
+        if (list.Count == 0) return Nothing.One;
+        var reading = scene.ReadAheadAsync(SceneJson.Of(list));
+        try { if (!reading.IsCompleted) await editor.Run(title, (_, stop) => reading.WaitAsync(stop)); }
+        catch (OperationCanceledException)
+        {
+            LetGoOf(reading);
+            return null;
+        }
+        if (!scene.IsGone) return await reading ?? Nothing.One;
+        LetGoOf(reading);
+        return null;
+    }
+
+    private static async void LetGoOf(Task<IDisposable?> reading) => (await reading)?.Dispose();
+
+    /// <summary>What was read when nothing had to be.</summary>
+    private sealed class Nothing : IDisposable
+    {
+        public static readonly Nothing One = new();
+        public void Dispose() { }
+    }
+
     /// <summary>Gives a thing what a file stands for, with whatever else that needs.</summary>
     /// <returns>False where the thing cannot have it, as a material without a mesh, and nothing was done.</returns>
     public bool Give(ISceneEdit edit, ISceneDocument scene, Guid thing, AssetEntry asset, string? look)
@@ -71,16 +101,23 @@ public sealed class SceneDrops(IEditorContext editor)
     }
 
     /// <summary>Adds what a file becomes to a scene, where its place is that of what it hangs from.</summary>
+    /// <param name="isOneOfMany">Whoever adds many gives them their free names together, which is much quicker.</param>
     /// <returns>Null where it becomes no thing, or was refused.</returns>
-    public Guid? AddUnder(ISceneEdit edit, ISceneDocument scene, AssetEntry asset, string? look, Guid? parent, Guid? after)
+    public Guid? AddUnder(ISceneEdit edit, ISceneDocument scene, AssetEntry asset, string? look, Guid? parent, Guid? after, bool isOneOfMany = false)
     {
         if (MadeOf(asset, look) is not { } made) return null;
+        WithNeeded(made).Insert(0, "name", asset.Name);
+        if (edit.Add(SceneJson.Of(made), parent, after) is not [var added, ..]) return null;
+        if (!isOneOfMany) edit.GiveFreeName(scene.File, added);
+        return added;
+    }
+
+    /// <summary>Gives a new thing the components before the others without which they do nothing.</summary>
+    private JsonObject WithNeeded(JsonObject made)
+    {
         var needed = made.ContainsKey(Instance) ? [] : made.SelectMany(part => Looks.NeededBy(part.Key, made.ContainsKey)).Distinct().ToList();
         for (var index = 0; index < needed.Count; index++) made.Insert(index, needed[index], new JsonObject());
-        made.Insert(0, "name", asset.Name);
-        if (edit.Add(SceneJson.Of(made), parent, after) is not [var added, ..]) return null;
-        edit.GiveFreeName(scene.File, added);
-        return added;
+        return made;
     }
 
     /// <summary>Adds a component or a script to a thing, and before it those it does nothing without.</summary>

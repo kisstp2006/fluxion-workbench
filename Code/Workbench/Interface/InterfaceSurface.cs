@@ -126,6 +126,7 @@ internal sealed unsafe class InterfaceSurface : IDisposable
 
         public override void Render(GraphicsDevice graphics, in RenderTarget target)
         {
+            surface.Panel.Pictures.Tell();
             using var timed = surface._times.Of(TimedKind.Window, WindowTimes.InterfaceDrawing);
             surface._renderer.Draw(new ReadOnlySpan<UiCommand>(surface._commands, surface._count), target, 0);
         }
