@@ -189,9 +189,13 @@ public sealed class FieldRow
         return [.. entities.Where((entity, index) => (owner.Json(entity, holder) is not { } own || met.Add(own)) | index == 0 || owner.Below(entity, holder) is not null)];
     }
 
+    /// <summary>The two places a value may be in, made once: each is asked for thousands of things.</summary>
+    private readonly Func<Guid, string, string?> _json, _below;
+
     private FieldRow(IFieldOwner owner, IReadOnlyList<Guid> entities, string holder, FieldDescription field, FieldRow? within, IReadOnlyList<Guid> unlike)
     {
         (Owner, Entities, Holder, Field, _within, _unlike) = (owner, entities, holder, field, within, unlike);
+        (_json, _below) = (owner.Json, owner.Below);
         _keys = field.Key.Split(BetweenKeys);
         // A component whose keys are written small had its former ones so too.
         _formerKeys = _keys.Length > 1 ? [] : field.Key == field.Member ? [.. field.FormerNames] : [.. field.FormerNames.Select(SmallKeyOf)];
@@ -233,7 +237,7 @@ public sealed class FieldRow
     }
 
     /// <summary>Whether the document itself has the value on one of the entities, or the file it is an instance of, or only the code.</summary>
-    public FieldOrigin Origin => _origin ??= Value.IsWritten ? FieldOrigin.Own : _unlike.Any(entity => At(entity, Owner.Below) is not null) ? FieldOrigin.Below : FieldOrigin.Code;
+    public FieldOrigin Origin => _origin ??= Value.IsWritten ? FieldOrigin.Own : _unlike.Any(entity => At(entity, _below) is not null) ? FieldOrigin.Below : FieldOrigin.Code;
     private FieldOrigin? _origin;
 
     /// <summary>The value on one of the entities; where the document says nothing it is <see cref="StandardOn"/>.</summary>
@@ -242,7 +246,7 @@ public sealed class FieldRow
     private string? ValueOf(Guid entity, string? written) => written is null ? StandardOn(entity) : _keys.Length > 1 ? Filled(written, StandardOn(entity)) : written;
 
     /// <summary>What the value is on one of the entities when it is put back: that of below, or the code's own.</summary>
-    public string? StandardOn(Guid entity) => At(entity, Owner.Below) is not { } below ? _within?.PartOn(entity, _keys) ?? Field.Default : _keys.Length > 1 ? Filled(below, Field.Default) : below;
+    public string? StandardOn(Guid entity) => At(entity, _below) is not { } below ? _within?.PartOn(entity, _keys) ?? Field.Default : _keys.Length > 1 ? Filled(below, Field.Default) : below;
 
     /// <summary>What the numbers of a colour are called here, red first: a script has the names of the code, a component small ones.</summary>
     public IReadOnlyList<string> ColourKeys => (Members(Field.Default) is { } standard ? standard.ContainsKey(CodeColour[0]) : IsNamedAsInCode) ? CodeColour : SmallColour;
@@ -498,7 +502,8 @@ public sealed class FieldRow
     /// <summary>All that its value may stand under: its keys now, and those it had.</summary>
     public IEnumerable<string> KeysEver => _keys.Concat(_formerKeys);
 
-    private string? WrittenOn(Guid entity) => At(entity, Owner.Json);
+    private string? WrittenOn(Guid entity) => At(entity, _json);
+
 
     /// <summary>What is kept in one of the two places: under its own key, or else under one it had; for several keys an object of
     /// those that are there.</summary>
