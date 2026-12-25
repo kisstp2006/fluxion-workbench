@@ -18,6 +18,9 @@ public sealed class Command(string id, string title, Action run)
     public IReadOnlyList<Chord> Keys { get; init; } = [];
     /// <summary>The place those keys count in.</summary>
     public string In { get; init; } = KeyMap.Everywhere;
+    /// <summary>The whole id of the command whose act this is in its own place, as deleting is for files what it is for things: it has that one's keys
+    /// there unless a set of keys says otherwise, and does it from the menus while its place is in front.</summary>
+    public string? SameAs { get; init; }
     public IReadOnlyList<string> Menus { get; init; } = [];
     public string Group { get; init; } = "";
     public int Order { get; init; }

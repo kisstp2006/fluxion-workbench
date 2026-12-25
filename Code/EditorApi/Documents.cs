@@ -9,14 +9,9 @@ using Fluxion.Workbench;
 
 namespace Fluxion.Editor.Api;
 
-/// <summary>Something open in a tab that is edited, undone and saved: a scene, a material, a table. Each has one history of its
-/// own.</summary>
-public interface IDocument
+/// <summary>Steps that can be taken back and done again.</summary>
+public interface ISteps
 {
-    /// <summary>Its file, whole; also what tells it from others. A new one that was never saved has a name instead.</summary>
-    string Path { get; }
-    string Title { get; }
-    bool IsChanged { get; }
     /// <summary>The name of the step that is taken back next; null where there is none.</summary>
     string? NextUndo { get; }
     string? NextRedo { get; }
@@ -33,6 +28,16 @@ public interface IDocument
     /// person is then told.</returns>
     bool Undo();
     bool Redo();
+}
+
+/// <summary>Something open in a tab that is edited, undone and saved: a scene, a material, a table. Each has one history of its
+/// own.</summary>
+public interface IDocument : ISteps
+{
+    /// <summary>Its file, whole; also what tells it from others. A new one that was never saved has a name instead.</summary>
+    string Path { get; }
+    string Title { get; }
+    bool IsChanged { get; }
     void Save();
 
     /// <summary>What it stood on is gone, as when its plugin was switched off: it is let go of without being asked anything.</summary>
@@ -157,6 +162,12 @@ public interface IDocumentKind
     Task<IDocument> OpenAsync(string path, CancellationToken stop) => Task.FromResult(Open(path));
     /// <summary>A new one that is in no file yet; null where this kind cannot be made here.</summary>
     IDocument? New() => null;
+}
+
+/// <summary>On a panel with steps of its own that are of no document, as what is done with files: with the panel in front, undo and redo go to these.</summary>
+public interface IHasSteps
+{
+    ISteps Steps { get; }
 }
 
 /// <summary>On a panel that shows a document and changes it, in a tab of the document or beside it as the tree does: with the panel in front, that document

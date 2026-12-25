@@ -35,12 +35,30 @@ static class TextTests
 
     public static void Run()
     {
+        Check.InFolder(Names);
         Check.InFolder(Steps);
         Check.InFolder(Drags);
         Check.InFolder(Versions);
         Check.InFolder(Followed);
         Check.InFolder(Kept);
         Check.InFolder(KeptApart);
+    }
+
+    private static void Names(string folder)
+    {
+        static string Next(string name, params string[] taken) => FreeNames.Next(name, taken.Contains);
+        Check.Same(Next("Star 5"), "Star 5");
+        Check.Same(Next("Star", "Star"), "Star 2");
+        Check.Same(Next("Star 5", "Star 5", "Star 6"), "Star 7");
+        Check.Same(Next("walk_09", "walk_09"), "walk_10");
+        Check.Same(Next("99999999999", "99999999999"), "99999999999 2");
+        string At(string file) => Path.Combine(folder, file);
+        File.WriteAllText(At("Star 5.png"), "");
+        // An id that was left behind belongs to the file that is gone.
+        File.WriteAllText(At("Star 6.png.uid"), "");
+        Check.Same(FreeNames.NextFile(At("Star 5.png")), At("Star 7.png"));
+        Check.Same(FreeNames.NextFile(At("Star 5.png"), path => path == At("Star 7.png")), At("Star 8.png"));
+        Check.Same(FreeNames.NextFile(At("Moon.png")), At("Moon.png"));
     }
 
     private static void Steps(string folder)

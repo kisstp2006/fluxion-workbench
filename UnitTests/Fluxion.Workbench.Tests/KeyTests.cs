@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 using Fluxion.Platform;
 using Fluxion.Workbench.Commands;
+using Fluxion.Workbench.Interface;
 
 namespace Fluxion.Workbench.Tests;
 
@@ -47,5 +48,48 @@ static class KeyTests
         users = new KeySet(null, []).With("save", "everywhere", Chord.Parse("F4")).With("other", "everywhere", Chord.Parse("F4"));
         Check.Same(new KeyMap(commands, KeySet.Parse(users.ToJson())).Find(Chord.Parse("F4")), "other");
         foreach (var text in (string[])["", "[]", """{ "keys": { "view": { "a": "Ctrl+Nix" } } }""", """{ "keys": { "view": 3 } }"""]) Check.Throws<FormatException>(() => KeySet.Parse(text));
+        SameActs();
+        Hints();
+        Walks();
+    }
+
+    /// <summary>What is the same act in another place has the keys that the chosen set gives the first, unless the set names it.</summary>
+    private static void SameActs()
+    {
+        static Command One(string id, string place, string? like = null, string? key = null) => new(id, id, () => { }) { In = place, SameAs = like, Keys = key is null ? [] : [Chord.Parse(key)] };
+        Command[] commands = [One("files.delete", "files", "scene.delete", "Delete"), One("files.copy", "files", "scene.copy", "Ctrl+D"), One("files.up", "files", key: "A"), One("files.lonely", "files", "nobody", "F9"),
+            One("scene.delete", "scene", key: "Delete"), One("scene.copy", "scene", key: "Ctrl+D")];
+        var usual = new KeyMap(commands);
+        Check.Same(usual.Find(Chord.Parse("Delete"), "files"), "files.delete");
+        Check.Same(usual.Find(Chord.Parse("F9"), "files"), "files.lonely");
+        var set = KeySet.Parse("""{ "keys": { "scene": { "scene.delete": ["X", "A"], "scene.copy": "Shift+D" } } }""");
+        var map = new KeyMap(commands, set);
+        Check.Same(map.Find(Chord.Parse("X"), "files"), "files.delete");
+        Check.Same(map.Find(Chord.Parse("Shift+D"), "files"), "files.copy");
+        Check.Same(map.Find(Chord.Parse("Ctrl+D"), "files"), null);
+        // A key that another command has there stays its own.
+        Check.Same(map.Find(Chord.Parse("A"), "files"), "files.up");
+        Check.Same(map.Shown("files.delete"), "X");
+        Check.Same(map.Find(Chord.Parse("X"), "scene"), "scene.delete");
+        map = new(commands, set, new KeySet(null, []).With("files.delete", "files", Chord.Parse("F8")));
+        Check.Same(map.Find(Chord.Parse("X"), "files"), null);
+        Check.Same(map.Find(Chord.Parse("F8"), "files"), "files.delete");
+    }
+
+    private static void Hints()
+    {
+        var map = new KeyMap([new("look", "Look", () => { }) { Keys = [Chord.Parse("Ctrl+Shift+F")] }, new("none", "None", () => { })]);
+        Check.Same(string.Join('|', KeyHints.In("Click: pick · {keys:look}: look at it: now · {keys:none}: nothing · {keys:gone}: nothing · no hint", map)), "(Click, pick)|(Ctrl Shift F, look at it: now)");
+        Check.Same(KeyHints.Spaced("Ctrl++"), "Ctrl +");
+    }
+
+    private static void Walks()
+    {
+        // Ten tiles, four beside each other: 0-3, 4-7, 8 9.
+        foreach (var (key, at, to) in ((Key, int, int?)[])[(Key.Right, 3, 4), (Key.Left, 0, 0), (Key.Down, 1, 5), (Key.Down, 7, 9), (Key.Down, 8, 8), (Key.Up, 2, 2), (Key.Up, 9, 5), (Key.Home, 6, 0), (Key.End, 6, 9), (Key.Down, -1, 0), (Key.End, -1, 9), (Key.A, 3, null)])
+            Check.Same(ListWalk.To(key, at, 10, across: 4), to, $"{key} from {at}");
+        Check.Same(ListWalk.To(Key.Right, 3, 10), null);
+        Check.Same(ListWalk.To(Key.Up, 1, 10, first: 1), 1);
+        Check.Same(ListWalk.To(Key.Down, 0, 0), null);
     }
 }

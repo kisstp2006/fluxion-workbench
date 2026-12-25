@@ -244,6 +244,13 @@ public interface IFiles
         return _ => { };
     }
 
+    /// <summary>Asks for a name and makes a new file of it in the folder that is shown, as a step of the files, and picks it.</summary>
+    /// <param name="title">What the person is asked: "New scene".</param>
+    /// <param name="ending">With its point.</param>
+    /// <param name="write">Gives what the file begins with, beside the window.</param>
+    /// <returns>The file, whole; null where none was made, as the person thought better of it.</returns>
+    Task<string?> MakeNew(string title, string ending, Func<byte[]> write) => Task.FromResult<string?>(null);
+
     /// <summary>Something else is picked, or another folder is shown.</summary>
     event Action? Changed;
 }

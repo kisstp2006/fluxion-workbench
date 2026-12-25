@@ -276,7 +276,7 @@ public sealed class SettingsPanel : Panel
     }
 
     public override IReadOnlyList<(string Keys, string Does)> Hints =>
-        [.. Shell.Keys.Map.Shown(Fluxion.Workbench.Shell.SettingsCommand) is { } keys ? [(keys.Replace('+', ' '), Shell.Words["fluxion.settings.hint.settings"])] : Array.Empty<(string, string)>(),
+        [.. Shell.Keys.Map.Shown(Fluxion.Workbench.Shell.SettingsCommand) is { } keys ? [(KeyHints.Spaced(keys), Shell.Words["fluxion.settings.hint.settings"])] : Array.Empty<(string, string)>(),
             (Shell.Words["fluxion.settings.hint.right-click"], Shell.Words["fluxion.settings.hint.menu"])];
 
     /// <summary>A value of a setting in the words of its field.</summary>
