@@ -323,9 +323,7 @@ public static partial class NewFiles
     public static void Write(string text, string path, string name, string projectFolder)
     {
         var filled = File.ReadAllText(text).Replace("{{Name}}", name).Replace("{{Namespace}}", NamespaceOf(projectFolder));
-        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-        using var made = new StreamWriter(new FileStream(path, FileMode.CreateNew));
-        made.Write(filled);
+        Fluxion.SceneText.SceneSaver.SaveNew(System.Text.Encoding.UTF8.GetBytes(filled), path);
     }
 }
 

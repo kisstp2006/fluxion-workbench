@@ -24,6 +24,10 @@ public interface IDocument
     IReadOnlyList<string> Done => NextUndo is { } step ? [step] : [];
     /// <summary>Those that can be done again, the next one first.</summary>
     IReadOnlyList<string> Undone => NextRedo is { } step ? [step] : [];
+    /// <summary>What stands for these two steps, for who goes with one of them: the same thing, by its Equals, for as long as the document has that
+    /// step, and another for every other one. Their names, where the document tells no more than that.</summary>
+    object? StepToUndo => NextUndo;
+    object? StepToRedo => NextRedo;
 
     /// <returns>False where nothing was taken back: there is no step, or something must be undone elsewhere first, which the
     /// person is then told.</returns>

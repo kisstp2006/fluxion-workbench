@@ -128,6 +128,8 @@ public abstract class TextDocument<TText> : IDocument, IGoesBack, IDisposable wh
     public DateTime? ChangedAt { get; private set; }
     public string? NextUndo => _done.LastOrDefault()?.Name;
     public string? NextRedo => _undone.LastOrDefault()?.Name;
+    public object? StepToUndo => _done.LastOrDefault();
+    public object? StepToRedo => _undone.LastOrDefault();
     public IReadOnlyList<string> Done => [.. _done.Select(step => step.Name)];
     public IReadOnlyList<string> Undone => [.. Enumerable.Reverse(_undone).Select(step => step.Name)];
     public event Action? Changed;
