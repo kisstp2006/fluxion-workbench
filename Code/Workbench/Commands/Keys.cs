@@ -22,23 +22,60 @@ public sealed class Keys
     {
         (_editor, _files, _commands, _settings, _usersFile) = (editor, files, commands, settings, usersFile);
         Users = new(null, []);
-        Map = new([]);
-        Refresh();
-        commands.Changed += Refresh;
+        // The files are read once somebody asks for a key: many commands may still be added one after the other.
+        commands.Changed += () =>
+        {
+            _isOld = true;
+            Changed?.Invoke();
+        };
         settings.Changed += setting =>
         {
             if (setting.Id == SetSetting) Refresh();
         };
     }
 
-    public KeyMap Map { get; private set; }
+    /// <summary>The commands are others than those that the keys were looked up for.</summary>
+    private bool _isOld = true;
+
+    private void Fresh()
+    {
+        if (!_isOld) return;
+        _problems.Clear();
+        ReadUsers();
+        MakeMap();
+    }
+
+    public KeyMap Map
+    {
+        get
+        {
+            Fresh();
+            return field;
+        }
+        private set;
+    } = new([]);
     /// <summary>What an act of the mouse is called where keys are shown.</summary>
     internal Func<PointerAct, string>? PointerNames { get; set; }
     /// <summary>What the user changed.</summary>
-    public KeySet Users { get; private set; }
+    public KeySet Users
+    {
+        get
+        {
+            Fresh();
+            return field;
+        }
+        private set;
+    }
     /// <summary>The sets there are to choose from.</summary>
     public IEnumerable<PluginRow> All => _editor.Rows<KeySetAttribute>();
-    public IReadOnlyList<string> Problems => _problems;
+    public IReadOnlyList<string> Problems
+    {
+        get
+        {
+            Fresh();
+            return _problems;
+        }
+    }
     public event Action? Changed;
 
     /// <summary>Gives a command other keys, for the user alone.</summary>
@@ -50,16 +87,16 @@ public sealed class Keys
     /// <summary>Reads the files again.</summary>
     public void Refresh()
     {
-        _problems.Clear();
-        ReadUsers();
-        MakeMap();
+        _isOld = true;
+        Fresh();
+        Changed?.Invoke();
     }
 
     private void MakeMap()
     {
+        _isOld = false;
         var chain = _settings.Find(SetSetting) is Setting<string> chosen ? KeyMap.Chain(chosen.Value, id => _editor.FindRow(id) is { } row && _files.PathOf(row) is { } file ? Read(file) : null) : [];
         Map = new(_commands.All, [.. chain, Users]) { NameOf = act => PointerNames?.Invoke(act) ?? act.ToString() };
-        Changed?.Invoke();
     }
 
     /// <summary>The last good keys count on where the file is broken.</summary>
@@ -90,6 +127,7 @@ public sealed class Keys
         Users = users;
         _problems.Add(fault);
         MakeMap();
+        Changed?.Invoke();
     }
 
     private KeySet? Read(string file)

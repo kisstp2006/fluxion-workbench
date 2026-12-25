@@ -13,7 +13,7 @@ internal sealed unsafe partial class WindowFrame : IDisposable
     private const int FrameHeight = 33, PaddedBorder = 92;
 
     // What Windows tells a window, by its names for them.
-    private const uint SizeChanged = 0x0005, AskSize = 0x0083, AskPlace = 0x0084, PointerMovedOutside = 0x00A0, LoopEntered = 0x0231, LoopLeft = 0x0232;
+    private const uint SizeChanged = 0x0005, EraseGround = 0x0014, AskSize = 0x0083, AskPlace = 0x0084, PointerMovedOutside = 0x00A0, LoopEntered = 0x0231, LoopLeft = 0x0232;
     // Places of a window.
     private const nint InClient = 1, InCaption = 2, AtTop = 12, AtTopLeft = 13, AtTopRight = 14;
 
@@ -38,6 +38,12 @@ internal sealed unsafe partial class WindowFrame : IDisposable
     public Action<uint, uint>? Resized { get; set; }
     /// <summary>The pointer went where the system answers for it.</summary>
     public Action? PointerLeft { get; set; }
+
+    /// <summary>What the window is filled with by the system until there is a first picture: red in the lowest byte, then green and blue.</summary>
+    public uint? Ground { get; set; }
+
+    /// <summary>Has the window filled at once, not when its thread comes to it.</summary>
+    public void ShowGround() => UpdateWindow(_window);
 
     public void Dispose()
     {
@@ -80,6 +86,15 @@ internal sealed unsafe partial class WindowFrame : IDisposable
                 }
                 return IsTitle?.Invoke(point.X, point.Y) == true ? InCaption : InClient;
             }
+            case EraseGround when Ground is { } ground:
+            {
+                Edges client;
+                GetClientRect(_window, &client);
+                var brush = CreateSolidBrush(ground);
+                FillRect(first, &client, brush);
+                DeleteObject(brush);
+                return 1;
+            }
             case PointerMovedOutside:
                 PointerLeft?.Invoke();
                 break;
@@ -121,6 +136,10 @@ internal sealed unsafe partial class WindowFrame : IDisposable
     [LibraryImport("user32.dll")][return: MarshalAs(UnmanagedType.Bool)] private static partial bool IsZoomed(nint window);
     [LibraryImport("user32.dll")][return: MarshalAs(UnmanagedType.Bool)] private static partial bool ScreenToClient(nint window, Point* point);
     [LibraryImport("user32.dll")][return: MarshalAs(UnmanagedType.Bool)] private static partial bool GetClientRect(nint window, Edges* edges);
+    [LibraryImport("user32.dll")][return: MarshalAs(UnmanagedType.Bool)] private static partial bool UpdateWindow(nint window);
+    [LibraryImport("user32.dll")] private static partial int FillRect(nint surface, Edges* edges, nint brush);
+    [LibraryImport("gdi32.dll")] private static partial nint CreateSolidBrush(uint color);
+    [LibraryImport("gdi32.dll")][return: MarshalAs(UnmanagedType.Bool)] private static partial bool DeleteObject(nint thing);
     [LibraryImport("user32.dll")] private static partial uint GetDpiForWindow(nint window);
     [LibraryImport("user32.dll")] private static partial int GetSystemMetricsForDpi(int index, uint dots);
 }

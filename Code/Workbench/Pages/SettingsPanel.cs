@@ -304,7 +304,7 @@ public sealed class SettingsPanel : Panel
                 {
                     var isChosen = changed.Contains(setting);
                     ui.Code($"\"{setting.Id}\": ", isChosen ? ui.Shades.Text : ui.Shades.Off);
-                    ui.Code((isChosen ? file?.Values.GetValueOrDefault(setting.Id) : Store.Behind(setting, Place))?.ToJsonString() ?? "\"\"", isChosen ? ui.Shades.AccentText : ui.Shades.Off);
+                    ui.Code((isChosen ? file?.Values.GetValueOrDefault(setting.Id) : Shell.Looks.OfTheme(setting.Id) is { } ofTheme ? ofTheme : Store.Behind(setting, Place))?.ToJsonString() ?? "\"\"", isChosen ? ui.Shades.AccentText : ui.Shades.Off);
                 }
         }
         ui.Paragraph(Shell.Words["fluxion.settings.about-file"]);
