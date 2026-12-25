@@ -27,8 +27,8 @@ public sealed class SettingsPanel : Panel
     /// <summary>The accents offered beside the one the theme comes with.</summary>
     private static readonly Color[] Accents = [Color.Hex(0xFF9B57), Color.Hex(0x94A8FF), Color.Hex(0xF57FB0), Color.Hex(0xA2C63C), Color.Hex(0xE8E8E8)];
 
-    /// <summary>The languages there are words in, each by its own name.</summary>
-    private static readonly (string Id, string Name)[] Languages = [("en", "English"), ("hu", "Magyar")];
+    /// <summary>The languages there are words in, each by its own name: a row of the kind "words" for each.</summary>
+    private (string Id, string Name)[] Languages => [.. Shell.Editor.Rows<WordsAttribute>().Select(row => (Id: row.Text("language") ?? "", Name: row.Text("title") ?? row.Text("language") ?? "")).Where(each => each.Id.Length > 0).DistinctBy(each => each.Id)];
 
     private string _page = "", _wanted = "";
     private bool _forProject;
@@ -44,8 +44,9 @@ public sealed class SettingsPanel : Panel
         Editors[Fluxion.Workbench.Shell.LanguageSetting] = (ui, setting) => Language(ui, (Setting<string>)setting);
     }
 
-    private readonly Dictionary<PluginRow, SettingDrawer?> _drawers = [];
-    private readonly Dictionary<PluginRow, Action<PanelUi>?> _parts = [];
+    private RowObjects<SettingFieldAttribute, SettingDrawer> Drawers => field ??= new(Shell.Editor);
+    private RowObjects<SettingPartAttribute, Action<PanelUi>> Parts => field ??= new(Shell.Editor);
+    private RowObjects<SettingHintAttribute, Func<string?>> HintsOfSettings => field ??= new(Shell.Editor);
 
     private SettingStore Store => Shell.Settings;
     private SettingPlace Place => _forProject && Store.Project is not null ? SettingPlace.Project : SettingPlace.User;
@@ -68,7 +69,7 @@ public sealed class SettingsPanel : Panel
     {
         var pages = Shell.Editor.Rows<SettingPageAttribute>().OrderBy(row => row.Order).ToArray();
         if (_page.Length == 0) _page = Tab.State ?? "";
-        if (!pages.Any(row => row.Id == _page) && pages.Length > 0) _page = pages[0].Id;
+        if (!pages.Any(row => row.Id == _page) && pages.Length > 0) _page = (pages.FirstOrDefault(IsOwn) ?? pages[0]).Id;
         using (ui.Row(gap: 0, fills: true))
         {
             using (ui.Column(ui.Room.X >= WideList ? ListWidth : NarrowList, fills: true)) DrawPages(ui, pages);
@@ -85,6 +86,8 @@ public sealed class SettingsPanel : Panel
         }
     }
 
+    private static bool IsOwn(PluginRow row) => row.PluginId == OwnPlugin || row.PluginId.StartsWith(OwnPlugin + ".", StringComparison.Ordinal);
+
     private void DrawPages(PanelUi ui, PluginRow[] pages)
     {
         using (ui.Inset(12, 10, 12, 12)) ui.Search("find", ref _wanted, Shell.Words["fluxion.settings.search"], height: 28);
@@ -92,8 +95,6 @@ public sealed class SettingsPanel : Panel
         if (pages.All(IsOwn)) return;
         using (ui.Inset(14, 16, 14, 6)) ui.Text(Shell.Words["fluxion.settings.from-plugins"], ui.Shades.Quiet, strong: true);
         foreach (var page in pages.Where(row => !IsOwn(row))) PageRow(page);
-
-        static bool IsOwn(PluginRow row) => row.PluginId == OwnPlugin || row.PluginId.StartsWith(OwnPlugin + ".", StringComparison.Ordinal);
 
         void PageRow(PluginRow page)
         {
@@ -128,9 +129,10 @@ public sealed class SettingsPanel : Panel
         var parts = isFinding ? [] : Shell.Editor.Rows<SettingPartAttribute>().Where(row => CommandTable.Whole(row, row.Text("page") ?? "") == _page).OrderBy(row => row.Order).ToArray();
         foreach (var part in parts)
         {
-            if (!_parts.TryGetValue(part, out var draw)) _parts[part] = draw = Shell.Editor.Make<Action<PanelUi>>(part);
             ui.Sought = Sought;
-            using (ui.Scope(part.Id)) draw?.Invoke(ui);
+            if (Parts.Of(part) is { } draw)
+                using (ui.Scope(part.Id))
+                    if (!ui.Guarded(draw, "drawing a part of a page of settings", draw)) DrawFault(ui, part);
             ui.Sought = null;
         }
         if (shown.Length + parts.Length == 0) ui.Quiet(Shell.Words["fluxion.shell.nothing-found"]);
@@ -141,6 +143,9 @@ public sealed class SettingsPanel : Panel
                 ui.Paragraph($"{Path.GetFileName(problem.File)}: {problem.Message}", ui.Shades.Warning);
             }
     }
+
+    /// <summary>In place of what a plugin should have drawn.</summary>
+    private void DrawFault(PanelUi ui, PluginRow row) => ui.Paragraph(Shell.Words.Say("fluxion.shell.left-out", ("plugin", Shell.TitleOfPlugin(row.PluginId))), ui.Shades.Fault);
 
     private bool Fits(Setting setting) => QuickMatch.Score(_wanted.Trim(), setting.Title) > 0 || setting.Tip is { } tip && tip.Contains(_wanted.Trim(), StringComparison.CurrentCultureIgnoreCase);
 
@@ -164,17 +169,18 @@ public sealed class SettingsPanel : Panel
             if (hint is not null) ui.Paragraph(hint, size: ui.Shades.SmallTextSize);
         }
         using (ui.Row(gap: 8, width: Math.Min(ControlWidth, ui.Room.X - (ui.Room.X >= WideList ? ListWidth + NameWidth : NarrowList + NarrowName) - PagePadding * 2 - 2)))
-            if (DrawerOf(setting) is { } drawer) drawer(ui, setting, Place);
-            else if (Editors.TryGetValue(setting.Id, out var editor)) editor(ui, setting);
-            else DrawField(ui, setting);
+        {
+            var drawer = DrawerOf(setting);
+            if (drawer is not null && ui.Guarded(drawer, "drawing the field of a setting", each => drawer(each, setting, Place))) return;
+            var editor = Editors.GetValueOrDefault(setting.Id);
+            if (editor is null || !ui.Guarded(editor, "drawing the field of a setting", each => editor(each, setting))) DrawField(ui, setting);
+        }
     }
 
     private SettingDrawer? DrawerOf(Setting setting)
     {
         var row = Shell.Editor.Rows<SettingFieldAttribute>().FirstOrDefault(row => CommandTable.Whole(row, row.Text("setting") ?? "") == setting.Id);
-        if (row is null) return null;
-        if (!_drawers.TryGetValue(row, out var drawer)) _drawers[row] = drawer = Shell.Editor.Make<SettingDrawer>(row);
-        return drawer;
+        return row is null ? null : Drawers.Of(row);
     }
 
     private void DrawField(PanelUi ui, Setting setting)
@@ -235,14 +241,11 @@ public sealed class SettingsPanel : Panel
         if (await Shell.AskFiles(new Platform.DialogOptions { Folder = isFolder, Title = setting.Title, InitialFolder = Directory.Exists(folder) ? folder : null }) is [var chosen, ..]) setting.Set(chosen, place);
     }
 
-    private readonly Dictionary<PluginRow, Func<string?>?> _hints = [];
-
     /// <summary>What is used while a setting is empty.</summary>
     private string? HintOf(Setting setting)
     {
         if (Shell.Editor.Rows<SettingHintAttribute>().FirstOrDefault(row => CommandTable.Whole(row, row.Text("setting") ?? "") == setting.Id) is not { } row) return null;
-        if (!_hints.TryGetValue(row, out var ask)) _hints[row] = ask = Shell.Editor.Make<Func<string?>>(row);
-        return ask?.Invoke();
+        return HintsOfSettings.Of(row) is not { } ask ? null : PluginCalls.Ask(ask, "saying what is used while a setting is empty", null, ask);
     }
 
     /// <summary>A setting that names one of the plugins' rows.</summary>

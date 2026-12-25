@@ -104,7 +104,7 @@ public sealed class Looks
     private void MakeAgain()
     {
         Theme = Made();
-        Changed?.Invoke();
+        Changed.Tell();
     }
 
     private Theme Made() => Theme.Of(_settings.ValueOf(ThemeSetting, StandardTheme), Read, Choices());

@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
+using Fluxion.Plugins.Kernel;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 
@@ -53,7 +54,7 @@ public abstract class Setting
         && (Shape, Range, Step, Unit, AfterRestart, PluginId) == (other.Shape, other.Range, other.Step, other.Unit, other.AfterRestart, other.PluginId)
         && Choices.SequenceEqual(other.Choices) && AlsoOn.SequenceEqual(other.AlsoOn) && JsonNode.DeepEquals(Standard, other.Standard);
 
-    private protected void Raise() => Changed?.Invoke();
+    private protected void Raise() => Changed.Tell();
 }
 
 /// <summary>Something that can be chosen.</summary>

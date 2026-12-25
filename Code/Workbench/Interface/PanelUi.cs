@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
+using Fluxion.Plugins.Kernel;
 using System.Diagnostics;
 using System.Numerics;
 using System.Runtime.InteropServices;
@@ -275,6 +276,34 @@ public sealed unsafe partial class PanelUi : IDisposable
 
     internal int Depth => _depth;
     internal ulong ScopeNow => _scope;
+
+    /// <summary>Has something that a plugin gave draw here. Where it throws, now or before, it is left out until its plugin is started anew, and
+    /// the panel goes on.</summary>
+    /// <param name="thing">What draws, by whose code its plugin is known.</param>
+    /// <param name="doing">What it does, as "drawing a field": it stands with the fault among the problems.</param>
+    /// <returns>False where it did not draw, for something plain in its place.</returns>
+    public bool Guarded(object thing, string doing, Action<PanelUi> draw)
+    {
+        if (PluginCalls.IsLeftOut(thing)) return false;
+        var (depth, scope) = (_depth, _scope);
+        if (PluginCalls.Use(thing, doing, () => draw(this))) return true;
+        CloseTo(depth, scope);
+        // What it drew half is not to be seen.
+        Again();
+        return false;
+    }
+
+    /// <summary>Has something draw here, and closes what it left open where it throws. The fault goes on to whoever asked.</summary>
+    public void Within(Action<PanelUi> draw)
+    {
+        var (depth, scope) = (_depth, _scope);
+        try { draw(this); }
+        catch
+        {
+            CloseTo(depth, scope);
+            throw;
+        }
+    }
 
     /// <summary>Closes all that was opened since, so that a panel that failed half way leaves nothing open.</summary>
     internal void CloseTo(int depth, ulong scope)

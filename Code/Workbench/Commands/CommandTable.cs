@@ -49,7 +49,7 @@ public sealed class CommandTable
         try { return command.Asked(); }
         catch (Exception error)
         {
-            if (_unsure.Add(command.Id)) Failed?.Invoke(command, error);
+            if (_unsure.Add(command.Id)) Failed.Tell(command, error);
             return CommandState.CannotRun;
         }
     }
@@ -70,7 +70,7 @@ public sealed class CommandTable
         catch (Exception error)
         {
             _menus.Remove(menu);
-            Failed?.Invoke(new(menu, menu, static () => { }) { PluginId = known.Row.PluginId }, error);
+            Failed.Tell(new(menu, menu, static () => { }) { PluginId = known.Row.PluginId }, error);
             return false;
         }
     }
@@ -84,10 +84,10 @@ public sealed class CommandTable
         try { command.Action(); }
         catch (Exception error)
         {
-            Failed?.Invoke(command, error);
+            Failed.Tell(command, error);
             return false;
         }
-        Done?.Invoke(command);
+        Done.Tell(command);
         return true;
     }
 
@@ -121,7 +121,7 @@ public sealed class CommandTable
     {
         _isOld = true;
         MenusMade.Clear();
-        Changed?.Invoke();
+        Changed.Tell();
     }
 
     private bool _isOld;

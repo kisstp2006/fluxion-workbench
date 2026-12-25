@@ -47,12 +47,18 @@ public sealed class ToyWheel : ToyNumber;
 
 static class RowTests
 {
-    public static void Run() => Check.InFolder(folder =>
+    /// <summary>Puts this very DLL into a folder as a plugin.</summary>
+    public static void WriteToy(string folder)
     {
         var plugin = Directory.CreateDirectory(Path.Combine(folder, "toy")).FullName;
         var dll = Path.Combine(plugin, Path.GetFileName(typeof(ToyPlugin).Assembly.Location));
         File.Copy(typeof(ToyPlugin).Assembly.Location, dll);
         CardMaker.Make(dll).Write(Path.Combine(plugin, PluginCard.FileName));
+    }
+
+    public static void Run() => Check.InFolder(folder =>
+    {
+        WriteToy(folder);
         using var host = PluginHost.Start(new() { Folders = [new(folder, FromSource: true, Ours: true)] });
         var commands = new CommandTable(host.Context, () => host.Words);
         commands.Failed += (command, error) => throw new Exception(command.Id, error);

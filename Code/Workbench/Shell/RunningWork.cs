@@ -77,7 +77,7 @@ public sealed class RunningWork
 
     private void Tell()
     {
-        Changed?.Invoke();
+        Changed.Tell();
         _redraw();
     }
 

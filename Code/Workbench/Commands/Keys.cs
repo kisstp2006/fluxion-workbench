@@ -26,7 +26,7 @@ public sealed class Keys
         commands.Changed += () =>
         {
             _isOld = true;
-            Changed?.Invoke();
+            Changed.Tell();
         };
         settings.Changed += setting =>
         {
@@ -89,7 +89,7 @@ public sealed class Keys
     {
         _isOld = true;
         Fresh();
-        Changed?.Invoke();
+        Changed.Tell();
     }
 
     private void MakeMap()
@@ -127,7 +127,7 @@ public sealed class Keys
         Users = users;
         _problems.Add(fault);
         MakeMap();
-        Changed?.Invoke();
+        Changed.Tell();
     }
 
     private KeySet? Read(string file)

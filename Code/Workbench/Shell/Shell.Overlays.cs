@@ -184,9 +184,9 @@ public sealed partial class Shell
     }
 
     /// <summary>One for each panel there is, so that a closed one is found again. It is ticked while it is open.</summary>
-    private IEnumerable<Command> PanelCommands() => Editor.Rows<PanelAttribute>().Where(row => !row.Yes("unlisted")).OrderBy(row => row.Choice("home", DockHome.Middle)).ThenBy(row => row.Order).ThenBy(row => row.Title(Words)).Select((row, order) => new Command(PanelCommand + row.Id, row.Title(Words), () => Open(row.Id))
+    private IEnumerable<Command> PanelCommands() => Editor.Rows<PanelAttribute>().Where(row => !row.Yes("unlisted")).OrderBy(row => row.Choice("home", DockHome.Middle)).ThenBy(row => row.Order).ThenBy(row => row.Title(Words)).Select((row, order) => new Command(PanelCommand + PanelPlace(row.Id), row.Title(Words), () => Open(row.Id))
     {
-        Icon = row.Icon, Order = order, Menus = [WindowMenu], Group = PanelGroup, Tip = Words["fluxion.shell.a-panel"], Asked = () => CommandState.CanRun | (Layout.Of(row.Id).Any() ? CommandState.Ticked : 0),
+        Icon = row.Icon, Order = order, Menus = [WindowMenu], Group = PanelGroup, Tip = Words["fluxion.shell.a-panel"], Asked = () => CommandState.CanRun | (Layout.Of(PanelPlace(row.Id)).Any() ? CommandState.Ticked : 0),
     });
 
     private IEnumerable<Command> LayoutCommands() => Editor.Rows<LayoutAttribute>().Where(row => !row.Yes("unlisted")).Select(row => new Command(LayoutCommand + row.Id, row.Title(Words), () => UseLayout(row.Id))

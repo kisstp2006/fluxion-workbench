@@ -26,7 +26,8 @@ public interface IProblems
     IReadOnlyList<Problem> All { get; }
 
     /// <summary>Says what is wrong by one finder's eyes, in place of what it said before; nothing, when all is well.</summary>
-    /// <param name="finder">Who says it, as <c>fluxion.scene/levels/one.json</c>.</param>
+    /// <param name="finder">Who says it, as <c>fluxion.scene/levels/one.json</c>: it begins with the id of the plugin, and what that
+    /// found is forgotten once it is switched off.</param>
     void Set(string finder, params IReadOnlyList<Problem> problems);
 
     event Action? Changed;

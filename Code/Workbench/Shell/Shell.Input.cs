@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
+using Fluxion.Plugins.Kernel;
 using System.Numerics;
 using System.Text;
 using Fluxion.Platform;
@@ -99,7 +100,7 @@ public sealed partial class Shell
         // The first frame lays out what the pointer is over, and hands it to that.
         Lay();
         Redraw();
-        if (!Drag.WasTaken) Safely(() => Dropped?.Invoke(dropped));
+        if (!Drag.WasTaken) Safely(() => Dropped.Tell(dropped));
     }
 
     /// <summary>The text others can paste. Without a window it is the shell's own.</summary>
