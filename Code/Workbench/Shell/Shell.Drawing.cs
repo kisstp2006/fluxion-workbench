@@ -284,16 +284,16 @@ public sealed partial class Shell
                 ui.Text(keys, strong: true, size: ui.Shades.SmallTextSize);
                 ui.Text(does, ui.Shades.Quiet, size: ui.Shades.SmallTextSize);
             }
-        foreach (var row in Editor.Rows<StatusAttribute>().OrderBy(row => row.Order).Where(row => !row.Yes("atRight"))) DrawStatusPart(ui, row);
+        foreach (var row in Editor.Rows<StatusAttribute>().Where(row => !row.Yes("atRight"))) DrawStatusPart(ui, row);
         ui.Spring();
         DrawRunning(ui);
-        foreach (var row in Editor.Rows<StatusAttribute>().OrderBy(row => row.Order).Where(row => row.Yes("atRight"))) DrawStatusPart(ui, row);
+        foreach (var row in Editor.Rows<StatusAttribute>().Where(row => row.Yes("atRight"))) DrawStatusPart(ui, row);
     }
 
     /// <summary>What the keys do now: for what goes on, else in the panel at front.</summary>
     private StatusHints HintsNow()
     {
-        foreach (var row in Editor.Rows<HintsAttribute>().OrderBy(row => row.Order))
+        foreach (var row in Editor.Rows<HintsAttribute>())
         {
             if (!_hints.TryGetValue(row.Id, out var ask)) _hints[row.Id] = ask = Editor.Make<Func<StatusHints?>>(row);
             try
