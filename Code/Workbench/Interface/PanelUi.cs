@@ -425,9 +425,14 @@ public sealed unsafe partial class PanelUi : IDisposable
     }
 
     /// <summary>Words that give way: they take the room there is, and what does not fit is cut off.</summary>
-    public void Fitting(string words, Color? color = null, bool strong = false, bool centred = false, int size = 0, bool right = false)
+    /// <param name="grows">It takes more room than its words need, so that what follows stands at the far end.</param>
+    public void Fitting(string words, Color? color = null, bool strong = false, bool centred = false, int size = 0, bool right = false, bool grows = true)
     {
-        Open(new Declaration { Width = Sizing.Grow(), AlignX = (byte)(centred ? AlignX.CenterX : right ? AlignX.Right : AlignX.Left), Clip = new Clip { Horizontal = true, NoDragScroll = true } });
+        var width = Sizing.Grow();
+        // So many letters fill any window, and need not be measured.
+        const int MostMeasured = 1000;
+        if (!grows && words.Length < MostMeasured && WidthOf(words, strong) is > 0 and var needed) width.Max = needed + 1;
+        Open(new Declaration { Width = width, AlignX = (byte)(centred ? AlignX.CenterX : right ? AlignX.Right : AlignX.Left), Clip = new Clip { Horizontal = true, NoDragScroll = true } });
         Say(words, color ?? Shades.Text, strong ? StrongFont : PlainFont, size);
         Close();
     }
