@@ -291,6 +291,9 @@ public interface ISceneEdit : IFieldEdit
     }
     /// <summary>Adds entities from their JSON, one or a list, as <see cref="SceneEdit.Add"/> does.</summary>
     IReadOnlyList<Guid> Add(string json, Guid? parent, Guid? after);
+    /// <summary>Copies things with all that hangs from them, each behind what it is of, as <see cref="SceneEdit.Copy"/> does: quick for thousands.</summary>
+    /// <returns>The copies of those that hang from no other of them.</returns>
+    IReadOnlyList<(Guid Of, Guid Copy)> Copy(IReadOnlyCollection<Guid> things) => throw new NotSupportedException();
     void Delete(Guid entity);
     /// <summary>Deletes many as one after the other would be, without going over the scene again for each.</summary>
     /// <param name="entities">None may hang from another of them.</param>
