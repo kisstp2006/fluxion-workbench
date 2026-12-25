@@ -23,6 +23,8 @@ public abstract class Panel : IDisposable
     public virtual string? Icon => null;
     /// <summary>Something in it is not saved: a dot stands in its tab.</summary>
     public virtual bool IsChanged => false;
+    /// <summary>How far what it shows is with being opened, from 0 to 1: a small bar in its tab shows it. Null when all is there.</summary>
+    public virtual float? Progress => null;
     /// <summary>Where its keys are looked up now, the nearest first; the place its row names where it is empty.</summary>
     public virtual IReadOnlyList<string> KeyPlaces => [];
 

@@ -422,6 +422,14 @@ public sealed unsafe partial class PanelUi : IDisposable
         return Opened(new Declaration { Floating = &place, Gap = 4, AlignY = AlignY.CenterY, Passthrough = true });
     }
 
+    /// <summary>A bar that says how much of something is done.</summary>
+    /// <param name="part">Of the whole, from 0 to 1.</param>
+    public void Progress(float part, float width, float height = 4)
+    {
+        using (Row(height, 0, 0, Shades.Hover, grow: false, width: width, round: height / 2))
+            using (Row(height, 0, 0, Shades.Accent, grow: false, width: Math.Clamp(width * part, height, width), round: height / 2)) { }
+    }
+
     /// <summary>Words on a plate at a place of the open part, as over a view.</summary>
     public Part Plate(float x, float y)
     {

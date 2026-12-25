@@ -102,6 +102,9 @@ public sealed class CommandTable
         });
     }
 
+    /// <summary>The menus as they were made of what is there now: the title asks for them in every frame.</summary>
+    internal Dictionary<string, IReadOnlyList<MenuEntry>> MenusMade { get; } = [];
+
     /// <summary>Reads the plugins' rows again, after one came, went or changed, or the language did.</summary>
     public void Refresh()
     {
@@ -114,6 +117,7 @@ public sealed class CommandTable
         foreach (var command in Following?.Invoke() ?? []) all[command.Id] = command;
         foreach (var command in _added.Values) all[command.Id] = command;
         _all = all;
+        MenusMade.Clear();
         _unsure.IntersectWith(all.Keys);
         _menus = states.Where(state => !all.ContainsKey(state.Key)).ToDictionary(state => state.Key, state => (state.Value, (Func<CommandState>?)null));
         Changed?.Invoke();

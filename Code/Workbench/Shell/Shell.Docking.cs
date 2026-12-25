@@ -328,6 +328,8 @@ public sealed partial class Shell
         ui.Again();
     }
 
+    private const float TabBarWidth = 26;
+
     private void DrawTabs(PanelUi ui, DockStack stack)
     {
         using var strip = ui.Opened(new Declaration { Width = Sizing.Grow(), Height = Sizing.Fixed(ui.Shades.TabHeight), Gap = 2, AlignY = AlignY.Bottom, Clip = new Clip { Horizontal = true, NoDragScroll = true } });
@@ -365,6 +367,7 @@ public sealed partial class Shell
                 {
                     if (ui.Mark(id + ".close", Icons.Cross, ui.Shades.Quiet, null, 12)) CloseTab(tab);
                 }
+                else if (panel is not null && Guarded(panel, each => each.Progress is not null)) ui.Progress(panel.Progress ?? 1, TabBarWidth);
                 else if (panel is not null && Guarded(panel, each => each.IsChanged)) ui.Spot(ui.Shades.Text);
             }
         }

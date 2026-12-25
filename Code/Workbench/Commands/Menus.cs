@@ -17,7 +17,8 @@ public static class Menus
 
     /// <summary>What stands in a menu now, menus without any entry left out.</summary>
     /// <param name="menu">The whole id of a menu, or <see cref="Bar"/>.</param>
-    public static IReadOnlyList<MenuEntry> Of(string menu, IEditorContext editor, CommandTable commands, Words words) => Of(menu, [.. editor.Rows<MenuAttribute>()], commands, words, []);
+    public static IReadOnlyList<MenuEntry> Of(string menu, IEditorContext editor, CommandTable commands, Words words) =>
+        commands.MenusMade.TryGetValue(menu, out var made) ? made : commands.MenusMade[menu] = Of(menu, [.. editor.Rows<MenuAttribute>()], commands, words, []);
 
     private static IReadOnlyList<MenuEntry> Of(string menu, IReadOnlyList<PluginRow> rows, CommandTable commands, Words words, HashSet<string> open)
     {

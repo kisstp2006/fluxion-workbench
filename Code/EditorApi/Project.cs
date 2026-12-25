@@ -339,6 +339,13 @@ public interface IEngine
     /// after another project was opened: let go of all that was made with the old one when <see cref="Leaving"/> is raised.</summary>
     Fluxion.Core.Application.GameApplication? Application { get; }
 
+    /// <summary>Whether it is known already which application there is, so that asking for it takes no time.</summary>
+    bool IsReady => true;
+
+    /// <summary>The application too, but where it is not there yet it is made a little each frame, where asking for <see cref="Application"/> would
+    /// make it at once.</summary>
+    Task<Fluxion.Core.Application.GameApplication?> ReadyAsync() => Task.FromResult(Application);
+
     /// <summary>The engine's own folder, with its tools and templates; null where it is not on this computer, and then nothing can
     /// be compiled or played.</summary>
     string? Folder { get; }
