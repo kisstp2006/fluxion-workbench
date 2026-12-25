@@ -122,9 +122,25 @@ public sealed class WindowTimes
     {
         _now = _frames[0];
         (_tidiedBefore, _compilingBefore, _compiledBefore) = (TimeSpan.Zero, TimeSpan.Zero, 0);
-        using var program = Process.GetCurrentProcess();
         // What came before there was anybody to look at the clock: .NET itself, and the program's first steps.
-        _now.Add(new TimedPart(TimedKind.Window, Runtime, (DateTime.Now - program.StartTime).TotalSeconds, 1, GC.GetAllocatedBytesForCurrentThread(), 0));
+        _now.Add(new TimedPart(TimedKind.Window, Runtime, SinceStart, 1, GC.GetAllocatedBytesForCurrentThread(), 0));
+    }
+
+    /// <summary>In seconds since the program was started: when a window was there to be seen, and when it showed its first picture. 0 for one that
+    /// is never shown.</summary>
+    public double Seen { get; private set; }
+    public double Pictured { get; private set; }
+
+    internal void SeeWindow() => Seen = Seen > 0 ? Seen : SinceStart;
+    internal void SeePicture() => Pictured = SinceStart;
+
+    private static double SinceStart
+    {
+        get
+        {
+            using var program = Process.GetCurrentProcess();
+            return (DateTime.Now - program.StartTime).TotalSeconds;
+        }
     }
 
     /// <summary>How many frames there were.</summary>
