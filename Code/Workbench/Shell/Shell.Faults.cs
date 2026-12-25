@@ -19,16 +19,27 @@ public sealed partial class Shell
 
     private PluginCard? CardOf(string id) => Plugins.All.FirstOrDefault(card => card.Id == id);
 
-    /// <summary>Tells of a fault with the name of the plugin it is of, and offers to switch that off.</summary>
+    /// <summary>What was told last of each plugin, and the fault in it.</summary>
+    private readonly Dictionary<string, (string Words, string Fault)> _told = [];
+
+    /// <summary>Tells of a fault with the name of the plugin it is of, and offers to switch that off. A plugin has one notice, which says
+    /// what went wrong last: all of it stands among the problems.</summary>
     /// <param name="plugin">Null, or an id that no plugin has, for one of the program's own.</param>
     private void TellFault(string? plugin, string fault)
     {
-        var isKnown = plugin is not null && CardOf(plugin) is not null;
-        var words = isKnown ? Words.Say("fluxion.shell.plugin-failed", ("plugin", TitleOfPlugin(plugin!)), ("why", fault)) : fault;
+        if (plugin is null || CardOf(plugin) is null)
+        {
+            Notify(fault, NoticeKind.Fault);
+            return;
+        }
+        var isAgain = _told.TryGetValue(plugin, out var before) && _notices.Exists(notice => notice.Words == before.Words);
         // One that throws again and again is told of once, for as long as that stands there.
-        if (_notices.Exists(notice => notice.Words == words)) return;
-        var isOffered = isKnown && MaySwitchOff(plugin!);
-        Notify(words, NoticeKind.Fault, isOffered ? Words["fluxion.shell.switch-off"] : null, isOffered ? () => SwitchPlugin(plugin!, on: false) : null);
+        if (isAgain && before.Fault == fault) return;
+        if (isAgain) PutAway(before.Words);
+        var words = Words.Say(isAgain ? "fluxion.shell.plugin-failed-again" : "fluxion.shell.plugin-failed", ("plugin", TitleOfPlugin(plugin)), ("why", fault));
+        _told[plugin] = (words, fault);
+        var isOffered = MaySwitchOff(plugin);
+        Notify(words, NoticeKind.Fault, isOffered ? Words["fluxion.shell.switch-off"] : null, isOffered ? () => SwitchPlugin(plugin, on: false) : null);
     }
 
     /// <summary>What is being noted now is told by whoever notes it.</summary>

@@ -113,10 +113,9 @@ static class PluginFaultTests
         {
             using (shell.Ui.Scope("toy.speed")) Check.True(shell.Ui.BoxOf("value") is not null, "the usual field stands in the place of one that fails");
         }
-        Check.Same(string.Join(", ", shell.Notices.Order()), "Toy has a fault: the field failed, Toy has a fault: the part failed");
+        Check.Same(string.Join(", ", shell.Notices), "Toy has several faults, the last one: the part failed", "a plugin has one notice, however many faults");
         Check.Same(shell.Plugins.Problems.Count, 3, "each is told of once, however often the page is drawn");
-        shell.PutAway("Toy has a fault: the field failed");
-        shell.PutAway("Toy has a fault: the part failed");
+        shell.PutAway(shell.Notices.Single());
         Frames(shell);
         Check.Same(shell.Notices.Count(), 0, "what failed is left out from then on");
         shell.CloseTab(panel.Tab);

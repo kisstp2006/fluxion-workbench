@@ -101,6 +101,7 @@
   "shell.try-again": "Try again",
   "shell.failed": "{what} failed: {why}",
   "shell.plugin-failed": "{plugin} has a fault: {why}",
+  "shell.plugin-failed-again": "{plugin} has several faults, the last one: {why}",
   "shell.left-out": "{plugin} had a fault here and is left out",
   "shell.is-off": "{plugin} is switched off",
   "shell.switch-off": "Switch it off",

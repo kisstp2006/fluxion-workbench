@@ -101,6 +101,7 @@
   "shell.try-again": "Újra",
   "shell.failed": "{what} nem sikerült: {why}",
   "shell.plugin-failed": "Hiba ebben a bővítményben: {plugin}. {why}",
+  "shell.plugin-failed-again": "Több hiba van ebben a bővítményben: {plugin}. A legutóbbi: {why}",
   "shell.left-out": "Itt hibázott és kimarad ez a bővítmény: {plugin}",
   "shell.is-off": "Ki van kapcsolva: {plugin}",
   "shell.switch-off": "Kikapcsolás",
