@@ -370,6 +370,13 @@ public sealed unsafe partial class PanelUi : IDisposable
     /// <summary>Takes the room that is left, so that what follows stands at the end.</summary>
     public void Spring() => Raw.Empty(new Declaration { Width = Sizing.Grow(), Height = Sizing.Grow() });
 
+    /// <summary>The same, and how much room it had when the panel was laid out last: nought in a bar that is too full, null at first.</summary>
+    public float? Spring(string id)
+    {
+        Raw.Empty(new Declaration { Id = Name(IdOf(id)), Width = Sizing.Grow(), Height = Sizing.Grow() });
+        return BoxOf(id)?.Width;
+    }
+
     /// <summary>Room of a size, across and down.</summary>
     public void Space(float size) => Raw.Empty(new Declaration { Width = Sizing.Fixed(size), Height = Sizing.Fixed(size) });
 

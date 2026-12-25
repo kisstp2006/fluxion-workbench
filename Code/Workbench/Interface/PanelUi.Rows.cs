@@ -76,6 +76,8 @@ public sealed unsafe partial class PanelUi
     /// <summary>How wide the longest name of a field was in each panel, so that all its fields begin at one line.</summary>
     private readonly Dictionary<ulong, float> _longestNames = [];
     private ulong _panel;
+    /// <summary>What stays free between the longest name and its field.</summary>
+    private const float AfterName = 8;
 
     /// <summary>What is drawn from here on is in this panel.</summary>
     internal void EnterPanel(ulong panel) => _panel = panel;
@@ -84,7 +86,7 @@ public sealed unsafe partial class PanelUi
     private float ShareOfNames(string name, FieldLook look)
     {
         if (Faces.Length == 0 || Room.X <= BesideRow) return NameShare;
-        var wide = WidthOf(name) + (look.Changed ? DotRoom : 0) + look.Depth * Indent;
+        var wide = WidthOf(name) + AfterName + (look.Changed ? DotRoom : 0) + look.Depth * Indent;
         var longest = _longestNames.GetValueOrDefault(_panel);
         if (wide > longest)
         {
