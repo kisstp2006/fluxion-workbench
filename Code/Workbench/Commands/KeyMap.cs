@@ -104,12 +104,21 @@ public sealed class KeyMap
             _chords[command] = (place, gets);
         }
         var own = new HashSet<(string, Chord)>();
-        foreach (var command in commands) Take(command.In, command.Id, command.Keys, own);
+        var all = commands.ToArray();
+        foreach (var command in all) Take(command.In, command.Id, command.Keys, own);
+        var said = new HashSet<string>();
         foreach (var set in sets)
         {
             var taken = new HashSet<(string, Chord)>();
-            foreach (var entry in set.Entries) Take(entry.Place, entry.Command, entry.Chords, taken);
+            foreach (var entry in set.Entries)
+            {
+                Take(entry.Place, entry.Command, entry.Chords, taken);
+                said.Add(entry.Command);
+            }
         }
+        // What is the same act in another place has its keys there, but for those that something else there was given.
+        foreach (var command in all.Where(command => command.SameAs is { } like && _chords.ContainsKey(like) && !said.Contains(command.Id)))
+            Take(command.In, command.Id, _chords[command.SameAs!].Chords, [.. _commands.Where(has => has.Value != command.Id).Select(has => has.Key)]);
         Clashes = clashes;
     }
 

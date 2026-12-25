@@ -263,8 +263,8 @@ public sealed partial class Shell
 
         IEnumerable<QuickItem> All(bool onlyCommands)
         {
-            foreach (var command in Commands.All)
-                if (!command.Unlisted && Commands.StateOf(command).HasFlag(CommandState.CanRun))
+            foreach (var listed in Commands.All.Where(command => !command.Unlisted))
+                if (InFront(listed) is var command && Commands.StateOf(command).HasFlag(CommandState.CanRun))
                     yield return new(command.Title, () => Commands.Run(command.Id), command.Tip, command.Icon ?? Icons.Terminal, Keys.Map.Shown(command.Id));
             if (onlyCommands) yield break;
             foreach (var source in QuickSources.ToArray())

@@ -12,6 +12,8 @@ public sealed class CommandTable
     private readonly Func<Words> _words;
     private readonly Dictionary<string, Command> _added = [];
     private Dictionary<string, Command> _all = [];
+    /// <summary>Those that do the same in a place of their own, by the command they are like.</summary>
+    private ILookup<string, Command> _alike = Array.Empty<Command>().ToLookup(command => command.Id);
     /// <summary>What says of a menu whether it is seen, by the menu's id.</summary>
     private Dictionary<string, (PluginRow Row, Func<CommandState>? Asked)> _menus = [];
 
@@ -41,6 +43,19 @@ public sealed class CommandTable
 
     /// <summary>A command by its id, or by that of one it took the place of.</summary>
     public Command? Find(string id) => Fresh().GetValueOrDefault(id) ?? (_editor.FindRow(id) is { } row ? _all.GetValueOrDefault(row.Id) : null);
+
+    /// <summary>The command that does what another does, in the nearest of these places that has one; else that other itself.</summary>
+    /// <param name="places">The nearest first.</param>
+    public Command For(Command command, IReadOnlyList<string> places)
+    {
+        Fresh();
+        foreach (var place in places)
+        {
+            if (command.In == place) break;
+            if (_alike[command.Id].FirstOrDefault(other => other.In == place) is { } same) return same;
+        }
+        return command;
+    }
 
     /// <summary>Whether it can be done now, and is ticked. One that says nothing of it always can.</summary>
     public CommandState StateOf(Command command)
@@ -140,6 +155,7 @@ public sealed class CommandTable
         foreach (var command in Following?.Invoke() ?? []) all[command.Id] = command;
         foreach (var command in _added.Values) all[command.Id] = command;
         _all = all;
+        _alike = all.Values.Where(command => command.SameAs is not null).ToLookup(command => command.SameAs!);
         _unsure.IntersectWith(all.Keys);
         _menus = states.Where(state => !all.ContainsKey(state.Key)).ToDictionary(state => state.Key, state => (state.Value, (Func<CommandState>?)null));
         return all;
@@ -158,7 +174,7 @@ public sealed class CommandTable
         {
             Tip = row.Tip(words), Icon = row.Icon, Order = row.Order, PluginId = row.PluginId, Unlisted = row.Yes("unlisted"),
             Keys = [.. RowValues.Several(row.Text("keys")).Select(text => Chord.TryParse(text, out var chord) ? chord : (Chord?)null).OfType<Chord>()],
-            In = row.Text("in") ?? KeyMap.Everywhere, Menus = [.. RowValues.Several(row.Text("menu")).Select(menu => Whole(row, menu))], Group = row.Text("group") ?? "",
+            In = row.Text("in") ?? KeyMap.Everywhere, SameAs = row.Text("sameAs"), Menus = [.. RowValues.Several(row.Text("menu")).Select(menu => Whole(row, menu))], Group = row.Text("group") ?? "",
             Asked = state is null ? null : () => (asked ??= _editor.Make<Func<CommandState>>(state))?.Invoke() ?? CommandState.CannotRun,
         };
     }

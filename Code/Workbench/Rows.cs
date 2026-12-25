@@ -31,6 +31,9 @@ public sealed class CommandAttribute(string id) : RowAttribute(id)
     public string? Keys { get; set; }
     /// <summary>Where those keys count: a panel's or mode's place. Everywhere when it is left out.</summary>
     public string? In { get; set; }
+    /// <summary>The command whose act this is in its own place, by its whole id: it has that one's keys, and what a menu names is done by this one while
+    /// its place is in front. <see cref="Keys"/> count where there is no such command.</summary>
+    public string? SameAs { get; set; }
     /// <summary>The menus it stands in, several with a space between them.</summary>
     public string? Menu { get; set; }
     /// <summary>Entries of a menu with the same group stand together, the groups in the order of their names.</summary>

@@ -38,6 +38,15 @@ static class CommandTests
         Check.Same(string.Join('|', done), "acme.save");
         Check.Same(string.Join(' ', commands.Find("acme.lost")!.Keys), "Ctrl+L");
 
+        // What a menu names is done by the command that does the same in the place in front.
+        using (commands.AddAll([new("acme.drop", "Drop", () => { }) { In = "scene" }, new("acme.drop-file", "Drop a file", () => { }) { In = "files", SameAs = "acme.drop" }]))
+        {
+            var drop = commands.Find("acme.drop")!;
+            Check.Same(commands.For(drop, ["files"]).Id, "acme.drop-file");
+            Check.Same(commands.For(drop, ["scene", "files"]).Id, "acme.drop");
+            Check.Same(commands.For(drop, ["elsewhere"]).Id, "acme.drop");
+        }
+
         // Menus ask in every frame: one that throws then is told of once, and once more only after it was away.
         failed.Clear();
         for (var time = 0; time < 2; time++)

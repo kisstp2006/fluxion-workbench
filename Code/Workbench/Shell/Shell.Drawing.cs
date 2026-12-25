@@ -237,7 +237,7 @@ public sealed partial class Shell
     public IReadOnlyList<MenuItem> MenuOf(string menu) => ItemsOf(Menus.Of(menu, Editor, Commands, Words));
 
     /// <summary>A menu in which nothing can be seen is not seen either.</summary>
-    private bool IsHidden(MenuEntry entry) => entry.Command is { } command ? Commands.StateOf(command).HasFlag(CommandState.Hidden) : Commands.IsMenuHidden(entry.Id) || entry.Entries.Count > 0 && entry.Entries.All(IsHidden);
+    private bool IsHidden(MenuEntry entry) => entry.Command is { } command ? Commands.StateOf(InFront(command)).HasFlag(CommandState.Hidden) : Commands.IsMenuHidden(entry.Id) || entry.Entries.Count > 0 && entry.Entries.All(IsHidden);
 
     private IReadOnlyList<MenuItem> ItemsOf(IReadOnlyList<MenuEntry> entries)
     {
@@ -255,13 +255,20 @@ public sealed partial class Shell
 
     private MenuItem ItemOf(MenuEntry entry, bool starts)
     {
-        var state = entry.Command is { } command ? Commands.StateOf(command) : CommandState.CanRun;
-        return new MenuItem(entry.Title, entry.Command is { } known ? () => Commands.Run(known.Id) : null)
+        var command = entry.Command is { } named ? InFront(named) : null;
+        var state = command is null ? CommandState.CanRun : Commands.StateOf(command);
+        return new MenuItem(command == entry.Command ? entry.Title : command!.Title, command is null ? null : () => Commands.Run(command.Id))
         {
-            Icon = entry.Icon, Keys = entry.Command is null ? null : Keys.Map.Shown(entry.Command.Id), Enabled = state.HasFlag(CommandState.CanRun), Ticked = state.HasFlag(CommandState.Ticked),
+            Icon = entry.Icon, Keys = command is null ? null : Keys.Map.Shown(command.Id), Enabled = state.HasFlag(CommandState.CanRun), Ticked = state.HasFlag(CommandState.Ticked),
             StartsGroup = starts, Entries = ItemsOf(entry.Entries), Of = entry.Id,
         };
     }
+
+    /// <summary>What does the act of a command in the panel in front: deleting is of files while these are, and of things in a view.</summary>
+    private Command InFront(Command command) => Commands.For(command, KeyPlacesNow);
+
+    /// <summary>The hints of a panel from one text of its words, in which commands are named in place of their keys (<see cref="KeyHints"/>).</summary>
+    public IReadOnlyList<(string Keys, string Does)> HintsIn(string words) => KeyHints.In(words, Keys.Map);
 
     /// <summary>What a command's button says when the pointer rests on it, with its keys.</summary>
     public string TipOf(Command command) => Keys.Map.Shown(command.Id) is { } keys ? $"{command.Tip ?? command.Title}  ({keys})" : command.Tip ?? command.Title;
