@@ -22,6 +22,34 @@ public static class FreeNames
         public string With(int number) => Stem + number.ToString("D" + Digits, CultureInfo.InvariantCulture);
     }
 
+    /// <summary>The numbers that are taken behind one name. A run of them is gone through once, and passed over in one step from then on: of many copies
+    /// each begins its search at a number of its own.</summary>
+    private sealed class TakenNumbers
+    {
+        /// <summary>For each number that is taken, one behind it where the search goes on.</summary>
+        private readonly Dictionary<int, int> _goesOnAt = [];
+
+        /// <summary>The next number that is free, which is taken from now on.</summary>
+        public int TakeNext(int from, Func<int, bool> isTaken)
+        {
+            var passed = new List<int>();
+            var number = from + 1;
+            while (true)
+            {
+                if (!_goesOnAt.TryGetValue(number, out var next))
+                {
+                    if (!isTaken(number)) break;
+                    next = number + 1;
+                }
+                passed.Add(number);
+                number = next;
+            }
+            foreach (var each in passed) _goesOnAt[each] = number;
+            _goesOnAt[number] = number + 1;
+            return number;
+        }
+    }
+
     /// <summary>The name itself where nothing has it, else with the next number that is free.</summary>
     public static string Next(string name, Func<string, bool> isTaken)
     {
@@ -52,9 +80,9 @@ public static class FreeNames
     /// however many they are.</summary>
     public static void GiveFreeNames(this ISceneEdit edit, SceneFile file, IEnumerable<Guid> entities)
     {
-        // How many of those that hang from one thing have each name, and the last number given behind a name, where the search for the next begins.
+        // How many of those that hang from one thing have each name, and the numbers that are found taken behind a name.
         var taken = new Dictionary<Guid, Dictionary<string, int>>();
-        var last = new Dictionary<(Guid Parent, Numbered Name), int>();
+        var numbers = new Dictionary<(Guid Parent, string Stem, int Digits), TakenNumbers>();
         ILookup<Guid, SceneEntity>? children = null;
         foreach (var entity in entities)
         {
@@ -63,10 +91,9 @@ public static class FreeNames
             if (!taken.TryGetValue(parent, out var beside)) taken[parent] = beside = NamesUnder((children ??= file.Entities.ToLookup(each => each.Parent ?? Guid.Empty))[parent]);
             if (beside.GetValueOrDefault(name) < 2) continue;
             var numbered = Numbered.Of(name);
-            var number = last.GetValueOrDefault((parent, numbered), numbered.From);
-            do number++;
-            while (beside.ContainsKey(numbered.With(number)));
-            last[(parent, numbered)] = number;
+            var behind = (parent, numbered.Stem, numbered.Digits);
+            if (!numbers.TryGetValue(behind, out var passed)) numbers[behind] = passed = new();
+            var number = passed.TakeNext(numbered.From, number => beside.ContainsKey(numbered.With(number)));
             beside[name]--;
             beside[numbered.With(number)] = 1;
             edit.Set(entity, "name", SceneJson.Text(numbered.With(number)));

@@ -95,8 +95,8 @@ public sealed unsafe partial class PanelUi
             _longestNames[_panel] = longest = wide;
             Again();
         }
-        // Three numbers need the room more than the short names they have.
-        return look.Several ? Room.X < NarrowPanel ? NarrowNameShare : NameShare : Math.Clamp(longest / (Room.X - BesideRow), NameShare, MostNameShare);
+        // Several numbers need the room more than the short names they have; a longer one is whole all the same.
+        return look.Several ? Math.Clamp(wide / (Room.X - BesideRow), Room.X < NarrowPanel ? NarrowNameShare : NameShare, MostNameShare) : Math.Clamp(longest / (Room.X - BesideRow), NameShare, MostNameShare);
     }
 
     /// <summary>The dot of the last field's row was clicked: it is to have the value it comes with.</summary>

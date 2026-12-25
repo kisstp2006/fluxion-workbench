@@ -191,29 +191,20 @@ public sealed class FieldRow
     /// <param name="holder">The path of what the field is in: <c>SpotLight3D</c>, <c>scripts/0/Patrol</c>, or nothing.</param>
     public FieldRow(IFieldOwner owner, IReadOnlyList<Guid> entities, string holder, FieldDescription field) : this(owner, entities, holder, field, null, entities) { }
 
-    /// <param name="unlike">Those of <see cref="UnlikeOnes"/>, where the rows of a whole part are made of many entities: the others say the same, and are not read.</param>
-    public FieldRow(IFieldOwner owner, IReadOnlyList<Guid> entities, string holder, FieldDescription field, IReadOnlyList<Guid> unlike) : this(owner, entities, holder, field, null, unlike) { }
-
-    /// <summary>The first of the entities, and each after it whose whole part is written otherwise than that of all before: what a field is on them
-    /// it is on all. Of ten thousand like things that is one. Of what is from the file of an instance each is asked.</summary>
-    public static IReadOnlyList<Guid> UnlikeOnes(IFieldOwner owner, IReadOnlyList<Guid> entities, string holder)
-    {
-        if (entities.Count < 2) return entities;
-        var met = new HashSet<string>();
-        return [.. entities.Where((entity, index) => (owner.Json(entity, holder) is not { } own || met.Add(own)) | index == 0 || owner.Below(entity, holder) is not null)];
-    }
+    /// <param name="part">What the entities have in the holder, where the rows of a whole part are made of many of them: they are gone over once for all rows.</param>
+    public FieldRow(IFieldOwner owner, IReadOnlyList<Guid> entities, string holder, FieldDescription field, PartOnMany part) : this(owner, entities, holder, field, null, part.Unlike, part) { }
 
     /// <summary>The two places a value may be in, made once: each is asked for thousands of things.</summary>
     private readonly Func<Guid, string, string?> _json, _below;
 
-    private FieldRow(IFieldOwner owner, IReadOnlyList<Guid> entities, string holder, FieldDescription field, FieldRow? within, IReadOnlyList<Guid> unlike)
+    private FieldRow(IFieldOwner owner, IReadOnlyList<Guid> entities, string holder, FieldDescription field, FieldRow? within, IReadOnlyList<Guid> unlike, PartOnMany? part = null)
     {
         (Owner, Entities, Holder, Field, _within, _unlike) = (owner, entities, holder, field, within, unlike);
         (_json, _below) = (owner.Json, owner.Below);
         _keys = field.Key.Split(BetweenKeys);
         // A component whose keys are written small had its former ones so too.
         _formerKeys = _keys.Length > 1 ? [] : field.Key == field.Member ? [.. field.FormerNames] : [.. field.FormerNames.Select(SmallKeyOf)];
-        Value = Read();
+        Value = part is not null && _keys.Length == 1 && part.HasAny(_formerKeys) == false && part.ValueOf(field.Key, field.Default) is { } known ? known : Read();
     }
 
     public IFieldOwner Owner { get; }
@@ -305,11 +296,16 @@ public sealed class FieldRow
     /// <summary>Whether that number is another on some of the entities, though others of the vector may be the same.</summary>
     public bool IsMixedAt(int index)
     {
+        if (!Value.IsMixed) return false;
         // Asked in each frame, and worked out once: of a thousand things that is a thousand texts to read.
         if (_mixedAt.TryGetValue(index, out var isMixed)) return isMixed;
         var first = Entities.Count > 0 ? NumberOn(Entities[0], index) : null;
-        return _mixedAt[index] = Value.IsMixed && _unlike.Any(entity => NumberOn(entity, index) != first);
+        return _mixedAt[index] = Values.Any(value => NumberIn(value, index) != first);
     }
+
+    /// <summary>What it is on the entities, each value once: of ten thousand there may be two.</summary>
+    public IReadOnlyCollection<string?> Values => _values ??= Value.IsMixed ? _unlike.Select(ValueOn).ToHashSet() : [Value.Json];
+    private IReadOnlyCollection<string?>? _values;
     private readonly Dictionary<int, bool> _mixedAt = [];
 
     /// <summary>Gives all the entities one number of a vector; each keeps its others.</summary>
@@ -433,6 +429,21 @@ public sealed class FieldRow
 
     private static double? NumberIn(string? value, int index)
     {
+        // A plain list or object of numbers is read without a tree being made of it: thousands may be asked for.
+        const int MostBytes = 256;
+        if (value is { Length: > 0 and < MostBytes / 3 } && value[0] is '[' or '{')
+        {
+            Span<byte> bytes = stackalloc byte[MostBytes];
+            var json = new Utf8JsonReader(bytes[..System.Text.Encoding.UTF8.GetBytes(value, bytes)], new() { AllowTrailingCommas = true, CommentHandling = JsonCommentHandling.Skip });
+            json.Read();
+            for (var at = 0; json.Read() && json.TokenType is not (JsonTokenType.EndArray or JsonTokenType.EndObject); at++)
+            {
+                if (json.TokenType == JsonTokenType.PropertyName) json.Read();
+                if (at == index) return json.TokenType == JsonTokenType.Number ? json.GetDouble() : null;
+                json.Skip();
+            }
+            return null;
+        }
         var node = value is null ? null : Parsed(value);
         if (node is JsonArray numbers) node = index < numbers.Count ? numbers[index] : null;
         else if (node is JsonObject members) node = index < members.Count ? members.ElementAt(index).Value : null;
@@ -557,7 +568,7 @@ public sealed class FieldRow
         return key.ToString();
     }
 
-    private static bool Same(string? one, string? other) => one == other || one is not null && other is not null && JsonNode.DeepEquals(Parsed(one), Parsed(other));
+    internal static bool Same(string? one, string? other) => one == other || one is not null && other is not null && JsonNode.DeepEquals(Parsed(one), Parsed(other));
 
     private static JsonObject? Members(string? json) => json is null ? null : Parsed(json) as JsonObject;
 
