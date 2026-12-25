@@ -93,17 +93,17 @@ public static class NamedNumbers
         void Give(int given) => edits.Change(ui, row, (edit, _) => row.Set(edit, FieldRow.Json(given)));
     }
 
-    /// <summary>The one file that a field beside this one names on all the entities; none where they name several.</summary>
+    /// <summary>The one file that a field beside this one names on all the entities, by its id or by its path; null where they name several.</summary>
     /// <param name="key">The key of that field, <c>sprite_frames</c>.</param>
-    public static AssetId FileBeside(FieldRow row, string key, AssetDatabase database)
+    public static AssetEntry? FileBeside(FieldRow row, string key, IAssets assets)
     {
         string? found = null;
         foreach (var entity in row.Entities)
         {
             var named = row.Owner.Json(entity, $"{row.Holder}/{key}") ?? row.Owner.Below(entity, $"{row.Holder}/{key}");
-            if (named is null || found is not null && found != named) return default;
+            if (named is null || found is not null && found != named) return null;
             found = named;
         }
-        return SceneJson.Read(found)?.ToString() is { } text && database.TryParse(text, out var asset) ? asset : default;
+        return SceneJson.Read(found)?.ToString() is not { } text ? null : AssetId.TryParse(text, out var asset) ? assets.Find(asset) : assets.Find(text);
     }
 }
