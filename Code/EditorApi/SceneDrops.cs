@@ -71,14 +71,14 @@ public sealed class SceneDrops(IEditorContext editor)
     }
 
     /// <summary>Adds what a file becomes to a scene, where its place is that of what it hangs from.</summary>
-    /// <returns>Null where it becomes no thing.</returns>
+    /// <returns>Null where it becomes no thing, or was refused.</returns>
     public Guid? AddUnder(ISceneEdit edit, ISceneDocument scene, AssetEntry asset, string? look, Guid? parent, Guid? after)
     {
         if (MadeOf(asset, look) is not { } made) return null;
         var needed = made.ContainsKey(Instance) ? [] : made.SelectMany(part => Looks.NeededBy(part.Key, made.ContainsKey)).Distinct().ToList();
         for (var index = 0; index < needed.Count; index++) made.Insert(index, needed[index], new JsonObject());
         made.Insert(0, "name", asset.Name);
-        var added = edit.Add(SceneJson.Of(made), parent, after)[0];
+        if (edit.Add(SceneJson.Of(made), parent, after) is not [var added, ..]) return null;
         edit.GiveFreeName(scene.File, added);
         return added;
     }
