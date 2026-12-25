@@ -230,10 +230,13 @@ public sealed class FieldRow
     }
 
     /// <summary>Whether the document itself has the value on one of the entities, or the file it is an instance of, or only the code.</summary>
-    public FieldOrigin Origin => Value.IsWritten ? FieldOrigin.Own : _unlike.Any(entity => At(entity, Owner.Below) is not null) ? FieldOrigin.Below : FieldOrigin.Code;
+    public FieldOrigin Origin => _origin ??= Value.IsWritten ? FieldOrigin.Own : _unlike.Any(entity => At(entity, Owner.Below) is not null) ? FieldOrigin.Below : FieldOrigin.Code;
+    private FieldOrigin? _origin;
 
     /// <summary>The value on one of the entities; where the document says nothing it is <see cref="StandardOn"/>.</summary>
-    public string? ValueOn(Guid entity) => WrittenOn(entity) is not { } written ? StandardOn(entity) : _keys.Length > 1 ? Filled(written, StandardOn(entity)) : written;
+    public string? ValueOn(Guid entity) => ValueOf(entity, WrittenOn(entity));
+
+    private string? ValueOf(Guid entity, string? written) => written is null ? StandardOn(entity) : _keys.Length > 1 ? Filled(written, StandardOn(entity)) : written;
 
     /// <summary>What the value is on one of the entities when it is put back: that of below, or the code's own.</summary>
     public string? StandardOn(Guid entity) => At(entity, Owner.Below) is not { } below ? _within?.PartOn(entity, _keys) ?? Field.Default : _keys.Length > 1 ? Filled(below, Field.Default) : below;
@@ -472,10 +475,18 @@ public sealed class FieldRow
     private FieldValue Read()
     {
         if (Entities.Count == 0) return default;
-        var first = ValueOn(Entities[0]);
-        var isMixed = false;
-        for (var index = 1; index < _unlike.Count && !isMixed; index++) isMixed = !Same(first, ValueOn(_unlike[index]));
-        return new(first, isMixed, _unlike.Any(entity => WrittenOn(entity) is not null));
+        string? first = null;
+        var (isMixed, isWritten) = (false, false);
+        for (var index = 0; index < _unlike.Count && !(isMixed && isWritten); index++)
+        {
+            var written = WrittenOn(_unlike[index]);
+            isWritten |= written is not null;
+            if (isMixed) continue;
+            var value = ValueOf(_unlike[index], written);
+            if (index == 0) first = value;
+            else isMixed = !Same(first, value);
+        }
+        return new(first, isMixed, isWritten);
     }
 
     private string? WrittenOn(Guid entity) => At(entity, Owner.Json);
