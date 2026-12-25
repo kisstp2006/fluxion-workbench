@@ -37,8 +37,6 @@ public sealed class PartLookAttribute(string id) : RowAttribute(id)
     /// <summary>It has no card in the inspector: what a scene keeps beside a component and only a tool can change, as the cells of
     /// a tile map.</summary>
     public bool Hidden { get; set; }
-    /// <summary>It says where a thing is. Each thing has one such part at most: it has no switch, is not taken off, and an instance has its own.</summary>
-    public bool IsPlace { get; set; }
 }
 
 /// <summary>On any class of the plugin, or on a card: something that can be added to a scene.
@@ -142,7 +140,7 @@ public sealed class PartLooks
 
     public PartLooks(IEditorContext editor, Words words)
     {
-        _words = words;
+        (_words, _places) = (words, [.. PlaceParts.NamesIn(editor)]);
         foreach (var row in editor.Rows<PartLookAttribute>()) _rows.TryAdd(PartOf(row), row);
         foreach (var row in editor.Rows<GroupLookAttribute>()) _ofGroups.TryAdd($"\"{PartOf(row)}\"", IconNames.Letter(row.Icon ?? OtherIcon));
     }
@@ -190,8 +188,9 @@ public sealed class PartLooks
     private static string IconBy(PartLook look, SceneText.SceneEntity text) =>
         look.IconBy is { } by && text.Json($"{look.Part}/{by.Field}")?.Trim('"') is { } value && by.Icons.TryGetValue(value.Replace("_", ""), out var icon) ? icon : look.Icon;
 
-    /// <summary>Whether a part says where a thing is (<see cref="PartLookAttribute.IsPlace"/>).</summary>
-    public bool IsPlace(string part) => _rows.GetValueOrDefault(part)?.Yes("isPlace") == true;
+    /// <summary>Whether a part says where a thing is (<see cref="PlacePartAttribute"/>).</summary>
+    public bool IsPlace(string part) => _places.Contains(part);
+    private readonly HashSet<string> _places;
 
     /// <summary>Whether a row tells of it: it is then one that the engine or a plugin knows, rather than the game's own.</summary>
     public bool Knows(string part) => _rows.ContainsKey(part);

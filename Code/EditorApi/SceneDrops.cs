@@ -112,6 +112,29 @@ public sealed class SceneDrops(IEditorContext editor)
         return added;
     }
 
+    /// <summary>Puts files of the project into a scene, each as what it becomes there, or gives them to a thing, as a material and a script are: read beside the
+    /// window first, then done in one step, and picked. Where none fits, the person is told why.</summary>
+    /// <param name="onto">The thing they are given to, where they are of that kind; null for none.</param>
+    /// <param name="under">What the new ones hang from.</param>
+    /// <param name="after">Behind which of its children, asked at once; behind all others where it is left out.</param>
+    /// <returns>The things that are there now, or were given something.</returns>
+    public async Task<IReadOnlyList<Guid>> Put(ISceneDocument scene, IReadOnlyList<AssetEntry> assets, Guid? onto = null, Guid? under = null, Func<Guid?>? after = null)
+    {
+        var shell = editor.Service<Workbench.Shell>();
+        string Say(string act) => assets.Count == 1 ? shell.Words.Say($"fluxion.thing.put-file.{act}", ("name", assets[0].Name)) : shell.Words.Say($"fluxion.thing.put-files.{act}", ("count", assets.Count));
+        bool IsThing(AssetEntry asset) => LookFor(scene, asset) is var look && !IsGiven(asset, look) && MadeOf(asset, look) is not null;
+
+        // The scene may be another by the time they are read, and what they are put after is asked while it is not.
+        var behind = after is null ? SceneActions.LastChild(scene.File, under) : after();
+        using var read = await ReadAhead(scene, assets.Where(asset => IsThing(asset) && !IsItself(scene, asset)).Select(asset => MadeOf(asset, LookFor(scene, asset))!), Say("reading"));
+        if (read is null || scene.IsGone || editor.FindService<IDocuments>()?.Open.Contains(scene) == false || new[] { onto, under, behind }.Any(thing => thing is { } key && !scene.IsThere(key))) return [];
+        var things = SceneActions.PutFiles(scene, this, Say("step"), assets, onto, under, behind);
+        // Why a scene did not take one that would be a thing of its own was said by the scene.
+        if (things.Count == 0 && assets.Any(asset => IsItself(scene, asset))) shell.Notify(shell.Words.Say("fluxion.thing.not-into-itself", ("name", assets[0].Name)));
+        else if (things.Count == 0 && !assets.Any(IsThing)) shell.Notify(shell.Words.Say("fluxion.thing.cannot-have", ("name", assets[0].Name)));
+        return things;
+    }
+
     /// <summary>Gives a new thing the components before the others without which they do nothing.</summary>
     private JsonObject WithNeeded(JsonObject made)
     {

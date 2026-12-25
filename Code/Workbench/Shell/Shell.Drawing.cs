@@ -49,6 +49,11 @@ public sealed partial class Shell
         ui.IsBehind = false;
         Part(DrawDialog);
         DrawNotices(ui);
+        if (_menuToOpen is { } menu)
+        {
+            _menuToOpen = null;
+            ui.ShowMenu(MenuOf(menu));
+        }
         Part(static ui => ui.DrawMenu());
         ui.DrawCarried();
         ui.DrawTip();
@@ -235,6 +240,14 @@ public sealed partial class Shell
 
     /// <summary>The entries of a menu that plugins add to, by its whole id, for a menu of a panel.</summary>
     public IReadOnlyList<MenuItem> MenuOf(string menu) => ItemsOf(Menus.Of(menu, Editor, Commands, Words));
+
+    /// <summary>Opens such a menu at the pointer, whatever is under that.</summary>
+    public void OpenMenu(string menu)
+    {
+        _menuToOpen = menu;
+        Redraw();
+    }
+    private string? _menuToOpen;
 
     /// <summary>A menu in which nothing can be seen is not seen either.</summary>
     private bool IsHidden(MenuEntry entry) => entry.Command is { } command ? Commands.StateOf(InFront(command)).HasFlag(CommandState.Hidden) : Commands.IsMenuHidden(entry.Id) || entry.Entries.Count > 0 && entry.Entries.All(IsHidden);

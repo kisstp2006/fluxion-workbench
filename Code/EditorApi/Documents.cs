@@ -256,7 +256,8 @@ public interface ISceneDocument : IFieldOwner
     Guid? CalledIn(InstanceSource source, Guid thing) => null;
 
     /// <summary>The path a difference has in one of the files its thing comes from. Null where it cannot be written there: a scene between the
-    /// two says it otherwise, or adds what it is in, so that it would not be seen here.</summary>
+    /// two says it otherwise, or adds what it is in, so that it would not be seen here, or it is where that file's first thing stands and what it is called, which
+    /// each scene says itself that has it.</summary>
     string? PathIn(InstanceSource source, InstanceDifference difference) => null;
 
     /// <summary>What the scene has otherwise in a thing than its file; for an instance also in all that is inside it. Where the instance stands
