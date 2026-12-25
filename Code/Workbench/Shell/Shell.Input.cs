@@ -268,8 +268,8 @@ public sealed partial class Shell
     /// <summary>Where keys count now besides everywhere: in what the panel at front does, and in that panel.</summary>
     public IReadOnlyList<string> KeyPlacesNow => [.. KeyPlaces().Distinct()];
 
-    /// <summary>What such a place is called: "in the view".</summary>
-    public string TitleOfKeyPlace(string place) => Words.Find("fluxion.place." + place) ?? Editor.FindRow(place)?.Title(Words) ?? place;
+    /// <summary>What such a place is called: "in the view". A plugin names one of its own with its word <c>place.</c> and the place.</summary>
+    public string TitleOfKeyPlace(string place) => Words.Find("fluxion.place." + place) ?? (Commands.All.FirstOrDefault(command => command.In == place) is { } known ? Words.Find(known.PluginId + ".place." + place) : null) ?? Editor.FindRow(place)?.Title(Words) ?? place;
 
     private IEnumerable<string> KeyPlaces()
     {
