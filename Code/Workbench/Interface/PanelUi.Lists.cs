@@ -276,11 +276,16 @@ public sealed unsafe partial class PanelUi
     /// <param name="has">The words that it has itself, which are not said twice.</param>
     internal void TipOf(ulong id, string? words, string? has = null)
     {
-        if (words == has) return;
+        if (words == has || IsBehind) return;
         if (string.IsNullOrEmpty(words) || !IsOver(id) || PointerDown || _popup != 0 || IsMenuOpen) return;
         if (_tip != id) (_tip, _tipSince) = (id, Now);
         _tipWords = words;
     }
+
+    internal bool HasTip => _tip != 0;
+
+    /// <summary>What is drawn now is behind a question or a list, which the pointer is for: it says nothing.</summary>
+    internal bool IsBehind { get; set; }
 
     /// <summary>The hint for what the pointer rests on, over all else.</summary>
     internal void DrawTip()
