@@ -17,11 +17,12 @@ public static class FreeNames
         // How many of those that hang from one thing have each name, and the last number given behind a name, where the search for the next begins.
         var taken = new Dictionary<Guid, Dictionary<string, int>>();
         var last = new Dictionary<(Guid Parent, string Stem, int From), int>();
+        ILookup<Guid, SceneEntity>? children = null;
         foreach (var entity in entities)
         {
             if (file.Find(entity) is not { Name: { Length: > 0 } name } text) continue;
             var parent = text.Parent ?? Guid.Empty;
-            if (!taken.TryGetValue(parent, out var beside)) taken[parent] = beside = NamesUnder(file, parent);
+            if (!taken.TryGetValue(parent, out var beside)) taken[parent] = beside = NamesUnder((children ??= file.Entities.ToLookup(each => each.Parent ?? Guid.Empty))[parent]);
             if (beside.GetValueOrDefault(name) < 2) continue;
             var digits = name.Length - name.AsSpan().TrimEnd("0123456789").Length;
             var stem = name[..^digits].TrimEnd();
@@ -36,11 +37,11 @@ public static class FreeNames
         }
     }
 
-    private static Dictionary<string, int> NamesUnder(SceneFile file, Guid parent)
+    private static Dictionary<string, int> NamesUnder(IEnumerable<SceneEntity> children)
     {
         var names = new Dictionary<string, int>();
-        foreach (var each in file.Entities)
-            if ((each.Parent ?? Guid.Empty) == parent && each.Name is { } name) names[name] = names.GetValueOrDefault(name) + 1;
+        foreach (var each in children)
+            if (each.Name is { } name) names[name] = names.GetValueOrDefault(name) + 1;
         return names;
     }
 }
