@@ -27,6 +27,23 @@ public static class QuickMatch
         return score;
     }
 
+    /// <summary>Which letters of a name are those that were typed, in their order; none where it does not fit.</summary>
+    public static IReadOnlyList<int> Places(string typed, string name)
+    {
+        if (name.IndexOf(typed, StringComparison.CurrentCultureIgnoreCase) is >= 0 and var whole) return [.. Enumerable.Range(whole, typed.Length)];
+        var places = new List<int>(typed.Length);
+        var (at, before) = (0, -2);
+        foreach (var letter in typed)
+        {
+            if (letter == ' ') continue;
+            var found = BestAt(name, letter, at, before);
+            if (found < 0) return [];
+            places.Add(found);
+            (before, at) = (found, found + 1);
+        }
+        return places;
+    }
+
     /// <summary>The next letter there is, but rather one that begins a word than one in the midst of another.</summary>
     private static int BestAt(string name, char letter, int from, int before)
     {

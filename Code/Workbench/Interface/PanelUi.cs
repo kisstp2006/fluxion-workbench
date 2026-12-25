@@ -392,6 +392,7 @@ public sealed unsafe partial class PanelUi : IDisposable
     /// <summary>How wide words are drawn, where no window is too small for them.</summary>
     public float WidthOf(string words, bool strong = false)
     {
+        if (Faces.Length == 0) return 0;
         const int MostBytesOfALetter = 3;
         Span<byte> text = stackalloc byte[words.Length * MostBytesOfALetter];
         var font = Faces[strong ? StrongFont : PlainFont];
@@ -446,6 +447,7 @@ public sealed unsafe partial class PanelUi : IDisposable
     /// <param name="covers">It fills all of that, and what does not fit is cut off.</param>
     public void Picture(PictureId picture, float width = 0, float height = 0, float round = 0, bool covers = false)
     {
+        if (!covers) picture = Pictures.For(picture, (int)MathF.Round(width * Scale));
         // One that covers its place is larger than that, and is cut at its edges.
         Open(new Declaration { Width = width > 0 ? Sizing.Fixed(width) : Sizing.Grow(), Height = height > 0 ? Sizing.Fixed(height) : Sizing.Grow(), Clip = new Clip { Horizontal = covers, Vertical = covers, NoDragScroll = true } });
         Paint(picture, round, covers);

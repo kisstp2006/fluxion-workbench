@@ -64,14 +64,38 @@ public readonly struct SectionPart(Part part, bool isOpen, bool switched, bool w
 
 public sealed unsafe partial class PanelUi
 {
-    private const float NameShare = 0.4f, NarrowNameShare = 0.25f, NarrowPanel = 320, NarrowTree = 240;
+    /// <summary>How much of a row the names take: more where a longer one is there, as in some languages, but never more than the most.</summary>
+    private const float NameShare = 0.4f, MostNameShare = 0.52f, NarrowNameShare = 0.25f, NarrowPanel = 320, NarrowTree = 240;
+    /// <summary>What a row leaves free at both sides, with the card it stands in, and what the dot of a changed one takes.</summary>
+    private const float BesideRow = 34, DotRoom = 16;
     private float FieldRowHeight => Shades.RowHeight + 2;
     private float SectionHeadHeight => Shades.RowHeight + 4;
     private int Indent => Shades.Indent;
     /// <summary>What a field's line is called below its name, which its value may be called too.</summary>
-    private const uint FieldLine = 6;
+    internal const uint FieldLine = 6;
 
     private readonly Dictionary<ulong, bool> _folds = [];
+    /// <summary>How wide the longest name of a field was in each panel, so that all its fields begin at one line.</summary>
+    private readonly Dictionary<ulong, float> _longestNames = [];
+    private ulong _panel;
+
+    /// <summary>What is drawn from here on is in this panel.</summary>
+    internal void EnterPanel(ulong panel) => _panel = panel;
+
+    /// <summary>The part of a row that the names of the panel take.</summary>
+    private float ShareOfNames(string name, FieldLook look)
+    {
+        if (Faces.Length == 0 || Room.X <= BesideRow) return NameShare;
+        var wide = WidthOf(name) + (look.Changed ? DotRoom : 0) + look.Depth * Indent;
+        var longest = _longestNames.GetValueOrDefault(_panel);
+        if (wide > longest)
+        {
+            _longestNames[_panel] = longest = wide;
+            Again();
+        }
+        // Three numbers need the room more than the short names they have.
+        return look.Several ? Room.X < NarrowPanel ? NarrowNameShare : NameShare : Math.Clamp(longest / (Room.X - BesideRow), NameShare, MostNameShare);
+    }
 
     /// <summary>The dot of the last field's row was clicked: it is to have the value it comes with.</summary>
     public bool WantsReset { get; private set; }
@@ -88,16 +112,19 @@ public sealed unsafe partial class PanelUi
         if (look.Mark is { } mark) MarkAtLeft(mark);
         var words = Sub(number, 1);
         WantsReset = false;
-        using (Opened(new Declaration { Id = Name(words), Width = look.IsAbove ? Sizing.Grow() : Sizing.Percent(look.Several && Room.X < NarrowPanel ? NarrowNameShare : NameShare), Gap = 5, AlignY = AlignY.CenterY, Clip = new Clip { Horizontal = true, NoDragScroll = true } }))
+        using (Opened(new Declaration { Id = Name(words), Width = look.IsAbove ? Sizing.Grow() : Sizing.Percent(ShareOfNames(name, look)), Gap = 5, AlignY = AlignY.CenterY, Clip = new Clip { Horizontal = true, NoDragScroll = true } }))
         {
             if (look.IsAbove) Fitting(name, Shades.Quiet);
             else Say(name, Shades.Quiet, PlainFont, TextSize);
             if (look.Changed) Dot(number);
         }
-        TipOf(words, look.Tip);
+        TipOf(words, IsCut(words, name, look.Changed) ? look.Tip is { Length: > 0 } tip ? $"{name}\n{tip}" : name : look.Tip);
         Open(new Declaration { Width = Sizing.Grow(), Gap = 4, AlignY = AlignY.CenterY });
         return row;
     }
+
+    /// <summary>Whether a name has less room than it needs.</summary>
+    private bool IsCut(ulong place, string name, bool hasDot) => IsOver(place) && BoxOf(place) is { } box && WidthOf(name) + (hasDot ? DotRoom : 0) > box.Width + 1;
 
     private void MarkAtLeft(Color mark)
     {
