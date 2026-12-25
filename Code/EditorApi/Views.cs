@@ -72,6 +72,11 @@ public interface IView
     double FlySpeed { get; }
     /// <summary>Has it drawn again. Nothing is drawn while nobody asks.</summary>
     void Redraw();
+    /// <summary>How many times what it shows has changed since it was opened: by it a look tells a picture that is old from one that is only not at
+    /// rest yet.</summary>
+    int Changes => 0;
+    /// <summary>Whether it is the one a person works in, where several are in sight.</summary>
+    bool IsWorkedIn => true;
     /// <summary>Where a new thing goes: under the pointer while that is over the view, else in the middle of what is seen; on what is
     /// there, or on the ground.</summary>
     Vector3 PlaceHere => default;
