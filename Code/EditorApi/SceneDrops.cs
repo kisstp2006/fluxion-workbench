@@ -42,6 +42,38 @@ public sealed class SceneDrops(IEditorContext editor)
     public JsonObject? MadeOf(AssetEntry asset, string? look) =>
         RowFor(asset, look)?.Text("json") is { } json ? JsonNode.Parse(json.Replace(Asset, asset.Id.ToString()))!.AsObject() : null;
 
+    /// <summary>Has what is about to be put into a scene read beside the window, which may be a large model, with a line and a stop where it takes
+    /// a while.
+    /// <code>using var read = await drops.ReadAhead(scene, made, line, () => _shown == scene);
+    /// if (read is null) return;</code></summary>
+    /// <param name="line">What the person is told meanwhile.</param>
+    /// <param name="isWanted">Whether it is still to be put there, which is asked once it is read.</param>
+    /// <returns>What was read, to be held until the things are there; null when they are not to be put there any more.</returns>
+    public async Task<IDisposable?> ReadAhead(ISceneDocument scene, IEnumerable<JsonObject> made, string line, Func<bool> isWanted)
+    {
+        var list = new JsonArray([.. made]);
+        if (list.Count == 0) return Nothing.One;
+        var reading = scene.ReadAheadAsync(SceneJson.Of(list));
+        try { if (!reading.IsCompleted) await editor.Run(line, (_, stop) => reading.WaitAsync(stop)); }
+        catch (OperationCanceledException)
+        {
+            LetGoOf(reading);
+            return null;
+        }
+        if (!scene.IsGone && isWanted()) return await reading ?? Nothing.One;
+        LetGoOf(reading);
+        return null;
+    }
+
+    private static async void LetGoOf(Task<IDisposable?> reading) => (await reading)?.Dispose();
+
+    /// <summary>What was read when nothing had to be.</summary>
+    private sealed class Nothing : IDisposable
+    {
+        public static readonly Nothing One = new();
+        public void Dispose() { }
+    }
+
     /// <summary>Gives a thing what a file stands for, with whatever else that needs.</summary>
     /// <returns>False where the thing cannot have it, as a material without a mesh, and nothing was done.</returns>
     public bool Give(ISceneEdit edit, ISceneDocument scene, Guid thing, AssetEntry asset, string? look)
