@@ -76,7 +76,7 @@ static class RowTests
             "ToyNumber ToySlider ToyPuppet ToyNumber");
         Check.True(views.Of(Field(null) with { Shape = FieldShape.Text }) is null);
         // A view for one field of a component is asked for its row, and nobody else gets it.
-        Check.Same(string.Join(' ', ((string[])["Toy", "Car"]).Select(part => views.Of(new FieldRow(null!, [], part, Field("Toys.Puppet", "range.minimum")))!.GetType().Name)), "ToyWheel ToyPuppet");
+        Check.Same(string.Join(' ', ((string[])["Toy", "Car"]).Select(part => views.Of(new FieldRow(new FieldTests.Settings_(), [], part, Field("Toys.Puppet", "range.minimum")))!.GetType().Name)), "ToyWheel ToyPuppet");
         Check.Same(host.Context.Rows<AssetKindAttribute>().Single().Text("endings"), ".puppet .doll");
         Check.Same(host.Problems.Count, 0);
     });
