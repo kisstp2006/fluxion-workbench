@@ -2,7 +2,7 @@
 namespace Fluxion.Workbench.Settings;
 
 /// <summary>Reads and writes the small files of a person's choices, which several windows may have open at once.</summary>
-internal static class WholeFile
+public static class WholeFile
 {
     private const string BrokenEnd = ".broken";
 

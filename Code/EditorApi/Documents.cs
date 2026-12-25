@@ -20,6 +20,10 @@ public interface IDocument
     /// <summary>The name of the step that is taken back next; null where there is none.</summary>
     string? NextUndo { get; }
     string? NextRedo { get; }
+    /// <summary>The names of all steps that can be taken back, the oldest first. One that does not say has the nearest alone.</summary>
+    IReadOnlyList<string> Done => NextUndo is { } step ? [step] : [];
+    /// <summary>Those that can be done again, the next one first.</summary>
+    IReadOnlyList<string> Undone => NextRedo is { } step ? [step] : [];
 
     /// <returns>False where nothing was taken back: there is no step, or something must be undone elsewhere first, which the
     /// person is then told.</returns>
@@ -32,6 +36,9 @@ public interface IDocument
 
     /// <summary>Gives all of it as it would be saved now, to be written to a file of another name; null for one that belongs to the file it is of.</summary>
     Func<byte[]>? ToBytes => null;
+
+    /// <summary>Saves what is changed in it besides its own file, as how a picture of it is cut, before it goes on under another name.</summary>
+    void SaveBeside() { }
 
     /// <summary>Has it go on with its file at another path, to which that was moved or renamed, with its history and what is not saved; null for one
     /// that cannot. Ask <see cref="IDocuments.Moved"/> for it, which tells all others.</summary>
@@ -321,41 +328,6 @@ public readonly record struct PartOf(string Path, string Name, bool IsScript, bo
     /// <summary>What a script is, by its place among those of a thing; null where there is none.</summary>
     public static string? ScriptAt(SceneEntity text, int index) => text.Json($"{Scripts}/{index}") is null ? null
         : SceneJson.Read(text.Json($"{Scripts}/{index}/{ScriptType}")) is JsonValue name && name.GetValueKind() == JsonValueKind.String ? name.GetValue<string>() : Unnamed;
-}
-
-/// <summary>A version of a file that was saved over.</summary>
-/// <param name="Saved">When it was, in this computer's time.</param>
-/// <param name="File">Where it is kept.</param>
-public sealed record OlderVersion(DateTime Saved, string File);
-
-/// <summary>Where the versions of files are that were saved over.</summary>
-public static class OlderVersions
-{
-    /// <summary>How many of each file are kept, unless the person's settings say otherwise.</summary>
-    public const int UsuallyKept = 10;
-    public const string KeptSetting = "fluxion.scene.versions-kept";
-    /// <summary>How the engine's saving calls them, by their time in UTC.</summary>
-    private const string TimeFormat = "yyyy-MM-dd HH-mm-ss-fffffff";
-
-    /// <summary>Those of a file, the newest first.</summary>
-    public static IReadOnlyList<OlderVersion> Of(string ownFolder, string path)
-    {
-        var folder = System.IO.Path.Combine(FolderOf(ownFolder, path), System.IO.Path.GetFileName(path));
-        if (!Directory.Exists(folder)) return [];
-        var found = new List<OlderVersion>();
-        foreach (var file in Directory.EnumerateFiles(folder))
-            if (DateTime.TryParseExact(System.IO.Path.GetFileNameWithoutExtension(file), TimeFormat, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AssumeUniversal, out var saved)) found.Add(new(saved, file));
-        return [.. found.OrderByDescending(version => version.Saved)];
-    }
-
-    /// <summary>The folder for those of a file: files of one name in different folders have different ones.</summary>
-    /// <param name="ownFolder">The project's <see cref="IProject.OwnFolder"/>.</param>
-    public static string FolderOf(string ownFolder, string path)
-    {
-        const int Letters = 12;
-        var folder = System.Text.Encoding.UTF8.GetBytes(System.IO.Path.GetDirectoryName(path)!.ToUpperInvariant());
-        return System.IO.Path.Combine(ownFolder, "versions", Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(folder))[..Letters]);
-    }
 }
 
 /// <summary>What a step or a moment of an open edit touched.</summary>
