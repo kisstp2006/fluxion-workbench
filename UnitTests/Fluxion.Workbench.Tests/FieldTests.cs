@@ -28,6 +28,7 @@ static class FieldTests
     {
         ReadsAndWrites();
         AsksUnlikeOnes();
+        ReadsPartsAtOnce();
         PicksTopmost();
         ReadsBelow();
         WritesLetters();
@@ -44,17 +45,47 @@ static class FieldTests
         var keys = Enumerable.Range(0, 6).Select(_ => Guid.NewGuid()).ToArray();
         string[] lamps = ["{ \"power\": 5 }", "{ \"power\": 5 }", "{ \"power\": 5.0 }", "{ \"power\": 5 }", "{ \"power\": 7 }", "{ \"power\": 7 }"];
         var scene = new Scene_("{ \"fluxion_scene\": 3, \"entities\": [" + string.Join(", ", keys.Select((key, index) => $"{{ \"uuid\": \"{key}\", \"Lamp\": {lamps[index]} }}")) + "] }");
-        var unlike = FieldRow.UnlikeOnes(scene, keys, "Lamp");
-        Check.Same(string.Join(' ', unlike), $"{keys[0]} {keys[2]} {keys[4]}");
+        var onAll = new PartOnMany(scene, keys, "Lamp");
+        Check.Same(string.Join(' ', onAll.Unlike), $"{keys[0]} {keys[2]} {keys[4]}");
         var power = Field("power", FieldShape.Number, "1");
         foreach (var count in (int[])[1, 2, 4, 6])
         {
             Guid[] some = [.. keys.Take(count)];
-            Check.Same(new FieldRow(scene, some, "Lamp", power, FieldRow.UnlikeOnes(scene, some, "Lamp")).Value, new FieldRow(scene, some, "Lamp", power).Value);
+            Check.Same(new FieldRow(scene, some, "Lamp", power, new PartOnMany(scene, some, "Lamp")).Value, new FieldRow(scene, some, "Lamp", power).Value);
         }
-        new FieldRow(scene, keys, "Lamp", power, unlike).Set("9", "all");
+        new FieldRow(scene, keys, "Lamp", power, onAll).Set("9", "all");
         Check.True(keys.All(key => scene.File.Find(key)!.Json("Lamp/power") == "9"), "all are written");
-        Check.Same(FieldRow.UnlikeOnes(scene, keys, "Lamp").Count, 1);
+        Check.Same(new PartOnMany(scene, keys, "Lamp").Unlike.Count, 1);
+    }
+
+    /// <summary>What is found in one going over is what each thing says when it is asked, however its part is written.</summary>
+    private static void ReadsPartsAtOnce()
+    {
+        string[] lamps =
+        [
+            "{}", "{ \"power\": 5 }", "{ \"power\": 5.0, \"place\": [1, 2] }", "{ \"place\": [1,2], \"power\": 5 }", "{ \"power\": 1 }", "{ \"former\": 3 }",
+            "{ \"power\": 4, \"power\": 5 }", "{ \"p\\u006fwer\": 5 }", "{ /* said */ \"power\": 5, }", "[1]", "{ \"a/b\": 2, \"place\": { \"x\": 1 } }",
+        ];
+        FieldDescription[] fields =
+        [
+            Field("power", FieldShape.Number, "1"), Field("power", FieldShape.Number, null), Field("place", FieldShape.Vector, "[0, 0]"), Field("a/b", FieldShape.Number, null),
+            Field("power", FieldShape.Number, "1") with { FormerNames = ["Former"] }, Field("x, y", FieldShape.Vector, "{\"x\":0,\"y\":0}"), Field("none", FieldShape.Number, "2"),
+        ];
+        for (var first = 0; first < lamps.Length; first++)
+            for (var second = 0; second < lamps.Length; second++)
+                for (var third = 0; third < lamps.Length; third++)
+                {
+                    string[] some = [lamps[first], lamps[second], lamps[third]];
+                    var keys = some.Select(_ => Guid.NewGuid()).ToArray();
+                    var scene = new Scene_("{ \"fluxion_scene\": 3, \"entities\": [" + string.Join(", ", keys.Select((key, index) => $"{{ \"uuid\": \"{key}\", \"Lamp\": {some[index]} }}")) + "] }");
+                    var part = new PartOnMany(scene, keys, "Lamp");
+                    foreach (var field in fields)
+                    {
+                        var (atOnce, asked) = (new FieldRow(scene, keys, "Lamp", field, part), new FieldRow(scene, keys, "Lamp", field));
+                        Check.Same($"{string.Join(' ', some)} {field.Key}: {atOnce.Value}", $"{string.Join(' ', some)} {field.Key}: {asked.Value}");
+                        for (var number = 0; number < 2; number++) Check.Same(atOnce.IsMixedAt(number), asked.IsMixedAt(number));
+                    }
+                }
     }
 
     private static void ReadsAndWrites()
