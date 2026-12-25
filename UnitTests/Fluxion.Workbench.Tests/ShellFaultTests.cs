@@ -91,6 +91,22 @@ static class ShellFaultTests
             Check.True(shell.UseLayout("fluxion.paint") && !shell.UseLayout("fluxion.nowhere"));
             Check.True(shell.Commands.Find(Shell.LayoutCommand + "fluxion.build") is { } build && build.Menus.Contains(Shell.WindowMenu) && shell.Commands.Run(build.Id));
             Check.True(shell.MenuOf(Shell.WindowMenu).Count >= 2 && shell.Layout.Find(Main) is null);
+
+            // The line between two groups stands where the first of its group is hidden too, and never above all.
+            const string SomeMenu = "test.menu";
+            var isShown = true;
+            shell.Commands.Add(new("test.above", "Above", () => { }) { Menus = [SomeMenu], Group = "1", Asked = () => isShown ? CommandState.CanRun : CommandState.Hidden });
+            shell.Commands.Add(new("test.hidden", "Hidden", () => { }) { Menus = [SomeMenu], Group = "2", Order = 1, Asked = () => CommandState.Hidden });
+            shell.Commands.Add(new("test.below", "Below", () => { }) { Menus = [SomeMenu], Group = "2", Order = 2 });
+            Check.Same(string.Join(' ', shell.MenuOf(SomeMenu).Select(item => (item.Title, item.StartsGroup))), "(Above, False) (Below, True)");
+            isShown = false;
+            Check.Same(string.Join(' ', shell.MenuOf(SomeMenu).Select(item => (item.Title, item.StartsGroup))), "(Below, False)");
+
+            // What went wrong stays at the foot until it is put away, by whoever knows that it is true no longer.
+            shell.Notify("It went wrong.", NoticeKind.Fault);
+            shell.Notify("It is done.");
+            shell.PutAway("It went wrong.");
+            Check.True(shell.Notices.Contains("It is done.") && !shell.Notices.Contains("It went wrong."));
             shell.UseLayout(With(Main, Side));
             Frames(shell);
 

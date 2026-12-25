@@ -33,6 +33,10 @@ public interface IDocument
     /// <summary>Gives all of it as it would be saved now, to be written to a file of another name; null for one that belongs to the file it is of.</summary>
     Func<byte[]>? ToBytes => null;
 
+    /// <summary>Has it go on with its file at another path, to which that was moved or renamed, with its history and what is not saved; null for one
+    /// that cannot. Ask <see cref="IDocuments.Moved"/> for it, which tells all others.</summary>
+    Action<string>? GoTo => null;
+
     /// <summary>What a program would read in place of its files on the disk, for the game to be played with it: none where all is saved.</summary>
     IReadOnlyList<UnsavedFile> Unsaved => [];
 
@@ -92,6 +96,10 @@ public interface IDocuments
     /// <summary>Takes in and shows one that a plugin made in its own way, as out of work that was not saved.</summary>
     /// <param name="kind">The whole id of its kind.</param>
     void Take(string kind, IDocument document);
+
+    /// <summary>The file of an open one was moved or renamed: it goes on there, in the same tab. Only for one that can (<see cref="IDocument.GoTo"/>).</summary>
+    /// <param name="path">Where its file is now, whole.</param>
+    void Moved(IDocument document, string path) { }
 
     /// <summary>One was opened or closed.</summary>
     event Action? Changed;

@@ -232,15 +232,29 @@ public sealed partial class Shell
     /// <summary>A menu in which nothing can be seen is not seen either.</summary>
     private bool IsHidden(MenuEntry entry) => entry.Command is { } command ? Commands.StateOf(command).HasFlag(CommandState.Hidden) : Commands.IsMenuHidden(entry.Id) || entry.Entries.Count > 0 && entry.Entries.All(IsHidden);
 
-    private IReadOnlyList<MenuItem> ItemsOf(IReadOnlyList<MenuEntry> entries) => [.. entries.Where(entry => !IsHidden(entry)).Select(entry =>
+    private IReadOnlyList<MenuItem> ItemsOf(IReadOnlyList<MenuEntry> entries)
+    {
+        var (items, startsGroup) = (new List<MenuItem>(), false);
+        foreach (var entry in entries)
+        {
+            // The line of a group whose first entry is hidden stands above the next one that is seen.
+            startsGroup |= entry.StartsGroup;
+            if (IsHidden(entry)) continue;
+            items.Add(ItemOf(entry, startsGroup && items.Count > 0));
+            startsGroup = false;
+        }
+        return items;
+    }
+
+    private MenuItem ItemOf(MenuEntry entry, bool starts)
     {
         var state = entry.Command is { } command ? Commands.StateOf(command) : CommandState.CanRun;
         return new MenuItem(entry.Title, entry.Command is { } known ? () => Commands.Run(known.Id) : null)
         {
             Icon = entry.Icon, Keys = entry.Command is null ? null : Keys.Map.Shown(entry.Command.Id), Enabled = state.HasFlag(CommandState.CanRun), Ticked = state.HasFlag(CommandState.Ticked),
-            StartsGroup = entry.StartsGroup, Entries = ItemsOf(entry.Entries), Of = entry.Id,
+            StartsGroup = starts, Entries = ItemsOf(entry.Entries), Of = entry.Id,
         };
-    })];
+    }
 
     /// <summary>What a command's button says when the pointer rests on it, with its keys.</summary>
     public string TipOf(Command command) => Keys.Map.Shown(command.Id) is { } keys ? $"{command.Tip ?? command.Title}  ({keys})" : command.Tip ?? command.Title;
