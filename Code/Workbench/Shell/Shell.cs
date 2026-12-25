@@ -9,6 +9,7 @@ using Fluxion.Workbench.Docking;
 using Fluxion.Workbench.Interface;
 using Fluxion.Workbench.Look;
 using Fluxion.Workbench.Settings;
+using Fluxion.Workbench.Timing;
 using RhiBackend = Fluxion.Rhi.Backend;
 
 namespace Fluxion.Workbench;
@@ -34,6 +35,8 @@ public sealed partial class Shell : IDisposable
     private const int Second = 1000;
 
     private readonly ShellOptions _options;
+    /// <summary>Who takes the time of the window's thread.</summary>
+    public WindowTimes Times { get; } = new();
     private readonly Context? _platform;
     private readonly Window? _window;
     private readonly WindowFrame? _frame;
@@ -69,12 +72,14 @@ public sealed partial class Shell : IDisposable
 
     public Shell(ShellOptions options)
     {
+        using var opening = Times.Of(TimedKind.Window, WindowTimes.Opening);
         _options = options;
         if (options.Offscreen)
         {
             _screenScale = options.Scale > 0 ? options.Scale : 1;
             (_width, _height) = ((uint)(options.Width * _screenScale), (uint)(options.Height * _screenScale));
             _thread = new(() => { });
+            using var device = Times.Of(TimedKind.Window, WindowTimes.Device);
             Graphics = options.Software ? GraphicsDevice.Offscreen(_width, _height) : FirstThatOpens(options.Backends, backend => GraphicsDevice.Offscreen(_width, _height, software: false, backend));
         }
         else
@@ -86,12 +91,13 @@ public sealed partial class Shell : IDisposable
             _frame = new((nint)window.NativeHandle) { IsTitle = IsTitleAt, Resized = ResizedInLoop, PointerLeft = PointerLeft };
             SizeWindow(options.Width, options.Height);
             (_width, _height) = window.FramebufferSize;
+            using var device = Times.Of(TimedKind.Window, WindowTimes.Device);
             Graphics = FirstThatOpens(options.Backends, backend => GraphicsDevice.ForWindow((nint)window.NativeHandle, _width, _height, backend));
         }
         // Plugins are started with work handed to this thread, whichever theirs is.
         SynchronizationContext.SetSynchronizationContext(_thread);
         Running = new(Post, Redraw, () => Now);
-        _surface = new(Graphics, _fonts, Drag);
+        using (Times.Of(TimedKind.Window, WindowTimes.InterfaceDrawing)) _surface = new(Graphics, _fonts, Drag, Times);
         _ui = _surface.Panel;
 
         var basics = Path.Combine(AppContext.BaseDirectory, BasicsFolder);
@@ -100,7 +106,12 @@ public sealed partial class Shell : IDisposable
         var language = known?.GetValueOrDefault(LanguageSetting)?.ToString();
         var choices = options.Plugins.Choices;
         choices = choices with { Off = new HashSet<string>([.. choices.Off, .. IdsIn(known?.GetValueOrDefault(PluginsOffSetting)?.ToString())]) };
-        Plugins = PluginHost.Start(options.Plugins with { Language = language ?? options.Plugins.Language, Choices = choices, Folders = [new(basics, FromSource: false, Ours: true), .. options.Plugins.Folders] });
+        using (Times.Of(TimedKind.Window, WindowTimes.Rows))
+            Plugins = PluginHost.Start(options.Plugins with
+            {
+                Language = language ?? options.Plugins.Language, Choices = choices, Folders = [new(basics, FromSource: false, Ours: true), .. options.Plugins.Folders],
+                Timed = id => new WindowTimes.ForPlugin(Times, id),
+            });
         (_ui.SquareName, _ui.WheelName, _ui.DecimalSign) = (Words["fluxion.shell.square"], Words["fluxion.shell.wheel"], Words["fluxion.shell.decimal"]);
         _ui.ColorNames = PlainColors.ToDictionary(color => color.Code, color => Words["fluxion.shell.color." + color.Name]);
         (_ui.OnWord, _ui.OffWord) = (Words["fluxion.shell.on"], Words["fluxion.shell.off"]);
@@ -109,7 +120,7 @@ public sealed partial class Shell : IDisposable
         Settings.Add(_pluginsOff);
         Settings.Refresh(Plugins.Context, files, Words);
         Looks = new(Plugins.Context, files, Settings);
-        Commands = new(Plugins.Context, () => Words);
+        Commands = new(Plugins.Context, () => Words) { Times = Times };
         OwnLayouts = new(this, InUserFolder(LayoutsFolder));
         Commands.Refresh();
         AddCommands();
@@ -169,8 +180,8 @@ public sealed partial class Shell : IDisposable
     public Func<bool>? Closing { get; set; }
     /// <summary>How many frames were drawn, to see that it sleeps.</summary>
     public long FramesDrawn { get; private set; }
-    /// <summary>The seconds the last frame took to lay out and hand to the graphics card.</summary>
-    public double LastFrameSeconds { get; private set; }
+    /// <summary>The seconds that the last frame took with all that was done for it, without waiting for the screen: <see cref="Times"/> says who took them.</summary>
+    public double LastFrameSeconds => Times.Last()?.Seconds ?? 0;
 
     /// <summary>A number as the language writes it, <c>0,25</c>: for what is drawn outside of a panel.</summary>
     /// <param name="places">How many places behind the sign; as many as it has where it is left out.</param>
@@ -183,11 +194,11 @@ public sealed partial class Shell : IDisposable
 
     /// <summary>Whether another frame would show the same: nothing happened since the last one and nothing moves. A program that
     /// has no window asks it before it saves a picture.</summary>
-    public bool IsStill => !_needsFrame && !_thread.HasWork && _ui.WakeAt > Now;
+    public bool IsStill => !_needsFrame && !_thread.HasWork && WakeAt > Now;
 
     internal PanelUi Ui => _ui;
     /// <summary>Whether something is still to be drawn.</summary>
-    internal bool WantsFrame => _needsFrame || !double.IsPositiveInfinity(_ui.WakeAt);
+    internal bool WantsFrame => _needsFrame || !double.IsPositiveInfinity(WakeAt);
 
     /// <summary>Another panel was gone to, or the one at front closed (<see cref="PanelAtFront"/>).</summary>
     public event Action? FrontChanged;
@@ -248,10 +259,72 @@ public sealed partial class Shell : IDisposable
         while (_platform.Poll(out var happened))
             try { Take(happened); }
             catch (Exception fault) { Failed(fault); }
-        _thread.Work(Failed);
+        DoPosted();
         if (Settings.ReadChanges()) _needsFrame = true;
         if (Now >= _ui.WakeAt) _needsFrame = true;
-        if (_needsFrame && _window is { IsIconified: false }) Frame();
+        if ((_needsFrame || Now >= PicturesAt) && _window is { IsIconified: false }) DrawWanted();
+        else Times.EndFrame(isDrawn: false);
+    }
+
+    /// <summary>The panels with a picture that goes on by itself, and when.</summary>
+    private readonly Dictionary<Panel, double> _pictures = [];
+    private double PicturesAt
+    {
+        get
+        {
+            var first = double.PositiveInfinity;
+            foreach (var at in _pictures.Values) first = Math.Min(first, at);
+            return first;
+        }
+    }
+    /// <summary>When something is to be drawn though nothing happens.</summary>
+    private double WakeAt => Math.Min(_ui.WakeAt, PicturesAt);
+
+    internal void WakePicture(Panel panel, double seconds) => _pictures[panel] = Math.Min(_pictures.GetValueOrDefault(panel, double.PositiveInfinity), Now + seconds);
+
+    private void DrawWanted()
+    {
+        if (_needsFrame || !DrawPictures()) Frame();
+    }
+
+    /// <summary>Draws the pictures that go on by themselves, and the window around them as it is.</summary>
+    /// <returns>False where one of them wants more to be drawn than itself.</returns>
+    private bool DrawPictures()
+    {
+        using (Times.Of(TimedKind.Window, WindowTimes.Window))
+        {
+            var now = Now;
+            foreach (var (panel, at) in _pictures.ToArray())
+            {
+                if (at > now) continue;
+                _pictures.Remove(panel);
+                using var timed = Times.Of(TimedKind.Panel, panel.Tab.Panel);
+                Guarded(panel, static each =>
+                {
+                    each.DrawPicture();
+                    return true;
+                });
+            }
+            if (_needsFrame) return false;
+            Show();
+        }
+        Times.EndFrame(isDrawn: true);
+        return true;
+    }
+
+    /// <summary>Draws what was laid out, and shows it.</summary>
+    private void Show()
+    {
+        using var timed = Times.Of(TimedKind.Window, WindowTimes.Drawing);
+        Graphics.DrawFrame();
+        Times.Waits(Graphics.SecondsToShow);
+        FramesDrawn++;
+    }
+
+    /// <summary>Does what other threads, and waits that are over, handed to the window's.</summary>
+    private void DoPosted()
+    {
+        if (_thread.HasWork) _thread.Work(Failed, Times);
     }
 
     /// <summary>Does what the window does while nobody touches it, for a shell without one: the work that was handed to its
@@ -259,12 +332,16 @@ public sealed partial class Shell : IDisposable
     /// <returns>Whether a frame was drawn.</returns>
     public bool Turn()
     {
-        _thread.Work(Failed);
+        DoPosted();
         if (Settings.ReadChanges()) Redraw();
         // Something said when it is to be drawn again, as a notice that goes.
         if (Now >= _ui.WakeAt) Redraw();
-        if (!_needsFrame) return false;
-        Frame();
+        if (!_needsFrame && Now < PicturesAt)
+        {
+            Times.EndFrame(isDrawn: false);
+            return false;
+        }
+        DrawWanted();
         return true;
     }
 
@@ -274,28 +351,30 @@ public sealed partial class Shell : IDisposable
         if (_thread.HasWork || _isClosing) return 0;
         if (_window is { IsIconified: true }) return -1;
         if (_needsFrame) return 0;
-        return double.IsPositiveInfinity(_ui.WakeAt) ? -1 : Math.Max(0, (int)Math.Ceiling((_ui.WakeAt - Now) * Second));
+        return double.IsPositiveInfinity(WakeAt) ? -1 : Math.Max(0, (int)Math.Ceiling((WakeAt - Now) * Second));
     }
 
     /// <summary>Lays the window out and draws it.</summary>
     public void Frame()
     {
         if (_isLaying || _disposed) return;
-        var began = Stopwatch.GetTimestamp();
-        _needsFrame = false;
-        _thread.Work(Failed);
-        Lay();
-        Graphics.DrawFrame();
-        FramesDrawn++;
-        if (PanelAtFront is var front && front != _toldFront)
+        using (Times.Of(TimedKind.Window, WindowTimes.Window))
         {
-            _toldFront = front;
-            if (FrontChanged is { } told) Safely(told);
+            _needsFrame = false;
+            DoPosted();
+            Lay();
+            Show();
+            if (PanelAtFront is var front && front != _toldFront)
+            {
+                _toldFront = front;
+                if (FrontChanged is { } told) Safely(told);
+            }
+            if (_ui.Raw.Animating()) _ui.Wake(0);
+            if (_layoutChanged && !_ui.PointerDown)
+                using (Times.Of(TimedKind.Window, WindowTimes.Keeping)) SaveLayout();
+            if (_window is { } window) UseCursor(window);
         }
-        LastFrameSeconds = Stopwatch.GetElapsedTime(began).TotalSeconds;
-        if (_ui.Raw.Animating()) _ui.Wake(0);
-        if (_layoutChanged && !_ui.PointerDown) SaveLayout();
-        if (_window is { } window) UseCursor(window);
+        Times.EndFrame(isDrawn: true);
     }
 
     private void Lay()

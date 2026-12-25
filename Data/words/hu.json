@@ -109,5 +109,20 @@
   "shell.color.yellow": "Sárga",
   "shell.color.cyan": "Türkiz",
   "shell.color.magenta": "Bíbor",
-  "shell.one-file": "Ide csak egy fájl fér."
+  "shell.one-file": "Ide csak egy fájl fér.",
+  "time.runtime": "A .NET és a program első lépései",
+  "time.opening": "Az ablak nyitása",
+  "time.device": "A grafikus eszköz",
+  "time.interface": "A felület rajzolása",
+  "time.rows": "Bővítmények keresése és sorba rakása",
+  "time.settings": "Beállítások, kinézet, billentyűk",
+  "time.window": "Maga az ablak",
+  "time.title": "A címsor és menüi",
+  "time.foot": "Az alsó sor",
+  "time.over": "Ami az ablak fölött nyílik",
+  "time.tabs": "A fülek",
+  "time.laying": "A helyek kiszámítása",
+  "time.drawing": "Átadás a grafikus kártyának",
+  "time.events": "Mutató és billentyűk",
+  "time.keeping": "Az elrendezés leírása"
 }

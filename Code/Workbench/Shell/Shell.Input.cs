@@ -5,6 +5,7 @@ using Fluxion.Platform;
 using Fluxion.RendererCore.UI;
 using Fluxion.Workbench.Commands;
 using Fluxion.Workbench.Interface;
+using Fluxion.Workbench.Timing;
 using Event = Fluxion.Platform.Event;
 
 namespace Fluxion.Workbench;
@@ -86,6 +87,7 @@ public sealed partial class Shell
     public void DropFiles(IReadOnlyList<string> files, float x, float y)
     {
         PointerMoved(x, y);
+        using var timed = Times.Of(TimedKind.Window, WindowTimes.Events);
         // A question is answered first.
         if (files.Count == 0 || _dialog is not null) return;
         if (_pending.Pressed || _pending.Released || _pending.RightPressed) Lay();
@@ -117,14 +119,16 @@ public sealed partial class Shell
     public void PointerMoved(float x, float y)
     {
         if (_pointer == new Vector2(x, y)) return;
+        using var timed = Times.Of(TimedKind.Window, WindowTimes.Events);
         _pointer = new(x, y);
-        _ui.Raw.SetPointer(x, y, _leftDown);
-        Tell(new(PanelInputKind.Moved, _pointer / Scale, Held));
-        Redraw();
+        var isPulling = _leftDown || _pressedPanel is not null || Drag.Payload is not null;
+        var isOther = _ui.MovePointer(_pointer, _leftDown);
+        if (Tell(new(PanelInputKind.Moved, _pointer / Scale, Held)) | isOther | isPulling) Redraw();
     }
 
     public void PointerButton(MouseButton button, bool down, Mods held = Mods.None, bool isDouble = false)
     {
+        using var timed = Times.Of(TimedKind.Window, WindowTimes.Events);
         // One frame answers one press or one release: the one before it is answered first.
         if (_pending.Pressed || _pending.Released || _pending.RightPressed) Lay();
         if (AsksWhatIsThis(button, down, held)) return;
@@ -162,6 +166,7 @@ public sealed partial class Shell
     /// <param name="y">The notches up.</param>
     public void Wheel(float x, float y, Mods held = Mods.None)
     {
+        using var timed = Times.Of(TimedKind.Window, WindowTimes.Events);
         Redraw();
         if (Tell(new(PanelInputKind.Wheel, _pointer / Scale, held, Wheel: new(x, y)))) return;
         var notch = WheelRows * _ui.Shades.RowHeight * Scale;
@@ -171,6 +176,7 @@ public sealed partial class Shell
 
     public void KeyTurned(Key key, KeyAction action, Mods held = Mods.None)
     {
+        using var timed = Times.Of(TimedKind.Window, WindowTimes.Events);
         _dropsLetter = false;
         if (action == KeyAction.Release)
         {
@@ -232,6 +238,7 @@ public sealed partial class Shell
     public void Typed(string letter)
     {
         if (_dropsLetter || letter.Length == 0 || char.IsControl(letter[0])) return;
+        using var timed = Times.Of(TimedKind.Window, WindowTimes.Events);
         Redraw();
         if (_ui.IsMenuOpen) _ui.MenuLetter(letter);
         else if (_ui.IsTyping) _ui.Raw.TypeText(Encoding.UTF8.GetBytes(letter));
@@ -332,6 +339,7 @@ public sealed partial class Shell
     {
         var panel = _pressedPanel ?? PanelAtPointer();
         if (panel is null) return false;
+        using var timed = Times.Of(TimedKind.Panel, panel.Tab.Panel);
         var taken = Guarded(panel, each => each.Handle(input));
         if (input.Kind == PanelInputKind.Pressed && taken) _pressedPanel = panel;
         return taken;
