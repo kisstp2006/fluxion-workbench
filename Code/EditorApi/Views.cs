@@ -303,6 +303,11 @@ public abstract class ViewTool : IDisposable
     /// <returns>Whether it was for the tool: else the handles get it, and then picking.</returns>
     public abstract bool Handle(IView view, in ViewPointer pointer);
 
+    /// <summary>What of the tool is under the pointer while no button is down: what is over the scene is drawn again when it is another than
+    /// before. A tool that draws where the pointer is leaves it at that, the place itself; one that lights up what the pointer is on
+    /// gives that part.</summary>
+    public virtual object? Pointed(in ViewPointer pointer) => pointer.At;
+
     /// <summary>Puts back what an unfinished drag did, on Esc.</summary>
     /// <returns>False where there was none.</returns>
     public virtual bool Cancel(IView view) => false;

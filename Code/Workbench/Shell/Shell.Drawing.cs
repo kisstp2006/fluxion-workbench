@@ -5,6 +5,7 @@ using Fluxion.Plugins.Kernel;
 using Fluxion.RendererCore.UI;
 using Fluxion.Workbench.Commands;
 using Fluxion.Workbench.Interface;
+using Fluxion.Workbench.Timing;
 using Command = Fluxion.Workbench.Commands.Command;
 
 namespace Fluxion.Workbench;
@@ -33,12 +34,14 @@ public sealed partial class Shell
     /// <summary>All of the window.</summary>
     private void Draw(PanelUi ui)
     {
+        _pictures.Clear();
         using (ui.Opened(new Declaration { Direction = Direction.TopToBottom, Width = Sizing.Grow(), Height = Sizing.Grow() }))
         {
-            DrawTitle(ui);
+            using (Times.Of(TimedKind.Window, WindowTimes.Title)) DrawTitle(ui);
             DrawDocks(ui);
-            DrawStatus(ui);
+            using (Times.Of(TimedKind.Window, WindowTimes.Foot)) DrawStatus(ui);
         }
+        using var over = Times.Of(TimedKind.Window, WindowTimes.Over);
         // What these show and do is others': where it throws, what it had opened is closed, and it is told.
         Part(DrawQuickList);
         Part(DrawDialog);
