@@ -395,6 +395,8 @@ public sealed partial class Shell : IDisposable
         return double.IsPositiveInfinity(WakeAt) ? -1 : Math.Max(0, (int)Math.Ceiling((WakeAt - Now) * Second));
     }
 
+    private bool _isLoadedAhead;
+
     /// <summary>Lays the window out and draws it.</summary>
     public void Frame()
     {
@@ -416,6 +418,10 @@ public sealed partial class Shell : IDisposable
             if (_window is { } window) UseCursor(window);
         }
         Times.EndFrame(isDrawn: true);
+        if (_isLoadedAhead) return;
+        // The window is seen first, and does not wait for what is asked for later.
+        _isLoadedAhead = true;
+        _ = Plugins.LoadAhead();
     }
 
     private void Lay()
