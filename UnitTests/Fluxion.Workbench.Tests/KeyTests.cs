@@ -51,6 +51,7 @@ static class KeyTests
         SameActs();
         Hints();
         Walks();
+        Letters();
     }
 
     /// <summary>What is the same act in another place has the keys that the chosen set gives the first, unless the set names it.</summary>
@@ -91,5 +92,34 @@ static class KeyTests
         Check.Same(ListWalk.To(Key.Right, 3, 10), null);
         Check.Same(ListWalk.To(Key.Up, 1, 10, first: 1), 1);
         Check.Same(ListWalk.To(Key.Down, 0, 0), null);
+    }
+
+    private static void Letters()
+    {
+        var clock = new Clock();
+        var walk = new LetterWalk(clock);
+        string[] names = ["The list", "apple", "Bread", "beer", "beet root", "Cider"];
+        int? Type(string letter, int at) => walk.To(letter, at, names.Length, index => names[index], first: 1);
+
+        Check.Same(Type("b", 1), 2);
+        Check.Same(Type("e", 2), 3, "two letters are a longer beginning");
+        clock.Now += LetterWalk.Forgets;
+        Check.Same(Type("b", 3), 4, "after a while it is a new one, that goes on from where one is");
+        Check.Same(Type("b", 4), 2, "the same again goes round");
+        clock.Now += LetterWalk.Forgets;
+        Check.Same(Type("T", 1), null, "what is above the first is not gone to");
+        clock.Now += LetterWalk.Forgets;
+        foreach (var letter in (string[])["b", "e", "e", "t", " "]) Check.Same(Type(letter, 3), letter is "e" ? 3 : 4, letter);
+        clock.Now += LetterWalk.Forgets;
+        Check.Same(Type(" ", 1), null);
+        Check.Same(Type("a", -1), 1);
+        Check.Same(new LetterWalk(clock).To("a", 0, 0, index => names[index]), null);
+    }
+
+    private sealed class Clock : TimeProvider
+    {
+        public TimeSpan Now { get; set; }
+        public override long TimestampFrequency => TimeSpan.TicksPerSecond;
+        public override long GetTimestamp() => Now.Ticks;
     }
 }

@@ -26,6 +26,10 @@ public interface IProject
     /// <summary>Closes it and goes back to the start page, after the same question.</summary>
     Task<bool> Close();
 
+    /// <summary>Whether its game has a plugin of the engine. One whose file names none is from before they were named, and has all.</summary>
+    /// <param name="plugin">Its id, <c>Renderer3D</c>.</param>
+    bool Has(string plugin) => IsOpen && (!File.NamesPlugins || File.EnabledPlugins.Contains(plugin));
+
     /// <summary>Whether its game has a plugin of the engine, or can have it at once: one that began with nothing takes what is first used.</summary>
     /// <param name="plugin">Its id, <c>Renderer3D</c>.</param>
     bool Offers(string plugin) => !IsOpen || File.EnabledPlugins is { Count: 0 } || File.EnabledPlugins.Contains(plugin);
@@ -33,7 +37,7 @@ public interface IProject
     /// <summary>Has the game use a plugin of the engine, with those that it needs: they are written into the project's files, which the
     /// person is told and can take back. It is done at once where the game has it.</summary>
     /// <returns>False where it could not be, which the person was told.</returns>
-    Task<bool> TurnOn(string plugin) => Task.FromResult(File.EnabledPlugins.Contains(plugin));
+    Task<bool> TurnOn(string plugin) => Task.FromResult(Has(plugin));
 
     /// <summary>The plugin of the engine that a component or a script of the engine is of, where the game does not have it: it is turned on before the first
     /// one is added.</summary>

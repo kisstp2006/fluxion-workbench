@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 using System.Text;
+using System.Text.Json.Nodes;
 using Fluxion.Core.Scenes;
 using Fluxion.Core.World;
 using Fluxion.Ecs;
@@ -127,6 +128,7 @@ static class FieldTests
 
         var inner = new FieldRow(scene, both, "Lamp", Field("inner", FieldShape.Group, "{}", null, Field("size", FieldShape.Number, "1"))).Inner().Single();
         Check.Same(inner.ValueOn(new(One)) + inner.ValueOn(new(Two)), "12");
+        TakesItsOwnKind(scene, both);
         ChangesNumbersOfVectors(scene, both);
         ChangesLists(scene, both);
         KeepsColours(scene, both);
@@ -134,6 +136,20 @@ static class FieldTests
         BeginsItems(scene, both);
         while (scene.Undo()) { }
         Check.Same(Encoding.UTF8.GetString(scene.File.ToBytes()), Text);
+    }
+
+    /// <summary>What is on the clipboard may be anything: a field is offered only what it can hold.</summary>
+    private static void TakesItsOwnKind(Scene_ scene, Guid[] both)
+    {
+        (FieldShape Shape, string Taken)[] kinds = [(FieldShape.Switch, "true"), (FieldShape.Whole, "3"), (FieldShape.Number, "2.5"), (FieldShape.Text, "\"a\""), (FieldShape.Vector, "{\"x\":1}"), (FieldShape.List, "[1]"), (FieldShape.Group, "{}")];
+        foreach (var (shape, own) in kinds)
+        {
+            var row = new FieldRow(scene, both, "Lamp", Field("any", shape, own));
+            Check.True(row.Takes(JsonNode.Parse(own)) && !row.Takes(null), shape.ToString());
+            Check.Same(row.Takes(JsonNode.Parse("true")), shape == FieldShape.Switch, shape.ToString());
+            Check.Same(row.Takes(JsonNode.Parse("\"a\"")), shape == FieldShape.Text, shape.ToString());
+        }
+        Check.True(new FieldRow(scene, both, "Lamp", Field("picture", FieldShape.Asset, "null")).Takes(null), "an asset may be none");
     }
 
     private static void InStep(Scene_ scene, Action<ISceneEdit> act)

@@ -53,21 +53,9 @@ public static class SceneActions
         var file = scene.File;
         var topmost = InOrder(file, scene.Selection.Topmost(file));
         if (topmost.Count == 0) return;
-        var parents = topmost.Select(key => file.Find(key)!.Parent).ToArray();
-        var sizes = new List<int>();
-        var list = ListOf(file, topmost, sizes);
         using var edit = scene.Edit(stepName);
-        // All are added at once, so that what one says of another is known, and then stand where they belong.
-        var added = edit.Add(list, parents[0], topmost[0]);
-        if (added.Count == 0) return;
-        var copies = new List<Guid>();
-        var at = 0;
-        foreach (var size in sizes)
-        {
-            copies.Add(added[at]);
-            at += size;
-        }
-        for (var index = 0; index < copies.Count; index++) edit.Move(copies[index], parents[index], topmost[index]);
+        Guid[] copies = [.. edit.Copy(topmost).Select(copied => copied.Copy)];
+        if (copies.Length == 0) return;
         edit.GiveFreeNames(file, copies);
         edit.Commit();
         scene.Selection.Set(copies);
@@ -226,8 +214,7 @@ public static class SceneActions
 
     // ---- The text
 
-    /// <param name="sizes">Is given how many each brings.</param>
-    private static string ListOf(SceneFile file, IReadOnlyList<Guid> topmost, List<int>? sizes = null)
+    private static string ListOf(SceneFile file, IReadOnlyList<Guid> topmost)
     {
         var children = file.Entities.ToLookup(entity => entity.Parent);
         var texts = new List<string>();
@@ -236,12 +223,7 @@ public static class SceneActions
             texts.Add(TextOf(entity, isTop));
             foreach (var child in children[entity.Key]) Take(child, false);
         }
-        foreach (var key in topmost)
-        {
-            var before = texts.Count;
-            Take(file.Find(key)!, true);
-            sizes?.Add(texts.Count - before);
-        }
+        foreach (var key in topmost) Take(file.Find(key)!, true);
         return "[\n" + LessIndent + string.Join(",\n" + LessIndent, texts) + "\n  ]";
     }
 

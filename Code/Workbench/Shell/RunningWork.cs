@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
+using System.Runtime.ExceptionServices;
 using Fluxion.Plugins.Kernel;
 
 namespace Fluxion.Workbench;
@@ -48,7 +49,8 @@ public sealed class RunningWork
     public event Action? Changed;
 
     /// <summary>Runs work beside the window as <see cref="IEditorContext.Run"/> does, for as long as the plugin is there, and lists it until
-    /// it ends. Called on the window's thread; how far it is may be told from any.</summary>
+    /// it ends. Called on the window's thread; how far it is may be told from any. What the disk refuses is no fault of the plugin, which stays: it is
+    /// thrown to whoever waits for the work.</summary>
     /// <returns>Ends as the work does: cancelled where the person stopped it.</returns>
     public async Task Run(IEditorContext editor, string title, Func<IProgress<WorkProgress>, CancellationToken, Task> work)
     {
@@ -57,13 +59,16 @@ public sealed class RunningWork
         var item = new WorkItem(title, stop, _now());
         _all.Add(item);
         Tell();
+        ExceptionDispatchInfo? refused = null;
         try
         {
             await editor.Run(title, async ends =>
             {
                 using var both = CancellationTokenSource.CreateLinkedTokenSource(ends, stop.Token);
-                await work(new Teller(this, item), both.Token);
+                try { await work(new Teller(this, item), both.Token); }
+                catch (Exception fault) when (fault is IOException or UnauthorizedAccessException) { refused = ExceptionDispatchInfo.Capture(fault); }
             });
+            refused?.Throw();
         }
         finally
         {

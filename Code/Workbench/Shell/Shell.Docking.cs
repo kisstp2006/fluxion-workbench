@@ -62,6 +62,7 @@ public sealed partial class Shell
         var row = Editor.FindRow(panel);
         var tab = Layout.Open(PanelPlace(panel), row?.Choice("home", DockHome.Middle) ?? DockHome.Middle, another && row?.Yes("several") == true);
         if (state is not null) tab.State = state;
+        _besideOthers.Remove(tab);
         MakeSeen(tab);
         var made = PanelOf(tab).Panel;
         _focused = made ?? _focused;
@@ -76,6 +77,7 @@ public sealed partial class Shell
         KeepState(open?.Panel);
         _closed.Push((tab.Panel, tab.State));
         Layout.Close(tab);
+        _besideOthers.Remove(tab);
         if (_panels.Remove(tab, out open)) Dispose(open);
     }
 
@@ -227,7 +229,7 @@ public sealed partial class Shell
 
     private void DrawStack(PanelUi ui, DockStack stack, PixelBox box)
     {
-        var hidesTabs = stack.Tabs.Count == 0 || stack.HidesOneTab && stack.Tabs.Count == 1 && stack != _whole;
+        var hidesTabs = stack.Tabs.Count == 0 || stack.HidesOneTab && stack.Tabs.Count == 1 && stack != StackAlone;
         var round = ui.Shades.Round;
         using var all = ui.Opened(new Declaration { Direction = Direction.TopToBottom, Width = Pixels(box.Width), Height = Pixels(box.Height) });
         if (!hidesTabs)
@@ -373,7 +375,7 @@ public sealed partial class Shell
             }
             if (isShort) ui.TipOf(number, title);
         }
-        if (stack == _whole) DrawWayBack(ui);
+        if (stack == StackAlone) DrawWayBack(ui);
     }
 
     private string IconOf(DockTab tab, PluginRow? row) => row?.Icon ?? (_ownPanels.TryGetValue(tab.Panel, out var own) ? own.Icon : _offIcons.GetValueOrDefault(tab.Panel) ?? Icons.QuestionCircle);
@@ -408,7 +410,7 @@ public sealed partial class Shell
         {
             foreach (var other in tab.Stack.Tabs.Where(each => each != tab).ToArray()) CloseTab(other);
         }) { Enabled = tab.Stack.Tabs.Count > 1 },
-        new(Words[FullWindowCommand + ".title"], () => SwitchWhole(tab.Stack)) { Icon = Icons.Maximise, Keys = Keys.Map.Shown(FullWindowCommand), Ticked = _whole is not null, StartsGroup = true },
+        new(Words[FullWindowCommand + ".title"], () => SwitchWhole(tab.Stack)) { Icon = Icons.Maximise, Keys = Keys.Map.Shown(FullWindowCommand), Ticked = StackAlone is not null, StartsGroup = true },
         .. Editor.FindRow(tab.Panel)?.Yes("several") == true
             ? (ReadOnlySpan<MenuItem>)[new(Words["fluxion.shell.another"], () => Open(tab.Panel, another: true)) { StartsGroup = true, Icon = Icons.Plus }] : [],
     ];

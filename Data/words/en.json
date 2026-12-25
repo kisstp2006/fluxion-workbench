@@ -136,6 +136,7 @@
   "shell.changed-outside.take-theirs": "Load what is in the file",
   "shell.changed-outside.save-over": "Save over it",
   "shell.changed-outside.not-now": "Not now",
+  "shell.changed-outside.step": "The file was changed",
   "shell.changed-outside.not-read": "{name} cannot be read as another program left it: {why}",
   "shell.one-file": "Only one file fits here.",
   "time.runtime": ".NET and the program's first steps",

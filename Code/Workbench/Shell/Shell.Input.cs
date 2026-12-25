@@ -109,11 +109,26 @@ public sealed partial class Shell
         get => _platform?.ClipboardText ?? _clipboard;
         set
         {
-            if (_platform is null) _clipboard = value;
+            if (_platform is null) (_clipboard, _clipboardFiles) = (value, []);
             else _platform.ClipboardText = value;
         }
     }
     private string _clipboard = "";
+
+    /// <summary>The files and folders on it, each whole, as they are copied in a window of files. Others that take no files are given their paths.</summary>
+    public IReadOnlyList<string> ClipboardFiles
+    {
+        get => _window is null ? _clipboardFiles : FilesOnClipboard.Read();
+        set
+        {
+            if (_window is not { } window) (_clipboard, _clipboardFiles) = (string.Join('\n', value), value);
+            else if (!FilesOnClipboard.Write((nint)window.NativeHandle, value)) Clipboard = string.Join('\n', value);
+        }
+    }
+    private IReadOnlyList<string> _clipboardFiles = [];
+
+    /// <summary>Whether there are any, which costs next to nothing to ask.</summary>
+    public bool HasClipboardFiles => _window is null ? _clipboardFiles.Count > 0 : FilesOnClipboard.AreThere;
 
     // ---- What the window tells of. Tests and what drives the program from outside make it up. Places are in pixels.
 

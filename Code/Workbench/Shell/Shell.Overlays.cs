@@ -155,7 +155,7 @@ public sealed partial class Shell
         {
             if (_closed.TryPop(out var last)) Open(last.Panel, another: true, last.State);
         });
-        Add(FullWindowCommand, "F11", () => SwitchWhole(PanelAtFront?.Tab.Stack), Icons.Maximise, () => CommandState.CanRun | (_whole is null ? 0 : CommandState.Ticked));
+        Add(FullWindowCommand, "F11", () => SwitchWhole(PanelAtFront?.Tab.Stack), Icons.Maximise, () => CommandState.CanRun | (StackAlone is null ? 0 : CommandState.Ticked));
         Add(WhatIsThisCommand, "Ctrl+Alt+LeftClick", () => _asksNext = true, Icons.QuestionCircle);
         Add(MenuBarCommand, "F10", () => _barStep = 1);
         Add(ExitCommand, null, Close, Icons.ExitRight);

@@ -144,7 +144,12 @@ static class TextTests
         paper.Save();
         var other = First.Replace("walk", "run");
         File.WriteAllText(paper.Path, other);
-        Check.True(!paper.FollowDisk() && !paper.IsChanged && paper[TextDocument<JsonText>.Own] == other && paper.Done.Count == 0);
+        Check.True(!paper.FollowDisk() && !paper.IsChanged && paper[TextDocument<JsonText>.Own] == other && paper.Done.Count == 4);
+        // What the other did is a step, below which are those of before.
+        Check.True(paper.Undo() && paper.IsChanged && paper[TextDocument<JsonText>.Own]!.Contains("8") && paper[TextDocument<JsonText>.Own]!.Contains("walk"), "it is taken back");
+        Check.True(paper.Undo() && paper[Beside] is null && paper.Undo() && paper[TextDocument<JsonText>.Own]!.Contains("9"), "and so is what was done before it");
+        while (paper.Redo()) { }
+        Check.True(!paper.IsChanged && paper[TextDocument<JsonText>.Own] == other, "done again it is what is in the file");
         paper.Give("cut", "5", part: Beside);
         File.WriteAllText(Path.Combine(folder, "paper.beside"), "{ \"cut\": 4, \"by\": \"other\" }");
         Check.True(!paper.FollowDisk() && paper[Beside] == "{ \"cut\": 5, \"by\": \"other\" }", "both changes are in it");
@@ -244,7 +249,8 @@ static class TextTests
         other.Give("cut", "4", part: Beside);
         File.WriteAllText(other.Path, theirs);
         other.FollowDisk();
-        Check.True(!other.IsChanged && other[TextDocument<JsonText>.Own] == theirs && other[Beside] is null && other.Done.Count == 0);
+        Check.True(!other.IsChanged && other[TextDocument<JsonText>.Own] == theirs && other[Beside] is null);
+        Check.True(other.Undo() && other[TextDocument<JsonText>.Own]!.Contains("9") && other[Beside]!.Contains("4") && other.Redo() && !other.IsChanged, "what was given up can still be had");
         // One that cannot be read takes nothing from what is here.
         other.Give("speed", "9");
         File.WriteAllText(other.Path, "<<<<<<< half");

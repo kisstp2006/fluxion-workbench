@@ -11,6 +11,26 @@ static class ShellTests
 {
     private const string First = "test.first", Second = "test.second";
 
+    /// <summary>Draws a picture as large as it found its room to be.</summary>
+    private sealed class PicturePanel : Panel
+    {
+        public const string Id = "test.picture";
+        public Vector2 Seen;
+
+        public override void Draw(PanelUi ui)
+        {
+            using var room = ui.DropArea("room");
+            if (ui.BoxOf("room") is not { Width: > 1, Height: > 1 } box)
+            {
+                ui.Again();
+                return;
+            }
+            if (Seen != new Vector2(box.Width, box.Height)) ui.Again();
+            Seen = new(box.Width, box.Height);
+            using (ui.Row(box.Height, width: box.Width)) { }
+        }
+    }
+
     private sealed class TestPanel : Panel
     {
         public string Words = "old";
@@ -66,6 +86,7 @@ static class ShellTests
         var panel = new TestPanel();
         shell.AddPanel(First, "Cube", () => panel);
         shell.AddPanel(Second, "Globe", () => new TestPanel());
+        shell.AddPanel(PicturePanel.Id, "Image", () => new PicturePanel());
         var layout = new DockLayout();
         layout.Open(First);
         layout.Open(Second);
@@ -172,7 +193,7 @@ static class ShellTests
         shell.Running.All[0].Stop();
         Check.True(SpinWait.SpinUntil(() => { shell.Turn(); return shell.Running.All.Count == 0; }, 1000) && works.IsCanceled);
         var fails = shell.Editor.Run("Fails", (_, _) => throw new IOException("on purpose"));
-        Check.True(SpinWait.SpinUntil(() => { shell.Turn(); return shell.Running.All.Count == 0; }, 1000) && fails.Exception?.InnerException is IOException);
+        Check.True(SpinWait.SpinUntil(() => { shell.Turn(); return shell.Running.All.Count == 0; }, 1000) && fails.Exception?.InnerException is IOException && !shell.Plugins.Problems.Any(), "what the disk refuses is no fault of the plugin");
 
         // A question waits for its answer; Escape is none.
         var answer = shell.Ask(new("Sure?", null, "No", "Yes"));
@@ -200,6 +221,7 @@ static class ShellTests
         WholeWindow();
         FindsAmongMany();
         SaysWhatItIs();
+        CopiesFiles();
         PutsASettingBack();
 
         // The right button on a setting gives it back what it was before it was chosen.
@@ -278,6 +300,19 @@ static class ShellTests
             Check.Same(shell.Clipboard, First);
         }
 
+        // Files are copied as others copy them, and their paths are text for what takes no files. The system reads what it is handed.
+        void CopiesFiles()
+        {
+            string[] paths = [@"C:\Pictures\tree.png", @"C:\Képek\nagy fa"];
+            shell.ClipboardFiles = paths;
+            Check.True(shell.HasClipboardFiles && shell.ClipboardFiles.SequenceEqual(paths) && shell.Clipboard == string.Join('\n', paths));
+            shell.Clipboard = "words";
+            Check.True(!shell.HasClipboardFiles && shell.ClipboardFiles.Count == 0);
+            var handed = FilesOnClipboard.MemoryOf(paths);
+            try { Check.Same(string.Join('|', FilesOnClipboard.PathsIn(handed)), string.Join('|', paths)); }
+            finally { FilesOnClipboard.Free(handed); }
+        }
+
         // A menu is gone through with the keys, which are for it alone while it is open.
         void MenusByKeys()
         {
@@ -348,6 +383,38 @@ static class ShellTests
             shell.Frame();
             shell.Frame();
             Check.True(shell.Ui.BoxOf("panel." + First) is not null, "a panel elsewhere is gone to");
+
+            // The only page of its stack stays when another panel is opened, and stands beside it; F11 gives it the window again, and takes it.
+            shell.CloseTab(shell.Layout.Find(Second)!);
+            shell.ShowSettings("");
+            shell.Open(First);
+            shell.Frame();
+            shell.Frame();
+            Check.True(shell.Ui.BoxOf("panel." + First) is not null && shell.Ui.BoxOf("panel." + Pages.SettingsPanel.Id) is not null, "a page that is alone stands beside the others");
+            shell.Open(Pages.SettingsPanel.Id);
+            shell.Frame();
+            shell.Frame();
+            Check.True(shell.Ui.BoxOf("panel." + First) is null, "opened again it has the window");
+            Key(Fluxion.Platform.Key.F11);
+            shell.Frame();
+            Check.True(shell.Ui.BoxOf("panel." + First) is not null, "and gives it back");
+            Key(Fluxion.Platform.Key.F11);
+            shell.Frame();
+            shell.Frame();
+            Check.True(shell.Ui.BoxOf("panel." + First) is null, "and takes it again");
+
+            // What is drawn as large as it finds its room is smaller again when the room is.
+            var picture = (PicturePanel)shell.Open(PicturePanel.Id)!;
+            for (var frame = 0; frame < 3; frame++) shell.Frame();
+            var small = picture.Seen;
+            Key(Fluxion.Platform.Key.F11);
+            for (var frame = 0; frame < 3; frame++) shell.Frame();
+            Check.True(picture.Seen.X > small.X * 1.2f, "a picture is larger in the whole window");
+            Key(Fluxion.Platform.Key.F11);
+            for (var frame = 0; frame < 3; frame++) shell.Frame();
+            Check.Same(picture.Seen, small, "and as small as it was without it");
+            shell.CloseTab(shell.Layout.Find(PicturePanel.Id)!);
+            shell.CloseTab(shell.Layout.Find(Pages.SettingsPanel.Id)!);
         }
 
         void Click(string id, Vector2 beside = default)

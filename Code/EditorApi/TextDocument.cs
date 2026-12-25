@@ -14,6 +14,7 @@ public sealed record TextHome(string OwnFolder)
     {
         Versions = new(project.OwnFolder, shell.Settings);
         AskOfOther = (name, isSaving) => ChangedOutside.Ask(shell, name, isSaving);
+        OthersStep = shell.Words["fluxion.shell.changed-outside.step"];
         CannotRead = (name, why) => shell.Notify(shell.Words.Say("fluxion.shell.changed-outside.not-read", ("name", name), ("why", why)), Workbench.NoticeKind.Fault);
     }
 
@@ -24,6 +25,8 @@ public sealed record TextHome(string OwnFolder)
     /// <summary>Asks what is to be of a file that another program changed as well, by the name of its document and whether it is to be saved now.
     /// Without anybody to ask nothing is written over.</summary>
     public Func<string, bool, Task<OtherChange>> AskOfOther { get; init; } = static (_, _) => Task.FromResult(OtherChange.NotNow);
+    /// <summary>What the step is called by which a document took what another program wrote.</summary>
+    public string OthersStep { get; init; } = "The file was changed";
     /// <summary>Says that what another program wrote cannot be read, and why, by the name of its document.</summary>
     public Action<string, string> CannotRead { get; init; } = static (_, _) => { };
     /// <summary>What was not saved is kept so long after the last change.</summary>
@@ -231,11 +234,15 @@ public abstract class TextDocument<TText> : IDocument, IGoesBack, IDisposable wh
         _done.RemoveRange(0, _done.Count - kept);
     }
 
-    protected void ForgetSteps()
+    /// <summary>What somebody else wrote is a step as others are, so that what was done here before can still be taken back. It is saved already.</summary>
+    /// <param name="sides">What is another by now, with what it was before.</param>
+    private void AddStepOfOthers(IReadOnlyList<Side> sides)
     {
-        _done.Clear();
+        if (sides.Count == 0) return;
+        _done.Add(new(Home.OthersStep, sides));
         _undone.Clear();
         _goesOn = null;
+        DropOldest();
     }
 
     public bool Undo() => Move(_done, _undone, -1, side => (side.Before, side.Now));
@@ -329,8 +336,8 @@ public abstract class TextDocument<TText> : IDocument, IGoesBack, IDisposable wh
         EndOpenEdit();
         // Read before anything is given up: one that is broken leaves all as it is.
         var read = ChangedParts.Select(part => (Part: part, Text: FromDisk(part))).ToArray();
+        AddStepOfOthers([.. read.Select(part => new Side(part.Part, TextOf(part.Part), part.Text))]);
         foreach (var (part, text) in read) _parts[part] = new(text, text);
-        ForgetSteps();
         _sinceSaved = 0;
         Tell();
     }
@@ -381,7 +388,7 @@ public abstract class TextDocument<TText> : IDocument, IGoesBack, IDisposable wh
     /// <returns>Whether somebody else changed the same as is changed here, so that the person is asked which of the two it is to be.</returns>
     public bool FollowDisk(IReadOnlyCollection<Guid>? which = null)
     {
-        var (isOther, isOurs, areStepsOver) = (false, false, false);
+        var (isOther, isOurs, others) = (false, false, new List<Side>());
         foreach (var part in _parts.Keys.Where(part => which?.Contains(part) != false).ToArray())
         {
             var known = _parts[part];
@@ -400,12 +407,11 @@ public abstract class TextDocument<TText> : IDocument, IGoesBack, IDisposable wh
             if (!TryRead(part, disk, FileOf(part)!, out var text)) continue;
             isOther = true;
             var isChanged = !IsSame(known.Saved, known.Now);
-            areStepsOver |= !Merges(part) && !isChanged && _done.Concat(_undone).Any(step => TryBefore(step, part, out _));
+            if (!Merges(part) && !isChanged) others.Add(new(part, known.Now, text));
             isOurs |= isChanged && !Merges(part) && !IsSame(text, known.Now);
             _parts[part] = new(text, !isChanged ? text : Merges(part) ? Merge(text, known.Saved, known.Now, FileOf(part)!) : known.Now, IsUndecided: isChanged && !Merges(part) && !IsSame(text, known.Now));
         }
-        // The steps are of a text that is no more.
-        if (areStepsOver) ForgetSteps();
+        AddStepOfOthers(others);
         Follow();
         // Files may have moved, too, and what is kept says where they are.
         if (IsChanged) KeepSoon();

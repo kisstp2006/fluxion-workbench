@@ -13,6 +13,8 @@ public sealed partial class Shell
 
     /// <summary>The stack that was given the whole window.</summary>
     private DockStack? _whole;
+    /// <summary>The pages made for the whole window that a person has beside the other panels all the same.</summary>
+    private readonly HashSet<DockTab> _besideOthers = [];
 
     /// <summary>The stack that is drawn alone; null while all are.</summary>
     private DockStack? StackAlone
@@ -20,10 +22,11 @@ public sealed partial class Shell
         get
         {
             if (_whole is not null && !(_whole.Tabs.Count > 0 && Layout.Stacks.Contains(_whole))) _whole = null;
-            return _whole ?? Layout.Stacks.FirstOrDefault(stack => stack.Active is { } tab && FillsWindow(tab.Panel));
+            return _whole ?? Layout.Stacks.FirstOrDefault(stack => stack.Active is { } tab && Fills(tab));
         }
     }
 
+    private bool Fills(DockTab tab) => FillsWindow(tab.Panel) && !_besideOthers.Contains(tab);
     private bool FillsWindow(string panel) => _ownPanels.TryGetValue(panel, out var own) ? own.FillsWindow : Editor.FindRow(panel)?.Yes("fillsWindow") == true;
 
     /// <summary>Whether what stands in the window is a page before anything is open, so that the title offers nothing.</summary>
@@ -32,7 +35,12 @@ public sealed partial class Shell
     /// <summary>Gives a stack the whole window, or all stacks their places again.</summary>
     private void SwitchWhole(DockStack? stack)
     {
-        _whole = _whole is null ? stack : null;
+        if (StackAlone is { } alone)
+        {
+            _whole = null;
+            if (alone.Active is { } page && Fills(page)) _besideOthers.Add(page);
+        }
+        else if (stack?.Active is not { } page || !_besideOthers.Remove(page)) _whole = stack;
         (_divider, _arrangementIsOld) = (null, true);
         Redraw();
     }
@@ -42,17 +50,17 @@ public sealed partial class Shell
     {
         if (StackAlone is not { } alone || alone == tab.Stack) return;
         _whole = null;
-        if (alone.Active is not { } page || !FillsWindow(page.Panel)) return;
-        if (alone.Tabs.FirstOrDefault(other => !FillsWindow(other.Panel)) is { } other) Layout.Activate(other);
-        else CloseTab(page);
+        if (alone.Active is not { } page || !Fills(page)) return;
+        if (alone.Tabs.FirstOrDefault(other => !Fills(other)) is { } other) Layout.Activate(other);
+        else _besideOthers.Add(page);
     }
 
-    /// <summary>At the end of the tabs of a stack that was given the window: the way back.</summary>
+    /// <summary>At the end of the tabs of a stack that has the window: the way back.</summary>
     private void DrawWayBack(PanelUi ui)
     {
         ui.Spring();
         var tip = Commands.Find(FullWindowCommand) is { } command ? TipOf(command) : null;
         using (ui.Row(ui.Shades.TabHeight, padding: 8, grow: false))
-            if (ui.Mark("whole.back", Icons.Minimise, ui.Shades.Accent, tip)) SwitchWhole(null);
+            if (ui.Mark("whole.back", Icons.Minimise, ui.Shades.Accent, tip)) SwitchWhole(StackAlone);
     }
 }

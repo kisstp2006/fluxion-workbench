@@ -109,6 +109,28 @@ public interface IFieldEdits
     void EndIfDone(PanelUi ui) { }
 }
 
+/// <summary>Draws fields as lines, the same wherever fields are shown: the name, a dot where the value is not the usual one, the value, and a menu that puts
+/// it back, copies and pastes it. Service.</summary>
+public interface IFieldLines
+{
+    void Draw(PanelUi ui, FieldRow row, FieldLine line = default);
+
+    /// <summary>Gives a line that was drawn otherwise, by <see cref="PanelUi.Field"/>, what each has: to be called right behind it.</summary>
+    /// <param name="line">What the line was called in its panel.</param>
+    /// <param name="title">What the field is called in the names of steps; by its own title where it is left out.</param>
+    void Offer(PanelUi ui, FieldRow row, string line, string? title = null);
+}
+
+/// <summary>What is otherwise in one line of a field.</summary>
+/// <param name="Title">What it is called, where its own title does not say it.</param>
+/// <param name="Depth">So many groups it is in.</param>
+/// <param name="DrawValue">Draws the value in place of the field's own view.</param>
+public readonly record struct FieldLine(string? Title = null, int Depth = 0, Action<PanelUi, FieldRow>? DrawValue = null)
+{
+    /// <summary>The name stands above the value, as a long one does.</summary>
+    public bool IsAbove { get; init; }
+}
+
 /// <summary>On a <see cref="PartView"/>: draws a whole component or script in place of its plain rows.</summary>
 public sealed class PartViewAttribute(string id, string part) : RowAttribute(id)
 {
@@ -355,6 +377,24 @@ public sealed class FieldRow
             items.Insert(to, item);
             Set(edit, entity, SceneJson.Of(items));
         }
+    }
+
+    /// <summary>Whether a value is of the kind that the field holds: what is on the clipboard may be anything.</summary>
+    public bool Takes(JsonNode? value)
+    {
+        var kind = value?.GetValueKind() ?? JsonValueKind.Null;
+        return Field.Shape switch
+        {
+            FieldShape.Switch => kind is JsonValueKind.True or JsonValueKind.False,
+            FieldShape.Whole or FieldShape.Number => kind == JsonValueKind.Number,
+            FieldShape.Text => kind == JsonValueKind.String,
+            FieldShape.Choice => kind == JsonValueKind.String && Field.Choices.Any(choice => choice.Name == value!.GetValue<string>()),
+            FieldShape.Vector or FieldShape.Turn or FieldShape.Colour => kind is JsonValueKind.Object or JsonValueKind.Array,
+            FieldShape.Entity or FieldShape.Asset => kind is JsonValueKind.String or JsonValueKind.Null,
+            FieldShape.List => kind == JsonValueKind.Array,
+            FieldShape.Group => kind == JsonValueKind.Object,
+            _ => true,
+        };
     }
 
     /// <summary>Leaves the field to what is below again, or to the code.</summary>

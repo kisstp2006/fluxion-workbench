@@ -138,6 +138,7 @@
   "shell.changed-outside.take-theirs": "A fájl betöltése",
   "shell.changed-outside.save-over": "Mentés rá",
   "shell.changed-outside.not-now": "Most ne",
+  "shell.changed-outside.step": "A fájl megváltozott",
   "shell.changed-outside.not-read": "Nem olvasható úgy, ahogy a másik program hagyta: {name}. {why}",
   "shell.one-file": "Ide csak egy fájl fér.",
   "time.runtime": "A .NET és a program első lépései",

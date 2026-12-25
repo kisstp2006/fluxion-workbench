@@ -92,6 +92,10 @@ public interface IViews
     /// <summary>The one worked in last.</summary>
     IView? Active { get; }
     event Action? Changed;
+
+    /// <summary>Has a scene be seen in a look: now, or as soon as its view is there again, as after the engine was made anew.</summary>
+    /// <param name="look">The id of a <see cref="ViewLookAttribute"/>'s row.</param>
+    void UseLook(ISceneDocument scene, string look);
 }
 
 /// <summary>Something met at a point of a view.</summary>

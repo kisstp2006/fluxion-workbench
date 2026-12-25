@@ -62,7 +62,10 @@ public sealed unsafe partial class PanelUi
     /// <param name="width">How wide a tile is.</param>
     /// <param name="height">How high one is, with its name.</param>
     public RowList Tiles(string id, int count, float width = 104, float height = 0, int gap = 10) =>
-        new(this, id, count, height > 0 ? height : MathF.Round(width * 0.8f) + 22, AcrossIn(BoxOf(IdOf(id))?.Width ?? Room.X, width, gap), gap, gap, width);
+        new(this, id, count, height > 0 ? height : MathF.Round(width * 0.8f) + 22, TilesAcross(id, width, gap), gap, gap, width);
+
+    /// <summary>How many such tiles stand beside each other, which the keys go by.</summary>
+    public int TilesAcross(string id, float width = 104, int gap = 10) => AcrossIn(BoxOf(IdOf(id))?.Width ?? Room.X, width, gap);
 
     /// <summary>Scrolls a list so that a row of it is in sight, once it is there where it was not drawn yet.</summary>
     public void Reveal(string id, int index, float height = 0)
@@ -226,13 +229,15 @@ public sealed unsafe partial class PanelUi
         return true;
     }
 
-    /// <summary>A part that things can be dropped on, as a whole view.</summary>
+    /// <summary>A part that things can be dropped on, as a whole view. It takes the room there is, whatever is in it, so that a picture drawn as large as
+    /// it was does not keep it so.</summary>
     public Part DropArea(string id)
     {
         var number = IdOf(id);
         return Opened(new Declaration
         {
             Id = Name(number), Direction = Direction.TopToBottom, Width = Sizing.Grow(), Height = Sizing.Grow(), Border = _dropTarget == number ? new Border { Color = Of(Shades.Accent), Width = Padding.All(2) } : default,
+            Clip = new Clip { Horizontal = true, Vertical = true, NoDragScroll = true },
         });
     }
 
