@@ -19,6 +19,9 @@ public sealed class FieldViewAttribute(string id) : RowAttribute(id)
     public string? Hint { get; set; }
     /// <summary>The full name of the type the field must be of.</summary>
     public string? Of { get; set; }
+    /// <summary>The fields themselves, each by its component and its key, <c>AnimatedSprite2D/animation</c>, with a space between several: for one whose value
+    /// means more than its type says, as a number that stands for a name.</summary>
+    public string? Field { get; set; }
 }
 
 /// <summary>Draws the value of a field in the inspector and wherever else fields are shown.</summary>
@@ -493,7 +496,14 @@ public sealed class FieldRow
         return new(first, isMixed, isWritten);
     }
 
+    /// <summary>Whether the document itself has the value for one of the entities, under any name the field ever had.</summary>
+    public bool IsWrittenOn(Guid entity) => WrittenOn(entity) is not null;
+
+    /// <summary>All that its value may stand under: its keys now, and those it had.</summary>
+    public IEnumerable<string> KeysEver => _keys.Concat(_formerKeys);
+
     private string? WrittenOn(Guid entity) => At(entity, _json);
+
 
     /// <summary>What is kept in one of the two places: under its own key, or else under one it had; for several keys an object of
     /// those that are there.</summary>
@@ -547,13 +557,21 @@ public sealed class FieldViews(IEditorContext editor)
 
     /// <summary>The view for a field: one for its type or hint before one for its shape; null where no plugin brings one, and
     /// its text is shown.</summary>
-    public FieldView? Of(FieldDescription field)
+    public FieldView? Of(FieldDescription field) => Of(field, null);
+
+    /// <summary>The view for a row: one that asks for this very field before all others.</summary>
+    public FieldView? Of(FieldRow row) => Of(row.Field, $"{row.Holder}/{row.Field.Key}");
+
+    /// <summary>Whether a view asks for this very field, so that one can be shown whose shape no other view knows.</summary>
+    public bool HasOwn(FieldRow row) => editor.Rows<FieldViewAttribute>().Any(view => view.Card.Values.ContainsKey("field") && AsksFor(view, row.Field, $"{row.Holder}/{row.Field.Key}") > 0);
+
+    private FieldView? Of(FieldDescription field, string? place)
     {
         PluginRow? best = null;
         var most = 0;
         foreach (var row in editor.Rows<FieldViewAttribute>())
         {
-            var asks = AsksFor(row, field);
+            var asks = AsksFor(row, field, place);
             if (asks > most) (best, most) = (row, asks);
         }
         if (best is null) return null;
@@ -565,9 +583,9 @@ public sealed class FieldViews(IEditorContext editor)
     public void Refresh() => _made.Clear();
 
     /// <summary>How much a view asks for that the field has; 0 where the field has not all of it.</summary>
-    private static int AsksFor(PluginRow row, FieldDescription field)
+    private static int AsksFor(PluginRow row, FieldDescription field, string? place)
     {
-        const int ForShape = 1, ForHint = 2, ForType = 4;
+        const int ForShape = 1, ForHint = 2, ForType = 4, ForField = 8;
         var asks = 0;
         var values = row.Card.Values;
         if (values.TryGetValue("shape", out var shape))
@@ -584,6 +602,11 @@ public sealed class FieldViews(IEditorContext editor)
         {
             if (type != field.Of) return 0;
             asks += ForType;
+        }
+        if (values.TryGetValue("field", out var named))
+        {
+            if (place is null || !named.Split(' ').Contains(place)) return 0;
+            asks += ForField;
         }
         return asks;
     }
