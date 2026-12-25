@@ -98,6 +98,9 @@ public sealed class Looks
     /// <summary>The theme in use without a colour or a tint that the person chose.</summary>
     public Theme AsItComes => Preview(_settings.ValueOf(ThemeSetting, StandardTheme), Choices() with { Accent = null, Tint = null });
 
+    /// <summary>What a setting that nobody touched is, where the theme in use says it and not the setting.</summary>
+    internal double? OfTheme(string setting) => setting == TintSetting && !IsChosen(setting) ? Math.Round(AsItComes.Tint) : null;
+
     private void MakeAgain()
     {
         Theme = Made();
