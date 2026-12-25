@@ -44,8 +44,9 @@ public sealed class SettingsPanel : Panel
         Editors[Fluxion.Workbench.Shell.LanguageSetting] = (ui, setting) => Language(ui, (Setting<string>)setting);
     }
 
-    private readonly Dictionary<PluginRow, SettingDrawer?> _drawers = [];
-    private readonly Dictionary<PluginRow, Action<PanelUi>?> _parts = [];
+    private RowObjects<SettingFieldAttribute, SettingDrawer> Drawers => field ??= new(Shell.Editor);
+    private RowObjects<SettingPartAttribute, Action<PanelUi>> Parts => field ??= new(Shell.Editor);
+    private RowObjects<SettingHintAttribute, Func<string?>> HintsOfSettings => field ??= new(Shell.Editor);
 
     private SettingStore Store => Shell.Settings;
     private SettingPlace Place => _forProject && Store.Project is not null ? SettingPlace.Project : SettingPlace.User;
@@ -128,9 +129,8 @@ public sealed class SettingsPanel : Panel
         var parts = isFinding ? [] : Shell.Editor.Rows<SettingPartAttribute>().Where(row => CommandTable.Whole(row, row.Text("page") ?? "") == _page).OrderBy(row => row.Order).ToArray();
         foreach (var part in parts)
         {
-            if (!_parts.TryGetValue(part, out var draw)) _parts[part] = draw = Shell.Editor.Make<Action<PanelUi>>(part);
             ui.Sought = Sought;
-            if (draw is not null)
+            if (Parts.Of(part) is { } draw)
                 using (ui.Scope(part.Id))
                     if (!ui.Guarded(draw, "drawing a part of a page of settings", draw)) DrawFault(ui, part);
             ui.Sought = null;
@@ -180,9 +180,7 @@ public sealed class SettingsPanel : Panel
     private SettingDrawer? DrawerOf(Setting setting)
     {
         var row = Shell.Editor.Rows<SettingFieldAttribute>().FirstOrDefault(row => CommandTable.Whole(row, row.Text("setting") ?? "") == setting.Id);
-        if (row is null) return null;
-        if (!_drawers.TryGetValue(row, out var drawer)) _drawers[row] = drawer = Shell.Editor.Make<SettingDrawer>(row);
-        return drawer;
+        return row is null ? null : Drawers.Of(row);
     }
 
     private void DrawField(PanelUi ui, Setting setting)
@@ -243,14 +241,11 @@ public sealed class SettingsPanel : Panel
         if (await Shell.AskFiles(new Platform.DialogOptions { Folder = isFolder, Title = setting.Title, InitialFolder = Directory.Exists(folder) ? folder : null }) is [var chosen, ..]) setting.Set(chosen, place);
     }
 
-    private readonly Dictionary<PluginRow, Func<string?>?> _hints = [];
-
     /// <summary>What is used while a setting is empty.</summary>
     private string? HintOf(Setting setting)
     {
         if (Shell.Editor.Rows<SettingHintAttribute>().FirstOrDefault(row => CommandTable.Whole(row, row.Text("setting") ?? "") == setting.Id) is not { } row) return null;
-        if (!_hints.TryGetValue(row, out var ask)) _hints[row] = ask = Shell.Editor.Make<Func<string?>>(row);
-        return ask is null ? null : PluginCalls.Ask(ask, "saying what is used while a setting is empty", null, ask);
+        return HintsOfSettings.Of(row) is not { } ask ? null : PluginCalls.Ask(ask, "saying what is used while a setting is empty", null, ask);
     }
 
     /// <summary>A setting that names one of the plugins' rows.</summary>

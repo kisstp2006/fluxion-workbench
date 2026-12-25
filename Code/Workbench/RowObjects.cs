@@ -19,22 +19,20 @@ public sealed class RowObjects<TRow, T>(IEditorContext editor, Func<PluginRow, b
     public IEnumerable<T> Of(Func<PluginRow, bool>? some)
     {
         var rows = editor.Rows<TRow>();
-        // Of a plugin that was off meanwhile the rows are the same, and what it made is not.
-        if (_made.Any(each => IsOld(each, rows)))
-            foreach (var old in _made.Where(each => IsOld(each, rows)).ToList())
-            {
-                _made.Remove(old.Key);
-                LetGo(old.Value);
-            }
+        if (_made.Keys.Any(row => !rows.Contains(row)))
+            foreach (var gone in _made.Keys.Except(rows).ToList())
+                if (_made.Remove(gone, out var left)) LetGo(left);
         foreach (var row in rows)
-        {
-            if (some?.Invoke(row) == false) continue;
-            if (!_made.TryGetValue(row, out var made)) _made[row] = made = editor.Make<T>(row);
-            if (made is not null && !PluginCalls.IsLeftOut(made)) yield return made;
-        }
+            if (some?.Invoke(row) != false && Of(row) is { } made && !PluginCalls.IsLeftOut(made)) yield return made;
     }
 
-    private static bool IsOld(KeyValuePair<PluginRow, T?> made, IEnumerable<PluginRow> rows) => made.Value is { } thing && PluginCalls.IsGone(thing) || !rows.Contains(made.Key);
+    /// <summary>What one row makes; null where its plugin fails at it.</summary>
+    public T? Of(PluginRow row)
+    {
+        // Of a plugin that was off meanwhile the row is the same, and what it made is not.
+        if (!_made.TryGetValue(row, out var made) || made is not null && PluginCalls.IsGone(made)) _made[row] = made = editor.Make<T>(row);
+        return made;
+    }
 
     private static void LetGo(T? made)
     {
