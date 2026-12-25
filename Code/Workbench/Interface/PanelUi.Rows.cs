@@ -62,7 +62,7 @@ public readonly struct SectionPart(Part part, bool isOpen, bool switched, bool w
 
 public sealed unsafe partial class PanelUi
 {
-    private const float NameShare = 0.4f, NarrowNameShare = 0.25f, NarrowPanel = 320;
+    private const float NameShare = 0.4f, NarrowNameShare = 0.25f, NarrowPanel = 320, NarrowTree = 240;
     private float FieldRowHeight => Shades.RowHeight + 2;
     private float SectionHeadHeight => Shades.RowHeight + 4;
     private int Indent => Shades.Indent;
@@ -198,7 +198,8 @@ public sealed unsafe partial class PanelUi
     {
         var number = IdOf(id);
         var toggled = look.HasChildren && Clicks(Sub(number, 1));
-        var row = RowOf(number, look.IsPicked, 0, 8 + look.Depth * Indent, 6, toggled);
+        // In a narrow tree the signs at the right stand closer, for the name to have the room.
+        var row = RowOf(number, look.IsPicked, 0, 8 + look.Depth * Indent, Room.X < NarrowTree ? 4 : 6, toggled);
         if (look.HasChildren)
             using (Opened(new Declaration { Id = Name(Sub(number, 1)), Capture = true })) Icon(look.IsOpen ? Icons.ChevronDown : Icons.ChevronRight, Shades.Off, 12);
         else Space(12);
