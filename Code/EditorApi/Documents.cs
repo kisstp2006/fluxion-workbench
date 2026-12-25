@@ -20,6 +20,10 @@ public interface IDocument
     /// <summary>The name of the step that is taken back next; null where there is none.</summary>
     string? NextUndo { get; }
     string? NextRedo { get; }
+    /// <summary>What stands for these two steps, for who goes with one of them: the same thing, by its Equals, for as long as the document has that
+    /// step, and another for every other one. Their names, where the document tells no more than that.</summary>
+    object? StepToUndo => NextUndo;
+    object? StepToRedo => NextRedo;
 
     /// <returns>False where nothing was taken back: there is no step, or something must be undone elsewhere first, which the
     /// person is then told.</returns>
@@ -365,11 +369,47 @@ public static class OlderVersions
 
     /// <summary>The folder for those of a file: files of one name in different folders have different ones.</summary>
     /// <param name="ownFolder">The project's <see cref="IProject.OwnFolder"/>.</param>
-    public static string FolderOf(string ownFolder, string path)
+    public static string FolderOf(string ownFolder, string path) => FolderFor(ownFolder, System.IO.Path.GetDirectoryName(path)!);
+
+    /// <summary>The one for all files that lie in a folder.</summary>
+    private static string FolderFor(string ownFolder, string folder)
     {
         const int Letters = 12;
-        var folder = System.Text.Encoding.UTF8.GetBytes(System.IO.Path.GetDirectoryName(path)!.ToUpperInvariant());
-        return System.IO.Path.Combine(ownFolder, "versions", Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(folder))[..Letters]);
+        var name = System.Text.Encoding.UTF8.GetBytes(folder.ToUpperInvariant());
+        return System.IO.Path.Combine(ownFolder, "versions", Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(name))[..Letters]);
+    }
+
+    /// <summary>Has those of a file, or of all that lies in a folder, go along to where that was moved or renamed. What somebody holds just now
+    /// stays where it was.</summary>
+    /// <param name="from">Where it was, whole.</param>
+    /// <param name="to">Where it is by now.</param>
+    public static void Follow(string ownFolder, string from, string to)
+    {
+        try
+        {
+            if (!Directory.Exists(System.IO.Path.Combine(ownFolder, "versions"))) return;
+            if (!Directory.Exists(to)) Move(System.IO.Path.Combine(FolderOf(ownFolder, from), System.IO.Path.GetFileName(from)), System.IO.Path.Combine(FolderOf(ownFolder, to), System.IO.Path.GetFileName(to)));
+            else
+                foreach (var folder in (string[])[to, .. Directory.EnumerateDirectories(to, "*", SearchOption.AllDirectories)])
+                    Move(FolderFor(ownFolder, from + folder[to.Length..]), FolderFor(ownFolder, folder));
+        }
+        catch (Exception held) when (held is IOException or UnauthorizedAccessException) { }
+    }
+
+    /// <summary>A folder goes to another place, or into the folder that is there.</summary>
+    private static void Move(string from, string to)
+    {
+        if (!Directory.Exists(from) || from.Equals(to, StringComparison.OrdinalIgnoreCase)) return;
+        if (!Directory.Exists(to))
+        {
+            Directory.CreateDirectory(System.IO.Path.GetDirectoryName(to)!);
+            Directory.Move(from, to);
+            return;
+        }
+        foreach (var folder in Directory.GetDirectories(from)) Move(folder, System.IO.Path.Combine(to, System.IO.Path.GetFileName(folder)));
+        // They are called by their times: one of the same is the same.
+        foreach (var file in Directory.GetFiles(from)) File.Move(file, System.IO.Path.Combine(to, System.IO.Path.GetFileName(file)), overwrite: true);
+        Directory.Delete(from);
     }
 }
 
