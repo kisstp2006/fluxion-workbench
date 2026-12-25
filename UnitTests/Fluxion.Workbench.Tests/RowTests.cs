@@ -47,12 +47,18 @@ public sealed class ToyWheel : ToyNumber;
 
 static class RowTests
 {
-    public static void Run() => Check.InFolder(folder =>
+    /// <summary>Puts this very DLL into a folder as a plugin.</summary>
+    public static void WriteToy(string folder)
     {
         var plugin = Directory.CreateDirectory(Path.Combine(folder, "toy")).FullName;
         var dll = Path.Combine(plugin, Path.GetFileName(typeof(ToyPlugin).Assembly.Location));
         File.Copy(typeof(ToyPlugin).Assembly.Location, dll);
         CardMaker.Make(dll).Write(Path.Combine(plugin, PluginCard.FileName));
+    }
+
+    public static void Run() => Check.InFolder(folder =>
+    {
+        WriteToy(folder);
         using var host = PluginHost.Start(new() { Folders = [new(folder, FromSource: true, Ours: true)] });
         var commands = new CommandTable(host.Context, () => host.Words);
         commands.Failed += (command, error) => throw new Exception(command.Id, error);
@@ -76,7 +82,7 @@ static class RowTests
             "ToyNumber ToySlider ToyPuppet ToyNumber");
         Check.True(views.Of(Field(null) with { Shape = FieldShape.Text }) is null);
         // A view for one field of a component is asked for its row, and nobody else gets it.
-        Check.Same(string.Join(' ', ((string[])["Toy", "Car"]).Select(part => views.Of(new FieldRow(null!, [], part, Field("Toys.Puppet", "range.minimum")))!.GetType().Name)), "ToyWheel ToyPuppet");
+        Check.Same(string.Join(' ', ((string[])["Toy", "Car"]).Select(part => views.Of(new FieldRow(new FieldTests.Settings_(), [], part, Field("Toys.Puppet", "range.minimum")))!.GetType().Name)), "ToyWheel ToyPuppet");
         Check.Same(host.Context.Rows<AssetKindAttribute>().Single().Text("endings"), ".puppet .doll");
         Check.Same(host.Problems.Count, 0);
     });

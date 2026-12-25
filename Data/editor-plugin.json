@@ -19,6 +19,9 @@
     { "kind": "layout", "id": "build", "file": "Layouts/build.json", "icon": "cube", "order": "1" },
     { "kind": "layout", "id": "paint", "file": "Layouts/paint.json", "icon": "pen", "order": "2", "then": "fluxion.tiles.brush" },
 
+    { "kind": "words", "id": "english", "language": "en", "title": "English", "order": "1" },
+    { "kind": "words", "id": "hungarian", "language": "hu", "title": "Magyar", "order": "2" },
+
     { "kind": "menu", "id": "window", "in": "bar", "order": "80" },
 
     { "kind": "settingPage", "id": "general", "icon": "Window", "order": "1" },

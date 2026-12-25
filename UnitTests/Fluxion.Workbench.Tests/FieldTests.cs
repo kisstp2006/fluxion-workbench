@@ -252,7 +252,7 @@ static class FieldTests
     }
 
     /// <summary>Settings of a file that are no scene.</summary>
-    private sealed class Settings_ : IFieldOwner, IFieldEdit
+    internal sealed class Settings_ : IFieldOwner, IFieldEdit
     {
         private readonly Dictionary<string, string> _own = [];
         public string Path => "";

@@ -140,9 +140,14 @@ public sealed partial class Shell : IDisposable
         Settings.Changed += _ => Redraw();
         Settings.FileTouched += Redraw;
         Layout.Changed += NoteLayout;
-        Commands.Failed += (command, fault) => Notify(Words.Say("fluxion.shell.failed", ("what", command.Title), ("why", fault.Message)), NoticeKind.Fault);
+        Commands.Failed += Failed;
         Commands.Done += _ => Redraw();
         Commands.Changed += Redraw;
+        // It is raised where it happened, on any thread.
+        Plugins.Failed += problem => Post(() =>
+        {
+            if (!_disposed) TellFault(problem.PluginId, problem.Fault.Message);
+        });
         Plugins.Changed += () =>
         {
             // The last change is that all of them go.
@@ -400,7 +405,7 @@ public sealed partial class Shell : IDisposable
             if (PanelAtFront is var front && front != _toldFront)
             {
                 _toldFront = front;
-                if (FrontChanged is { } told) Safely(told);
+                Safely(() => FrontChanged.Tell());
             }
             if (_ui.Raw.Animating()) _ui.Wake(0);
             if (_layoutChanged && !_ui.PointerDown)
@@ -468,8 +473,6 @@ public sealed partial class Shell : IDisposable
         Redraw();
     }
 
-    private void Failed(Exception fault) => Notify(fault.Message, NoticeKind.Fault);
-
     /// <summary>Does something that is not the shell's own. What it throws is told of, and the window goes on.</summary>
     private void Safely(Action act)
     {
@@ -519,6 +522,7 @@ public sealed partial class Shell : IDisposable
     public bool UseLayout(string id)
     {
         if (LayoutOf(id, _files) is not { } layout) return false;
+        Fitting(layout);
         layout.From = id;
         Arrange(layout);
         // What it is for is taken up once its panels are there.
@@ -567,6 +571,7 @@ public sealed partial class Shell : IDisposable
     {
         EndTyping();
         KeepStates();
+        foreach (var tab in layout.Tabs) tab.Panel = PanelPlace(tab.Panel);
         foreach (var tab in layout.Tabs)
             if (tab.State is null) tab.State = Layout.Of(tab.Panel).FirstOrDefault()?.State;
         DropPanels(of: null);
@@ -598,7 +603,7 @@ public sealed partial class Shell : IDisposable
         if (_layoutFile is not { } file) return;
         KeepStates();
         Safely(() => WholeFile.Write(file, Layout.ToJson()));
-        if (LayoutKept is { } kept) Safely(kept);
+        Safely(() => LayoutKept.Tell());
     }
 
     /// <summary>The layout as it is now, with what each panel shows, to take it again with <see cref="DockLayout.FromJson"/>.</summary>

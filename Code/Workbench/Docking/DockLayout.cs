@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
+using Fluxion.Plugins.Kernel;
 namespace Fluxion.Workbench.Docking;
 
 /// <summary>Which panels are open and where: a tree of rows, columns and stacks of tabs. It knows panels by their ids
@@ -78,7 +79,7 @@ public sealed partial class DockLayout
         TakeOut(tab);
         PutIn(stack, tab, index);
         Tidy(from);
-        Changed?.Invoke();
+        Changed.Tell();
     }
 
     /// <summary>Moves a tab into a stack of its own beside a part of the window. A stack's only tab moved to its own side
@@ -95,7 +96,7 @@ public sealed partial class DockLayout
         TakeOut(tab);
         PutIn(NewBeside(beside, side, share), tab, 0);
         Tidy(from);
-        Changed?.Invoke();
+        Changed.Tell();
     }
 
     /// <summary>Takes a tab away. <see cref="Open"/> puts its panel back to where it stood.</summary>
@@ -107,7 +108,7 @@ public sealed partial class DockLayout
         if (_closed.Count > MostClosed) _closed.RemoveAt(0);
         TakeOut(tab);
         Tidy(stack);
-        Changed?.Invoke();
+        Changed.Tell();
     }
 
     /// <summary>Lets go of where closed panels stood.</summary>
@@ -118,7 +119,7 @@ public sealed partial class DockLayout
     {
         if (tab.IsActive) return;
         tab.Stack.Active = tab;
-        Changed?.Invoke();
+        Changed.Tell();
     }
 
     /// <summary>Moves the divider behind a part of a row: the part gains what the one behind it loses. Both keep a little.</summary>
@@ -132,7 +133,7 @@ public sealed partial class DockLayout
         var share = Math.Clamp(before.Share + by, least, both - least);
         if (share == before.Share) return;
         (before.Share, behind.Share) = (share, both - share);
-        Changed?.Invoke();
+        Changed.Tell();
     }
 
     /// <summary>Gives the parts of a row the shares that they have in pixels.</summary>
@@ -140,7 +141,7 @@ public sealed partial class DockLayout
     {
         for (var index = 0; index < sizes.Count; index++) split.Parts[index].Share = Math.Max(1, sizes[index]);
         split.Even();
-        Changed?.Invoke();
+        Changed.Tell();
     }
 
     private static DockStack NewMiddle() => new() { Home = DockHome.Middle, Stays = true };
@@ -155,7 +156,7 @@ public sealed partial class DockLayout
     private DockTab AddTo(DockStack stack, DockTab tab, int index = int.MaxValue)
     {
         PutIn(stack, tab, index);
-        Changed?.Invoke();
+        Changed.Tell();
         return tab;
     }
 

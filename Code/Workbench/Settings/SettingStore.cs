@@ -189,7 +189,7 @@ public sealed class SettingStore : IDisposable
         setting.Changed += Note;
         setting.Take(ValueWithout(setting, null));
         setting.Changed -= Note;
-        if (changed) Changed?.Invoke(setting);
+        if (changed) Changed.Tell(setting);
     }
 
     private void Write(Setting setting, SettingPlace place, Func<JsonNode?> value)
@@ -216,7 +216,7 @@ public sealed class SettingStore : IDisposable
         void Touched(object sender, FileSystemEventArgs told)
         {
             Volatile.Write(ref _touched, 1);
-            FileTouched?.Invoke();
+            FileTouched.Tell();
         }
         watcher.Changed += Touched;
         watcher.Created += Touched;

@@ -73,7 +73,7 @@ public sealed class DockTab
     internal DockTab(string panel, int number) => (Panel, Number) = (panel, number);
 
     /// <summary>The id of the panel's row, <c>fluxion.tree.tree</c>.</summary>
-    public string Panel { get; }
+    public string Panel { get; internal set; }
     /// <summary>1, or more for a panel that is open several times.</summary>
     public int Number { get; }
     /// <summary>The tab's name in this layout: the panel's id, and <c>#2</c> behind it for a second one.</summary>

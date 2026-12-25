@@ -60,7 +60,7 @@ public sealed partial class Shell
     public Panel? Open(string panel, bool another = false, string? state = null)
     {
         var row = Editor.FindRow(panel);
-        var tab = Layout.Open(row?.Id ?? panel, row?.Choice("home", DockHome.Middle) ?? DockHome.Middle, another && row?.Yes("several") == true);
+        var tab = Layout.Open(PanelPlace(panel), row?.Choice("home", DockHome.Middle) ?? DockHome.Middle, another && row?.Yes("several") == true);
         if (state is not null) tab.State = state;
         MakeSeen(tab);
         var made = PanelOf(tab).Panel;
@@ -301,26 +301,6 @@ public sealed partial class Shell
         }
     }
 
-    /// <summary>In place of a panel that failed, or that no plugin gives.</summary>
-    private void DrawMissing(PanelUi ui, DockTab tab, OpenPanel open)
-    {
-        using (ui.Inset(16, 16, 16, 16))
-        using (ui.Column(gap: 10))
-        {
-            using (ui.Row(gap: 8))
-            {
-                ui.Icon(Icons.WarningTriangle, open.Fault is null ? ui.Shades.Warning : ui.Shades.Fault);
-                ui.Fitting(open.Fault is null ? Words.Say("fluxion.shell.no-panel", ("panel", tab.Panel)) : Words["fluxion.shell.panel-failed"], strong: true);
-            }
-            if (!string.IsNullOrEmpty(open.Fault)) ui.Paragraph(open.Fault);
-            if (open.Fault is not null && ui.Button("again", Words["fluxion.shell.try-again"], Icons.Refresh))
-            {
-                _panels.Remove(tab);
-                Dispose(open);
-            }
-        }
-    }
-
     /// <summary>What is carried over a tab for a moment has its panel come to the front, for it to be dropped there.</summary>
     private void ComeForward(PanelUi ui, DockTab tab)
     {
@@ -400,10 +380,12 @@ public sealed partial class Shell
         if (stack == _whole) DrawWayBack(ui);
     }
 
-    private string IconOf(DockTab tab, PluginRow? row) => row?.Icon ?? (_ownPanels.TryGetValue(tab.Panel, out var own) ? own.Icon : Icons.QuestionCircle);
+    private string IconOf(DockTab tab, PluginRow? row) => row?.Icon ?? (_ownPanels.TryGetValue(tab.Panel, out var own) ? own.Icon : _offIcons.GetValueOrDefault(tab.Panel) ?? Icons.QuestionCircle);
 
     /// <summary>What each panel was called last: one whose plugin was switched off keeps its name on its tab.</summary>
     private readonly Dictionary<string, string> _lastTitles = [];
+    /// <summary>The icons of those whose plugin is off.</summary>
+    private readonly Dictionary<string, string> _offIcons = [];
 
     private string TitleOf(DockTab tab, PluginRow? row, Panel? panel)
     {
@@ -413,7 +395,14 @@ public sealed partial class Shell
         if (own is null && Path.IsPathRooted(tab.State)) own = Path.GetFileName(tab.State).Split('.')[0];
         own ??= row?.Title(Words);
         if (own is not null) _lastTitles[tab.Panel] = own;
-        return own ?? _lastTitles.GetValueOrDefault(tab.Panel) ?? (_ownPanels.ContainsKey(tab.Panel) ? Words[tab.Panel + ".title"] : tab.Panel);
+        if (own is null && _ownPanels.ContainsKey(tab.Panel)) own = Words[tab.Panel + ".title"];
+        // Its plugin may have been off since the start: then its card tells.
+        if (own is null && !_offIcons.ContainsKey(tab.Panel) && OffWith(tab.Panel)?.Row is { } off)
+        {
+            _lastTitles.TryAdd(tab.Panel, off.Values.GetValueOrDefault("title") ?? RowValues.FromId(off.Id));
+            _offIcons[tab.Panel] = off.Values.GetValueOrDefault("icon") ?? Icons.QuestionCircle;
+        }
+        return own ?? _lastTitles.GetValueOrDefault(tab.Panel) ?? tab.Panel;
     }
 
     private IReadOnlyList<MenuItem> TabMenu(DockTab tab) =>
