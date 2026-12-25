@@ -5,6 +5,7 @@ using Fluxion.Plugins.Kernel;
 using Fluxion.RendererCore.UI;
 using Fluxion.Workbench.Docking;
 using Fluxion.Workbench.Interface;
+using Fluxion.Workbench.Timing;
 
 namespace Fluxion.Workbench;
 
@@ -103,6 +104,7 @@ public sealed partial class Shell
 
     private void Dispose(OpenPanel open)
     {
+        if (open.Panel is { } gone) _pictures.Remove(gone);
         try { open.Panel?.Dispose(); }
         catch (Exception fault) { Failed(fault); }
         if (_focused == open.Panel) _focused = null;
@@ -225,7 +227,8 @@ public sealed partial class Shell
         var hidesTabs = stack.Tabs.Count == 0 || stack.HidesOneTab && stack.Tabs.Count == 1 && stack != _whole;
         var round = ui.Shades.Round;
         using var all = ui.Opened(new Declaration { Direction = Direction.TopToBottom, Width = Pixels(box.Width), Height = Pixels(box.Height) });
-        if (!hidesTabs) DrawTabs(ui, stack);
+        if (!hidesTabs)
+            using (Times.Of(TimedKind.Window, WindowTimes.Tabs)) DrawTabs(ui, stack);
         var isFirst = !hidesTabs && stack.Tabs[0].IsActive;
         var corners = Corners.All(round);
         if (isFirst) corners.TopLeft = 0;
@@ -275,6 +278,7 @@ public sealed partial class Shell
         {
             if (open is { Panel: { } panel, Fault: null })
             {
+                using var timed = Times.Of(TimedKind.Panel, tab.Panel);
                 var (depth, inScope) = (ui.Depth, ui.ScopeNow);
                 try
                 {

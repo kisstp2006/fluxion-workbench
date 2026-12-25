@@ -57,9 +57,7 @@ public sealed partial class Shell
     private const float QuickWidth = 620, QuickRow = 30, DialogTop = 0.28f, NoticeWidth = 360;
     private const int QuickShown = 12, MostFound = 200;
     private const double NoticeSeconds = 6;
-    /// <summary>In seconds: how long one frame goes on finding. The next one goes on from there, so that among many thousands the window
-    /// stays quick.</summary>
-    private const double MostFinding = 0.006;
+
     /// <summary>How much of the window is darkened behind a question.</summary>
     private const float Dimming = 0.55f;
 
@@ -221,7 +219,8 @@ public sealed partial class Shell
     /// <summary>What the open list has found, the best first.</summary>
     internal IEnumerable<string> QuickFound => _quick?.Found.Select(item => item.Title) ?? [];
 
-    /// <summary>Looks at some more of all there is, and puts what fits in order.</summary>
+    /// <summary>Looks at some more of all there is, and puts what fits in order. The next frame goes on from there, so that among many
+    /// thousands the window stays quick.</summary>
     /// <param name="toEnd">Does not stop before all was looked at, as when the best is to be taken now.</param>
     private void Find(QuickList quick, bool toEnd)
     {
@@ -235,14 +234,15 @@ public sealed partial class Shell
         }
         if (quick.Left is not { } left) return;
         var typed = (onlyCommands ? quick.Typed[1..] : quick.Typed).Trim();
-        var began = Stopwatch.GetTimestamp();
-        var goesOn = true;
+        bool goesOn;
         // The order is that of the best among all, so with nothing typed the first ones do.
-        while (goesOn && (toEnd || Stopwatch.GetElapsedTime(began).TotalSeconds < MostFinding))
-        {
-            goesOn = Asked(left.MoveNext) && (typed.Length > 0 || quick.Fitting.Count < MostFound);
-            if (goesOn && QuickMatch.Score(typed, left.Current.Title) is > 0 and var score) quick.Fitting.Add((left.Current, score));
-        }
+        using (var spared = _ui.Spare())
+            do
+            {
+                goesOn = Asked(left.MoveNext) && (typed.Length > 0 || quick.Fitting.Count < MostFound);
+                if (goesOn && QuickMatch.Score(typed, left.Current.Title) is > 0 and var score) quick.Fitting.Add((left.Current, score));
+            }
+            while (goesOn && (toEnd || spared.IsLeft));
         var best = quick.Fitting.OrderByDescending(each => each.Score).ThenBy(each => each.Item.Title.Length).Take(MostFound).ToArray();
         // Of what is there already only the best can still come to be shown.
         if (quick.Fitting.Count > MostFound)

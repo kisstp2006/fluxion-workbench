@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 using Fluxion.Plugins.Kernel;
+using Fluxion.Workbench.Timing;
 
 namespace Fluxion.Workbench.Commands;
 
@@ -25,6 +26,9 @@ public sealed class CommandTable
 
     /// <summary>Gives commands that follow from what there is, as one for each panel. Asked at each <see cref="Refresh"/>.</summary>
     internal Func<IEnumerable<Command>>? Following { get; set; }
+
+    /// <summary>Counts what each command takes, where there is a window.</summary>
+    internal WindowTimes? Times { get; init; }
 
     /// <summary>Raised when there are others, so that keys and menus are made anew.</summary>
     public event Action? Changed;
@@ -75,6 +79,7 @@ public sealed class CommandTable
     public bool Run(string id)
     {
         if (Find(id) is not { } command || !StateOf(command).HasFlag(CommandState.CanRun)) return false;
+        using var timed = Times is { } times ? times.Of(TimedKind.Command, command.Id) : default;
         try { command.Action(); }
         catch (Exception error)
         {
