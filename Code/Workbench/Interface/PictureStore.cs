@@ -27,12 +27,16 @@ public sealed class PictureStore : IDisposable
         public Texture Texture;
         public int Width, Height;
         public bool Owned;
+        /// <summary>The pixels of one read from a file, which is often shown much smaller than it is.</summary>
+        public byte[]? Pixels;
     }
 
     private readonly GraphicsDevice _graphics;
     private readonly Batcher _batcher;
     private readonly List<Entry> _entries = [default];
     private readonly Stack<int> _free = [];
+    /// <summary>What was made of a picture for a smaller place, by that one and the width in pixels.</summary>
+    private readonly Dictionary<(int Of, int Width), PictureId> _smaller = [];
     private readonly CommandList _commands = new(capacity: 8);
     private Pipeline _pipeline;
     private Sampler _sampler;
@@ -52,7 +56,45 @@ public sealed class PictureStore : IDisposable
     public PictureId Add(ReadOnlySpan<byte> file)
     {
         var picture = Fluxion.Image.Image.Decode(file.ToArray());
-        return Add(picture.Pixels, picture.Width, picture.Height);
+        var id = Add(picture.Pixels, picture.Width, picture.Height);
+        _entries[id.Number] = _entries[id.Number] with { Pixels = picture.Pixels };
+        return id;
+    }
+
+    /// <summary>A picture for a place of so many pixels. One of a file that is more than so much larger is made as small as that by the mean of its pixels:
+    /// read as it is, most of them would be left out, and its edges be toothed.</summary>
+    internal PictureId For(PictureId id, int width)
+    {
+        const float LargestAsItIs = 1.5f;
+        var entry = _entries[id.Number];
+        if (entry.Pixels is null || width <= 0 || entry.Width < width * LargestAsItIs) return id;
+        if (_smaller.TryGetValue((id.Number, width), out var known)) return known;
+        var height = Math.Max(1, (int)MathF.Round((float)width * entry.Height / entry.Width));
+        return _smaller[(id.Number, width)] = Add(Shrunk(entry.Pixels, entry.Width, entry.Height, width, height), width, height);
+    }
+
+    /// <summary>A picture made smaller: each pixel is the mean of those it stands for, the clear ones counting for less.</summary>
+    internal static byte[] Shrunk(ReadOnlySpan<byte> pixels, int fromWidth, int fromHeight, int width, int height)
+    {
+        const int Channels = 4, Alpha = 3, Full = 255;
+        var small = new byte[width * height * Channels];
+        for (var y = 0; y < height; y++)
+            for (var x = 0; x < width; x++)
+            {
+                var (left, right) = (x * fromWidth / width, Math.Max(x * fromWidth / width + 1, (x + 1) * fromWidth / width));
+                var (top, bottom) = (y * fromHeight / height, Math.Max(y * fromHeight / height + 1, (y + 1) * fromHeight / height));
+                var (red, green, blue, alpha) = (0L, 0L, 0L, 0L);
+                for (var row = top; row < bottom; row++)
+                    for (var at = (row * fromWidth + left) * Channels; at < (row * fromWidth + right) * Channels; at += Channels)
+                    {
+                        var weight = pixels[at + Alpha];
+                        (red, green, blue, alpha) = (red + pixels[at] * weight, green + pixels[at + 1] * weight, blue + pixels[at + 2] * weight, alpha + weight);
+                    }
+                var into = small.AsSpan((y * width + x) * Channels, Channels);
+                if (alpha > 0) (into[0], into[1], into[2]) = ((byte)(red / alpha), (byte)(green / alpha), (byte)(blue / alpha));
+                into[Alpha] = (byte)Math.Min(Full, alpha / ((right - left) * (bottom - top)));
+            }
+        return small;
     }
 
     /// <summary>Shows a texture that somebody else owns and draws into. It is to be removed before that is destroyed.</summary>
@@ -73,6 +115,11 @@ public sealed class PictureStore : IDisposable
     {
         // Taken away twice, its number would be given to two others.
         if (id.IsNone || _entries[id.Number].Texture.IsNone) return;
+        foreach (var (of, small) in _smaller.Where(each => each.Key.Of == id.Number).ToArray())
+        {
+            _smaller.Remove(of);
+            Remove(small);
+        }
         LetGo(_entries[id.Number]);
         _entries[id.Number] = default;
         _free.Push(id.Number);

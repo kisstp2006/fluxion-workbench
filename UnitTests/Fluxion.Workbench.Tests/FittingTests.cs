@@ -46,6 +46,10 @@ static class FittingTests
         Check.Same(QuickMatch.Places("xy", "Street Lamp").Count, 0);
         Check.Same(QuickMatch.Places("", "Street Lamp").Count, 0);
 
+        // A picture made small has the mean of its pixels, and what is clear gives it no colour.
+        byte[] pixels = [200, 0, 0, 255, 100, 0, 0, 255, 0, 250, 0, 0, 0, 0, 60, 255];
+        Check.Same(string.Join(' ', PictureStore.Shrunk(pixels, 4, 1, 2, 1)), "150 0 0 255 0 0 60 127");
+
         using var shell = new Shell(new ShellOptions { Title = "Test", Offscreen = true, Software = true, Width = 1500, Height = 700, UserFolder = folder });
         var fields = new Fields();
         shell.AddPanel(Narrow, "Cube", () => fields);
