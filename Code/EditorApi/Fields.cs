@@ -19,6 +19,9 @@ public sealed class FieldViewAttribute(string id) : RowAttribute(id)
     public string? Hint { get; set; }
     /// <summary>The full name of the type the field must be of.</summary>
     public string? Of { get; set; }
+    /// <summary>The fields themselves, each by its component and its key, <c>AnimatedSprite2D/animation</c>, with a space between several: for one whose value
+    /// means more than its type says, as a number that stands for a name.</summary>
+    public string? Field { get; set; }
 }
 
 /// <summary>Draws the value of a field in the inspector and wherever else fields are shown.</summary>
@@ -543,13 +546,18 @@ public sealed class FieldViews(IEditorContext editor)
 
     /// <summary>The view for a field: one for its type or hint before one for its shape; null where no plugin brings one, and
     /// its text is shown.</summary>
-    public FieldView? Of(FieldDescription field)
+    public FieldView? Of(FieldDescription field) => Of(field, null);
+
+    /// <summary>The view for a row: one that asks for this very field before all others.</summary>
+    public FieldView? Of(FieldRow row) => Of(row.Field, $"{row.Holder}/{row.Field.Key}");
+
+    private FieldView? Of(FieldDescription field, string? place)
     {
         PluginRow? best = null;
         var most = 0;
         foreach (var row in editor.Rows<FieldViewAttribute>())
         {
-            var asks = AsksFor(row, field);
+            var asks = AsksFor(row, field, place);
             if (asks > most) (best, most) = (row, asks);
         }
         if (best is null) return null;
@@ -561,9 +569,9 @@ public sealed class FieldViews(IEditorContext editor)
     public void Refresh() => _made.Clear();
 
     /// <summary>How much a view asks for that the field has; 0 where the field has not all of it.</summary>
-    private static int AsksFor(PluginRow row, FieldDescription field)
+    private static int AsksFor(PluginRow row, FieldDescription field, string? place)
     {
-        const int ForShape = 1, ForHint = 2, ForType = 4;
+        const int ForShape = 1, ForHint = 2, ForType = 4, ForField = 8;
         var asks = 0;
         var values = row.Card.Values;
         if (values.TryGetValue("shape", out var shape))
@@ -580,6 +588,11 @@ public sealed class FieldViews(IEditorContext editor)
         {
             if (type != field.Of) return 0;
             asks += ForType;
+        }
+        if (values.TryGetValue("field", out var named))
+        {
+            if (place is null || !named.Split(' ').Contains(place)) return 0;
+            asks += ForField;
         }
         return asks;
     }
