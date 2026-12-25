@@ -76,10 +76,20 @@ internal sealed unsafe class InterfaceSurface : IDisposable
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
     private static UiSize Measure(void* context, byte* text, nuint length, TextStyle* style)
     {
+        // The interface asks for the width of the same words twice in a row, for how wide they are and for how narrow they can be.
+        var words = new ReadOnlySpan<byte>(text, checked((int)length));
+        if (style->Font == _measured.Font && style->FontSize == _measured.FontSize && words.SequenceEqual(MeasuredWords.AsSpan(0, _measured.Length))) return _measured.Size;
         var font = FaceOf(context, style);
         var scale = font.ScaleFor(style->FontSize);
-        return new UiSize { Width = font.Measure(scale, new ReadOnlySpan<byte>(text, checked((int)length))), Height = font.LineHeight(scale) };
+        var size = new UiSize { Width = font.Measure(scale, words), Height = font.LineHeight(scale) };
+        if (words.TryCopyTo(MeasuredWords)) _measured = (words.Length, style->Font, style->FontSize, size);
+        return size;
     }
+
+    private const int LongestMeasured = 256;
+    /// <summary>The words that were measured last, and what came out.</summary>
+    private static readonly byte[] MeasuredWords = new byte[LongestMeasured];
+    private static (int Length, ushort Font, ushort FontSize, UiSize Size) _measured;
 
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
     private static float LineHeight(void* context, TextStyle* style)
