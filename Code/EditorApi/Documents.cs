@@ -71,6 +71,19 @@ public interface IDocuments
     IDocument? OpenFile(string path);
     /// <summary>The same without holding the window up: the file is read beside it, for kinds that can (<see cref="IDocumentKind.OpenAsync"/>).</summary>
     Task<IDocument?> OpenFileAsync(string path) => Task.FromResult(OpenFile(path));
+    /// <summary>Whether <see cref="OpenFileAsync"/> is reading this file and its document is not there yet.</summary>
+    bool IsReading(string path) => false;
+    /// <summary>The whole paths of what <see cref="OpenFileAsync"/> is reading and whose documents are not there yet.</summary>
+    IReadOnlyCollection<string> Reading => [];
+    /// <summary>Opens a file and waits until all of it is there (<see cref="IDocument.Loading"/>), for who needs more of it than its text.</summary>
+    /// <returns>Null where it cannot be opened, or was closed meanwhile.</returns>
+    async Task<IDocument?> OpenWholeAsync(string path)
+    {
+        const int LookAgain = 30;
+        var document = await OpenFileAsync(path);
+        while (document is { Loading: not null, IsGone: false } && Open.Contains(document)) await Task.Delay(LookAgain);
+        return document is not null && Open.Contains(document) ? document : null;
+    }
     void Activate(IDocument document);
     /// <summary>Closes it, after asking what to do with what is not saved.</summary>
     /// <returns>False where the person thought better of it. It is done at once where there is nothing to ask.</returns>
@@ -165,6 +178,12 @@ public interface ISceneDocument : IFieldOwner
     /// edit.Commit();
     /// </code></summary>
     new ISceneEdit Edit(string name);
+
+    /// <summary>Has the files be read beside the window that things are made of which are about to be added, so that the window does not stand
+    /// still when they are.</summary>
+    /// <param name="things">As <see cref="ISceneEdit.Add"/> will be given them.</param>
+    /// <returns>What holds them once they are there, to be let go of when they were added; null where there is nothing to hold.</returns>
+    Task<IDisposable?> ReadAheadAsync(string things) => Task.FromResult<IDisposable?>(null);
     IFieldEdit IFieldOwner.Edit(string name) => Edit(name);
 
     /// <summary>What this scene says at a path of one of its things, or of one inside an instance.</summary>
@@ -236,7 +255,8 @@ public interface ISceneEdit : IFieldEdit
     /// <summary>Has an instance, or a thing inside one, be as its own file says again: a field, a component or a script that was changed, added or taken
     /// off, or with no path all of the thing. One that was taken out comes back. Where an instance stands and what it is called stays.</summary>
     void PutBack(Guid thing, string path = "") => throw new NotSupportedException();
-    /// <returns>Null when nothing was changed.</returns>
+    /// <returns>Null when nothing was changed, or when the edit was refused, as one that would have a scene stand in itself: then nothing of it is
+    /// done, <see cref="Add"/> gives nothing, and the person was told why.</returns>
     new SceneStep? Commit();
     void IFieldEdit.Commit() => Commit();
 }
@@ -394,6 +414,8 @@ public interface ILostWork
     /// <summary>Opens a scene of the open project with that work done in it, not saved yet.</summary>
     /// <param name="withoutLast">Without its last step, should that be what ended the editor.</param>
     IDocument? Restore(LostWork work, bool withoutLast);
+    /// <summary>The same with the work read beside the window.</summary>
+    Task<IDocument?> RestoreAsync(LostWork work, bool withoutLast) => Task.FromResult(Restore(work, withoutLast));
 
     /// <summary>The scene stays as it is saved. The work is put aside and asked about no more.</summary>
     void PutAside(LostWork work);

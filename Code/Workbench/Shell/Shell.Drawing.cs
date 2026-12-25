@@ -331,8 +331,7 @@ public sealed partial class Shell
         if (part >= 0)
         {
             part = Math.Min(part, 1);
-            using (ui.Row(RunningBarHeight, 0, 0, ui.Shades.Hover, grow: false, width: RunningBarWidth, round: RunningBarHeight / 2))
-                using (ui.Row(RunningBarHeight, 0, 0, ui.Shades.Accent, grow: false, width: Math.Max(RunningBarHeight, RunningBarWidth * part), round: RunningBarHeight / 2)) { }
+            ui.Progress(part, RunningBarWidth, RunningBarHeight);
             ui.Text($"{(int)(part * 100)} %", ui.Shades.Quiet, size: small);
         }
         if (!item.IsStopping && ui.Mark($"running.stop.{place}", Icons.Cross, ui.Shades.Quiet, Words["fluxion.shell.stop"], 14)) item.Stop();

@@ -16,6 +16,9 @@ public sealed class ViewLookAttribute(string id) : RowAttribute(id)
     public string? Needs { get; set; }
     /// <summary>The components that make a scene one for this look, with a space between each: a scene opens in the look it has most of.</summary>
     public string? Parts { get; set; }
+    /// <summary>The components its worlds are seen through, with a space between each. A scene that has one opens in this look even if it has more of
+    /// another's, as a game with much written over its world does.</summary>
+    public string? Cameras { get; set; }
 }
 
 /// <summary>On a <see cref="ViewTool"/>: a tool of the view.</summary>
@@ -159,6 +162,10 @@ public abstract class ViewLook : IDisposable
     /// <summary>How long until it is worth drawing again a picture that is not done, in seconds: more than none while it waits for
     /// what is made beside the window.</summary>
     public virtual double WaitsFor => 0;
+
+    /// <summary>Goes on for a little with making ready what it draws with. It is asked each frame while the scene is still being opened, when there
+    /// is nothing to draw yet, and the first picture is not held up then.</summary>
+    public virtual void Prepare(IView view) { }
 
     /// <summary>Whether things can be turned in it. Where they cannot, the tool for it is not offered.</summary>
     public virtual bool CanTurn => true;
