@@ -3,8 +3,9 @@ using System.Diagnostics;
 using System.Numerics;
 using Fluxion.Core.Graphics;
 using Fluxion.Platform;
-using Fluxion.Workbench.Docking;
+using Fluxion.Plugins.Kernel;
 using Fluxion.RendererCore.UI;
+using Fluxion.Workbench.Docking;
 using Fluxion.Workbench.Commands;
 using Fluxion.Workbench.Interface;
 using Command = Fluxion.Workbench.Commands.Command;
@@ -270,7 +271,8 @@ public sealed partial class Shell
             foreach (var source in QuickSources.ToArray())
             {
                 IEnumerable<QuickItem> given = [];
-                Safely(() => given = source());
+                // Taken whole, as what finds them one after the other may throw at any of them.
+                Safely(() => given = PluginCalls.Ask(source, "finding things by their names", [], () => (QuickItem[])[.. source()]));
                 foreach (var item in given) yield return item;
             }
         }
@@ -290,7 +292,7 @@ public sealed partial class Shell
         {
             var item = quick.Found[quick.Picked];
             CloseQuickList();
-            item.Run();
+            Safely(() => PluginCalls.Do(item.Run, "doing what was found", item.Run));
             return;
         }
         quick.Goes = false;
@@ -392,6 +394,7 @@ public sealed partial class Shell
         }
         catch (Exception fault)
         {
+            Note(fault, "drawing a question");
             ui.CloseTo(depth, scope);
             dialog.Fault = fault.Message;
         }
@@ -434,7 +437,7 @@ public sealed partial class Shell
                         if (notice.Action is not null && ui.WordLink("act", notice.Action))
                         {
                             _notices.RemoveAt(index--);
-                            Safely(() => notice.Run?.Invoke());
+                            if (notice.Run is { } run) Safely(() => PluginCalls.Do(run, "doing what a notice offers", run));
                             continue;
                         }
                     }

@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
+using Fluxion.Plugins.Kernel;
 using System.Diagnostics.CodeAnalysis;
 using Fluxion.SceneText;
 
@@ -127,6 +128,8 @@ public abstract class TextDocument<TText> : IDocument, IGoesBack, IDisposable wh
     public DateTime? ChangedAt { get; private set; }
     public string? NextUndo => _done.LastOrDefault()?.Name;
     public string? NextRedo => _undone.LastOrDefault()?.Name;
+    public object? StepToUndo => _done.LastOrDefault();
+    public object? StepToRedo => _undone.LastOrDefault();
     public IReadOnlyList<string> Done => [.. _done.Select(step => step.Name)];
     public IReadOnlyList<string> Undone => [.. Enumerable.Reverse(_undone).Select(step => step.Name)];
     public event Action? Changed;
@@ -139,7 +142,7 @@ public abstract class TextDocument<TText> : IDocument, IGoesBack, IDisposable wh
 
     public virtual Func<byte[]>? ToBytes => () => TextOf(Own) is { } text ? BytesOf(text).ToArray() : [];
 
-    protected void TellChanged() => Changed?.Invoke();
+    protected void TellChanged() => Changed.Tell();
 
     // ---- Steps
 
@@ -250,7 +253,7 @@ public abstract class TextDocument<TText> : IDocument, IGoesBack, IDisposable wh
         ChangedAt = DateTime.UtcNow;
         Follow();
         KeepSoon();
-        Changed?.Invoke();
+        Changed.Tell();
     }
 
     // ---- On the disk
@@ -283,7 +286,7 @@ public abstract class TextDocument<TText> : IDocument, IGoesBack, IDisposable wh
         if (IsChanged) KeepSoon();
         else ForgetKept();
         Follow();
-        Changed?.Invoke();
+        Changed.Tell();
     }
 
     private bool IsText(byte[]? bytes, TText? text) => bytes is null ? text is null : text is not null && BytesOf(text).Span.SequenceEqual(bytes);
@@ -337,7 +340,7 @@ public abstract class TextDocument<TText> : IDocument, IGoesBack, IDisposable wh
         if (IsChanged) KeepSoon();
         else if (isOther) ForgetKept();
         if (!isOther) return false;
-        Changed?.Invoke();
+        Changed.Tell();
         return isOurs;
     }
 
@@ -346,7 +349,7 @@ public abstract class TextDocument<TText> : IDocument, IGoesBack, IDisposable wh
         ForgetKept();
         Path = System.IO.Path.GetFullPath(path);
         if (IsChanged) KeepSoon();
-        Changed?.Invoke();
+        Changed.Tell();
     };
 
     // ---- Older versions

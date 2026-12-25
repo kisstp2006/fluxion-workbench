@@ -21,6 +21,7 @@ public sealed record OlderVersions(string OwnFolder, Func<int> Kept)
     public const string KeptSetting = "fluxion.scene.versions-kept";
     /// <summary>How many there are unless the person's settings say otherwise.</summary>
     public const int UsuallyKept = 10;
+    private const string Folder = "versions";
     /// <summary>How the engine's saving calls them, by their time in UTC.</summary>
     private const string TimeFormat = "yyyy-MM-dd HH-mm-ss-fffffff";
 
@@ -55,10 +56,45 @@ public sealed record OlderVersions(string OwnFolder, Func<int> Kept)
     private string? FolderFor(string path) => OwnFolder.Length > 0 && Kept() > 0 ? FolderOf(OwnFolder, path) : null;
 
     /// <summary>The folder for those of a file: files of one name in different folders have different ones.</summary>
-    private static string FolderOf(string ownFolder, string path)
+    private static string FolderOf(string ownFolder, string path) => FolderOfAllIn(ownFolder, Path.GetDirectoryName(path)!);
+
+    /// <summary>The one for all files that lie in a folder.</summary>
+    private static string FolderOfAllIn(string ownFolder, string folder)
     {
         const int Letters = 12;
-        var folder = Encoding.UTF8.GetBytes(Path.GetDirectoryName(path)!.ToUpperInvariant());
-        return Path.Combine(ownFolder, "versions", Convert.ToHexStringLower(SHA256.HashData(folder))[..Letters]);
+        return Path.Combine(ownFolder, Folder, Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(folder.ToUpperInvariant())))[..Letters]);
+    }
+
+    /// <summary>Has those of a file, or of all that lies in a folder, go along to where that was moved or renamed. What somebody holds just now
+    /// stays where it was.</summary>
+    /// <param name="from">Where it was, whole.</param>
+    /// <param name="to">Where it is by now.</param>
+    public static void Follow(string ownFolder, string from, string to)
+    {
+        try
+        {
+            if (!Directory.Exists(Path.Combine(ownFolder, Folder))) return;
+            if (!Directory.Exists(to)) Move(Path.Combine(FolderOf(ownFolder, from), Path.GetFileName(from)), Path.Combine(FolderOf(ownFolder, to), Path.GetFileName(to)));
+            else
+                foreach (var folder in (string[])[to, .. Directory.EnumerateDirectories(to, "*", SearchOption.AllDirectories)])
+                    Move(FolderOfAllIn(ownFolder, from + folder[to.Length..]), FolderOfAllIn(ownFolder, folder));
+        }
+        catch (Exception held) when (held is IOException or UnauthorizedAccessException) { }
+    }
+
+    /// <summary>A folder goes to another place, or into the folder that is there.</summary>
+    private static void Move(string from, string to)
+    {
+        if (!Directory.Exists(from) || from.Equals(to, StringComparison.OrdinalIgnoreCase)) return;
+        if (!Directory.Exists(to))
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(to)!);
+            Directory.Move(from, to);
+            return;
+        }
+        foreach (var folder in Directory.GetDirectories(from)) Move(folder, Path.Combine(to, Path.GetFileName(folder)));
+        // They are called by their times: one of the same is the same.
+        foreach (var file in Directory.GetFiles(from)) File.Move(file, Path.Combine(to, Path.GetFileName(file)), overwrite: true);
+        Directory.Delete(from);
     }
 }

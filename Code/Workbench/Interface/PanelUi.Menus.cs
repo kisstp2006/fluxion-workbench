@@ -2,6 +2,7 @@
 using System.Numerics;
 using Fluxion.Core.Graphics;
 using Fluxion.Platform;
+using Fluxion.Plugins.Kernel;
 using Fluxion.RendererCore.UI;
 
 namespace Fluxion.Workbench.Interface;
@@ -9,6 +10,12 @@ namespace Fluxion.Workbench.Interface;
 /// <summary>An entry of a menu: something to do, or a menu of its own.</summary>
 public sealed record MenuItem(string Title, Action? Run)
 {
+    /// <summary>Does what it says. What a plugin gave fails alone.</summary>
+    public void Do()
+    {
+        if (Run is { } run) PluginCalls.Do(run, $"doing \"{Title}\"", run);
+    }
+
     public string? Icon { get; init; }
     /// <summary>The keys that do the same, shown at its end.</summary>
     public string? Keys { get; init; }
@@ -144,7 +151,7 @@ public sealed unsafe partial class PanelUi
         else
         {
             CloseMenu();
-            marked.Run?.Invoke();
+            marked.Do();
         }
     }
 
@@ -203,7 +210,7 @@ public sealed unsafe partial class PanelUi
                 if (entry.Enabled && entry.Entries.Count == 0 && Clicks(number))
                 {
                     CloseMenu();
-                    entry.Run?.Invoke();
+                    entry.Do();
                 }
                 var isMarked = _menuByKeys && depth == _menuPath.Count && _menuMark == index;
                 if (isMarked && _menuMarkMoved) _menuMarkMoved = !ShowIn(own, number);
