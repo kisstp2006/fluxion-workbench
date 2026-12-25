@@ -10,12 +10,22 @@ namespace Fluxion.Editor.Api;
 public sealed record TextHome(string OwnFolder)
 {
     /// <summary>That of the open project, with what the person has set.</summary>
-    public TextHome(IProject project, Workbench.Shell shell) : this(project.OwnFolder) => Versions = new(project.OwnFolder, shell.Settings);
+    public TextHome(IProject project, Workbench.Shell shell) : this(project.OwnFolder)
+    {
+        Versions = new(project.OwnFolder, shell.Settings);
+        AskOfOther = (name, isSaving) => ChangedOutside.Ask(shell, name, isSaving);
+        CannotRead = (name, why) => shell.Notify(shell.Words.Say("fluxion.shell.changed-outside.not-read", ("name", name), ("why", why)), Workbench.NoticeKind.Fault);
+    }
 
     /// <summary>All of its files are saved through these.</summary>
     public OlderVersions Versions { get; init; } = new(OwnFolder, static () => OlderVersions.UsuallyKept);
     /// <summary>A file of it is on the disk for the first time, to be given its UUID.</summary>
     public Action<string> Made { get; init; } = static _ => { };
+    /// <summary>Asks what is to be of a file that another program changed as well, by the name of its document and whether it is to be saved now.
+    /// Without anybody to ask nothing is written over.</summary>
+    public Func<string, bool, Task<OtherChange>> AskOfOther { get; init; } = static (_, _) => Task.FromResult(OtherChange.NotNow);
+    /// <summary>Says that what another program wrote cannot be read, and why, by the name of its document.</summary>
+    public Action<string, string> CannotRead { get; init; } = static (_, _) => { };
     /// <summary>What was not saved is kept so long after the last change.</summary>
     public TimeSpan KeepsAfter { get; init; } = TimeSpan.FromSeconds(1);
 }
@@ -51,7 +61,8 @@ public abstract class TextDocument<TText> : IDocument, IGoesBack, IDisposable wh
 
     /// <summary>A part as it is on the disk and as it is by now.</summary>
     /// <param name="IsAway">Somebody took its file away while it is worked on.</param>
-    private readonly record struct Part(TText? Saved, TText? Now, bool IsAway = false);
+    /// <param name="IsUndecided">Somebody else wrote what is <paramref name="Saved"/>, and the person did not say yet which of the two stays.</param>
+    private readonly record struct Part(TText? Saved, TText? Now, bool IsAway = false, bool IsUndecided = false);
     private readonly record struct Side(Guid Part, TText? Before, TText? Now);
     private sealed record Step(string Name, IReadOnlyList<Side> Sides);
 
@@ -78,8 +89,8 @@ public abstract class TextDocument<TText> : IDocument, IGoesBack, IDisposable wh
     /// <exception cref="FormatException">It is no such text.</exception>
     protected abstract TText ReadText(Guid part, byte[] bytes, string file);
     protected abstract ReadOnlyMemory<byte> BytesOf(TText text);
-    /// <summary>Whether what is changed here can be done to what somebody else wrote into the file. Else the file here stays as it is, and what the
-    /// other wrote is among the older versions once it is saved.</summary>
+    /// <summary>Whether what is changed here can be done to what somebody else wrote into the file. Else the
+    /// person is asked which of the two stays.</summary>
     protected virtual bool Merges(Guid part) => false;
     /// <summary>What was changed from one text to another, done to a third.</summary>
     protected virtual TText? Merge(TText? other, TText? before, TText? now, string file) => now;
@@ -114,16 +125,17 @@ public abstract class TextDocument<TText> : IDocument, IGoesBack, IDisposable wh
 
     public bool IsSame(TText? one, TText? other) => ReferenceEquals(one, other) || (one is null ? other is null : other is not null && BytesOf(one).Span.SequenceEqual(BytesOf(other).Span));
 
-    private bool IsChangedPart(Part part) => part.IsAway && part.Now is not null || !IsSame(part.Saved, part.Now);
-    public bool IsChangedOf(Guid part) => _parts.TryGetValue(part, out var known) && IsChangedPart(known);
-    protected IEnumerable<Guid> ChangedParts => [.. _parts.Where(part => IsChangedPart(part.Value)).Select(part => part.Key)];
+    /// <summary>Whether there is something to be saved. What belongs to a file that is gone has nowhere to go, and counts again should that come back.</summary>
+    private bool IsChangedPart(Guid id, Part part) => (part.IsAway && part.Now is not null || !IsSame(part.Saved, part.Now)) && FileOf(id) is not null;
+    public bool IsChangedOf(Guid part) => _parts.TryGetValue(part, out var known) && IsChangedPart(part, known);
+    protected IEnumerable<Guid> ChangedParts => [.. _parts.Where(part => IsChangedPart(part.Key, part.Value)).Select(part => part.Key)];
 
     // ---- As a document
 
     public string Path { get; private set; }
     public virtual string Title => System.IO.Path.GetFileName(Path);
     public virtual bool HasTab => true;
-    public bool IsChanged => _parts.Values.Any(IsChangedPart);
+    public bool IsChanged => _parts.Any(part => IsChangedPart(part.Key, part.Value));
     public bool IsGone { get; private set; }
     public DateTime? ChangedAt { get; private set; }
     public string? NextUndo => _done.LastOrDefault()?.Name;
@@ -258,20 +270,79 @@ public abstract class TextDocument<TText> : IDocument, IGoesBack, IDisposable wh
 
     // ---- On the disk
 
-    /// <summary>Writes each file that is another here, and takes away those that say nothing any more.</summary>
-    public void Save() => Save([.. ChangedParts]);
+    /// <summary>Writes each file that is another here, and takes away those that say nothing any more. Where another program changed one of them since,
+    /// and both changes cannot be in it, nothing is written: the person is asked first.</summary>
+    public void Save() => Save(isSaveOver: false);
 
-    public void SaveBeside() => Save([.. ChangedParts.Where(part => part != Own)]);
+    public void SaveBeside()
+    {
+        EndOpenEdit();
+        Save([.. ChangedParts.Where(part => part != Own)]);
+    }
+
+    private void Save(bool isSaveOver)
+    {
+        EndOpenEdit();
+        Guid[] parts = [.. ChangedParts];
+        if (!isSaveOver && parts.Any(IsOthers)) _ = AskOfOther(isSaving: true);
+        else Save(parts);
+    }
+
+    /// <summary>Whether saving a part would write over what somebody else did.</summary>
+    private bool IsOthers(Guid part)
+    {
+        if (FileOf(part) is not { } file || !File.Exists(file)) return false;
+        var (saved, now, _, isUndecided) = PartNow(part);
+        var disk = File.ReadAllBytes(file);
+        if (IsText(disk, now) || !isUndecided && IsText(disk, saved)) return false;
+        return !Merges(part) || !TryRead(part, disk, file, out _);
+    }
+
+    private bool _isAsking;
+
+    /// <summary>Asks which of the two stays, and does so.</summary>
+    /// <param name="isSaving">The person wants it saved now, and not only heard of the change.</param>
+    private async Task AskOfOther(bool isSaving)
+    {
+        if (_isAsking || IsGone) return;
+        _isAsking = true;
+        try
+        {
+            var answer = await Home.AskOfOther(Title, isSaving);
+            if (IsGone) return;
+            switch (answer)
+            {
+                case OtherChange.TakeTheirs: TakeTheirs(); break;
+                case OtherChange.SaveOver: Save(isSaveOver: true); break;
+                case OtherChange.KeepMine:
+                    foreach (var (part, known) in _parts.ToArray()) _parts[part] = known with { IsUndecided = false };
+                    break;
+            }
+        }
+        catch (Exception fault) when (IsBroken(fault) || fault is IOException or UnauthorizedAccessException) { Home.CannotRead(Title, fault.Message); }
+        finally { _isAsking = false; }
+    }
+
+    /// <summary>All of it is as the disk has it, as if it were opened anew.</summary>
+    private void TakeTheirs()
+    {
+        EndOpenEdit();
+        // Read before anything is given up: one that is broken leaves all as it is.
+        var read = ChangedParts.Select(part => (Part: part, Text: FromDisk(part))).ToArray();
+        foreach (var (part, text) in read) _parts[part] = new(text, text);
+        ForgetSteps();
+        _sinceSaved = 0;
+        Tell();
+    }
 
     private void Save(IReadOnlyList<Guid> parts)
     {
-        EndOpenEdit();
         EndStep();
         // The document's own file comes last: where one before it cannot be written, it only is not saved yet.
         foreach (var part in parts.OrderBy(part => part == Own))
         {
             if (FileOf(part) is not { } file) continue;
-            var (saved, now, _) = PartNow(part);
+            var (saved, now, _, _) = PartNow(part);
             var disk = File.Exists(file) ? File.ReadAllBytes(file) : null;
             if (Merges(part) && !IsText(disk, saved) && TryRead(part, disk, file, out var other)) now = Merge(other, saved, now, file);
             if (now is null) Home.Versions.Delete(file);
@@ -307,7 +378,7 @@ public abstract class TextDocument<TText> : IDocument, IGoesBack, IDisposable wh
 
     /// <summary>Files were written by others: what was not changed here is taken as they are, and what was is done to them where it can be.</summary>
     /// <param name="which">Null for all that are known.</param>
-    /// <returns>Whether somebody else changed the same as is changed here, and that stays: saving then keeps the other as an older version.</returns>
+    /// <returns>Whether somebody else changed the same as is changed here, so that the person is asked which of the two it is to be.</returns>
     public bool FollowDisk(IReadOnlyCollection<Guid>? which = null)
     {
         var (isOther, isOurs, areStepsOver) = (false, false, false);
@@ -330,8 +401,8 @@ public abstract class TextDocument<TText> : IDocument, IGoesBack, IDisposable wh
             isOther = true;
             var isChanged = !IsSame(known.Saved, known.Now);
             areStepsOver |= !Merges(part) && !isChanged && _done.Concat(_undone).Any(step => TryBefore(step, part, out _));
-            isOurs |= isChanged && !Merges(part);
-            _parts[part] = new(text, !isChanged ? text : Merges(part) ? Merge(text, known.Saved, known.Now, FileOf(part)!) : known.Now);
+            isOurs |= isChanged && !Merges(part) && !IsSame(text, known.Now);
+            _parts[part] = new(text, !isChanged ? text : Merges(part) ? Merge(text, known.Saved, known.Now, FileOf(part)!) : known.Now, IsUndecided: isChanged && !Merges(part) && !IsSame(text, known.Now));
         }
         // The steps are of a text that is no more.
         if (areStepsOver) ForgetSteps();
@@ -341,14 +412,15 @@ public abstract class TextDocument<TText> : IDocument, IGoesBack, IDisposable wh
         else if (isOther) ForgetKept();
         if (!isOther) return false;
         Changed.Tell();
+        if (isOurs) _ = AskOfOther(isSaving: false);
         return isOurs;
     }
 
     public virtual Action<string>? GoTo => path =>
     {
-        ForgetKept();
         Path = System.IO.Path.GetFullPath(path);
-        if (IsChanged) KeepSoon();
+        // At once, and in the place of what is kept: a program that ends now leaves the work with one path or the other.
+        KeepNow();
         Changed.Tell();
     };
 
@@ -376,10 +448,23 @@ public abstract class TextDocument<TText> : IDocument, IGoesBack, IDisposable wh
     private readonly Lock _keeping = new();
     private Timer? _keeps;
 
+    private void KeepNow()
+    {
+        if (Home.OwnFolder.Length == 0 || IsGone) return;
+        lock (_keeping) _keeps ??= new(static _ => { });
+        Keep(WorkNow().Work);
+    }
+
     private void KeepSoon()
     {
         if (Home.OwnFolder.Length == 0 || IsGone) return;
-        var work = WorkNow();
+        var (work, isAny) = WorkNow();
+        // What was taken back is not to come again.
+        if (!isAny)
+        {
+            ForgetKept();
+            return;
+        }
         lock (_keeping)
         {
             _keeps?.Dispose();
@@ -388,18 +473,19 @@ public abstract class TextDocument<TText> : IDocument, IGoesBack, IDisposable wh
     }
 
     /// <summary>What is not saved, taken on the window's thread, for it to be written beside it. Without the last step it is as before the one done last.</summary>
-    private Func<(int Steps, IReadOnlyList<KeptFile> Files)> WorkNow()
+    /// <returns>And whether there is any.</returns>
+    private (Func<(int Steps, IReadOnlyList<KeptFile> Files)> Work, bool IsAny) WorkNow()
     {
         var last = _done.LastOrDefault();
         var files = new List<(string File, TText? Saved, TText? WithoutLast, TText? Now)>();
-        foreach (var (part, (saved, now, isAway)) in _parts)
+        foreach (var (part, (saved, now, isAway, _)) in _parts)
         {
             if (!TryBefore(last, part, out var before)) before = now;
             if ((isAway || !IsSame(saved, now) || !IsSame(saved, before)) && FileOf(part) is { } file) files.Add((file, isAway ? null : saved, before, now));
         }
         var steps = Math.Max(Math.Abs(_sinceSaved), 1);
         byte[]? Of(TText? text) => text is null ? null : BytesOf(text).ToArray();
-        return () => (steps, [.. files.Select(file => new KeptFile(file.File, Of(file.Saved), Of(file.WithoutLast), Of(file.Now)))]);
+        return (() => (steps, [.. files.Select(file => new KeptFile(file.File, Of(file.Saved), Of(file.WithoutLast), Of(file.Now)))]), files.Count > 0);
     }
 
     private void Keep(Func<(int Steps, IReadOnlyList<KeptFile> Files)> work)
@@ -456,13 +542,9 @@ public abstract class TextDocument<TText> : IDocument, IGoesBack, IDisposable wh
     public virtual void Leave()
     {
         if (IsGone) return;
-        IsGone = true;
-        if (IsChanged && Home.OwnFolder.Length > 0)
-        {
-            lock (_keeping) _keeps ??= new(static _ => { });
-            Keep(WorkNow());
-        }
+        if (IsChanged) KeepNow();
         else ForgetKept();
+        IsGone = true;
         LetGoOfKept();
     }
 

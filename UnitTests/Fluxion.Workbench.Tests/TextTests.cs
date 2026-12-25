@@ -15,7 +15,9 @@ static class TextTests
     private sealed class Paper(string folder, TextHome home) : JsonTextDocument(home, System.IO.Path.Combine(folder, "paper.json"), Kind)
     {
         private string BesideFile => System.IO.Path.Combine(folder, "paper.beside");
-        protected override string? FileOf(Guid part) => part == Own ? Path : BesideFile;
+        /// <summary>The picture whose settings the other file has was deleted.</summary>
+        public bool IsBesideGone { get; set; }
+        protected override string? FileOf(Guid part) => part == Own ? Path : IsBesideGone ? null : BesideFile;
         protected override Guid? PartOf(string file) => file == Path ? Own : file == BesideFile ? TextTests.Beside : null;
         protected override bool Merges(Guid part) => part != Own;
         public void New(string text) => Take(Own, JsonText.Read(Encoding.UTF8.GetBytes(text), "new"), isSaved: false);
@@ -24,11 +26,11 @@ static class TextTests
             Change(step ?? path, draft => draft[part] = JsonTexts.With(draft[part], [new(path, json)], ""), goesOnWith);
     }
 
-    private static Paper Open(string folder, int versions = 10, string? text = First)
+    private static Paper Open(string folder, int versions = 10, string? text = First, Func<bool, OtherChange>? ask = null)
     {
         if (text is not null) File.WriteAllText(Path.Combine(folder, "paper.json"), text);
         var own = Path.Combine(folder, "own");
-        return new(folder, new(own) { Versions = new(own, () => versions), KeepsAfter = TimeSpan.FromMilliseconds(20) });
+        return new(folder, new(own) { Versions = new(own, () => versions), KeepsAfter = TimeSpan.FromMilliseconds(20), AskOfOther = (_, isSaving) => Task.FromResult(ask?.Invoke(isSaving) ?? OtherChange.NotNow) });
     }
 
     private static string Disk(string folder, string file = "paper.json") => File.ReadAllText(Path.Combine(folder, file));
@@ -42,6 +44,9 @@ static class TextTests
         Check.InFolder(Followed);
         Check.InFolder(Kept);
         Check.InFolder(KeptApart);
+        Check.InFolder(PartGone);
+        Check.InFolder(KeptWhileMoved);
+        Check.InFolder(OthersFirst);
     }
 
     private static void Names(string folder)
@@ -150,12 +155,115 @@ static class TextTests
         Check.True(!paper.FollowDisk() && paper.IsChanged, "one that is being written is let be");
         File.WriteAllText(paper.Path, First);
         Check.True(paper.FollowDisk() && paper[TextDocument<JsonText>.Own]!.Contains("9"));
-        paper.Save();
-        Check.Same(File.ReadAllText(paper.VersionsOf(paper.Path)[0].File), First, "what the other wrote");
         File.Delete(paper.Path);
         Check.True(!paper.FollowDisk() && paper.IsChanged, "what is here is nowhere else any more");
         paper.Save();
         Check.True(!paper.IsChanged && Disk(folder).Contains("9"));
+    }
+
+    /// <summary>What belongs to a file that is gone has nowhere to go: it neither can be saved nor holds the rest up.</summary>
+    private static void PartGone(string folder)
+    {
+        var paper = Open(folder);
+        paper.Give("cut", "4", part: Beside);
+        paper.IsBesideGone = true;
+        paper.FollowDisk();
+        Check.True(!paper.IsChanged, "nothing is left that could be saved");
+        paper.Give("speed", "9");
+        paper.Save();
+        Check.True(!paper.IsChanged && Disk(folder).Contains("9") && !File.Exists(Path.Combine(folder, "paper.beside")));
+        // It came back, as from the bin.
+        paper.IsBesideGone = false;
+        paper.FollowDisk();
+        Check.True(paper.IsChanged, "and what was changed is there with it");
+        paper.Save();
+        Check.True(!paper.IsChanged && Disk(folder, "paper.beside").Contains("4"));
+    }
+
+    private static string[] KeptFiles(string folder) => Directory.Exists(Path.Combine(folder, "own", "unsaved")) ? Directory.GetFiles(Path.Combine(folder, "own", "unsaved"), "*.json") : [];
+
+    /// <summary>There is no moment at which a program that is ended would take the work with it.</summary>
+    private static void KeptWhileMoved(string folder)
+    {
+        var paper = Open(folder);
+        paper.Give("speed", "9");
+        WaitFor(() => KeptFiles(folder).Length == 1);
+        var to = Path.Combine(folder, "moved.json");
+        File.Move(paper.Path, to);
+        paper.GoTo!(to);
+        Check.True(KeptFiles(folder) is [var kept] && File.ReadAllText(kept).Contains("moved.json"), "it is kept at its new place at once");
+        paper.Undo();
+        Check.True(KeptFiles(folder).Length == 0, "what was taken back does not come again");
+    }
+
+    /// <summary>What another program wrote is not saved over before the person said so.</summary>
+    private static void OthersFirst(string folder)
+    {
+        var paper = Open(folder);
+        paper.Give("speed", "9");
+        var theirs = First.Replace("walk", "run");
+        File.WriteAllText(paper.Path, theirs);
+        paper.Save();
+        Check.True(Disk(folder) == theirs && paper.IsChanged && paper[TextDocument<JsonText>.Own]!.Contains("9"), "nothing is written, and nothing is lost");
+        paper.FollowDisk();
+        paper.Save();
+        Check.True(Disk(folder) == theirs && paper.IsChanged, "nor once it was heard of");
+        // The same was written there as is here: there is nothing to ask.
+        File.WriteAllText(paper.Path, paper[TextDocument<JsonText>.Own]);
+        paper.Save();
+        Check.True(!paper.IsChanged);
+
+        var asked = new List<bool>();
+        var answer = OtherChange.NotNow;
+        Paper Asking(string text) => Open(folder, text: text, ask: isSaving =>
+        {
+            asked.Add(isSaving);
+            return answer;
+        });
+        var over = Asking(First);
+        over.Give("speed", "9");
+        File.WriteAllText(over.Path, theirs);
+        over.Save();
+        Check.True(asked is [true] && Disk(folder) == theirs);
+        answer = OtherChange.SaveOver;
+        over.Save();
+        Check.True(!over.IsChanged && Disk(folder).Contains("9") && File.ReadAllText(over.VersionsOf(over.Path)[0].File) == theirs, "what the other wrote is kept");
+
+        (answer, asked) = (OtherChange.KeepMine, []);
+        var mine = Asking(First);
+        mine.Give("speed", "9");
+        File.WriteAllText(mine.Path, theirs);
+        mine.FollowDisk();
+        Check.True(asked is [false] && mine.IsChanged && Disk(folder) == theirs);
+        mine.Save();
+        Check.True(asked.Count == 1 && !mine.IsChanged && Disk(folder).Contains("9"), "it is asked once");
+
+        answer = OtherChange.TakeTheirs;
+        var other = Asking(First);
+        other.Give("speed", "9");
+        other.Give("cut", "4", part: Beside);
+        File.WriteAllText(other.Path, theirs);
+        other.FollowDisk();
+        Check.True(!other.IsChanged && other[TextDocument<JsonText>.Own] == theirs && other[Beside] is null && other.Done.Count == 0);
+        // One that cannot be read takes nothing from what is here.
+        other.Give("speed", "9");
+        File.WriteAllText(other.Path, "<<<<<<< half");
+        other.Save();
+        Check.True(other.IsChanged && other[TextDocument<JsonText>.Own]!.Contains("9") && Disk(folder).StartsWith("<<<"));
+        other.Dispose();
+
+        // Where both changes can be in it there is nothing to ask, but for one that cannot be read.
+        (answer, asked) = (OtherChange.NotNow, []);
+        var both = Asking(First);
+        both.Give("cut", "4", part: Beside);
+        File.WriteAllText(Path.Combine(folder, "paper.beside"), "{ \"by\": \"other\" }");
+        both.Save();
+        Check.True(asked.Count == 0 && Disk(folder, "paper.beside").Contains("other") && Disk(folder, "paper.beside").Contains("4"));
+        both.Give("cut", "5", part: Beside);
+        File.WriteAllText(Path.Combine(folder, "paper.beside"), "<<<<<<< half");
+        both.Save();
+        Check.True(asked is [true] && both.IsChanged && Disk(folder, "paper.beside").StartsWith("<<<"));
+        both.Dispose();
     }
 
     private static KeptWork Only(string folder) => KeptStore.Find(Path.Combine(folder, "own"), Kind) is [var only] ? only : throw new Exception("there is not one work");
