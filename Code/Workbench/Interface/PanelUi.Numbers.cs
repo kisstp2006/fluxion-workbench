@@ -111,7 +111,9 @@ public sealed unsafe partial class PanelUi
         var whole = look.Mixed ? MixedMark : TextOf(value, look) + unit;
         var room = BoxOf(place)?.Width ?? float.PositiveInfinity;
         var toPlaces = look with { Places = null };
-        var words = look.Mixed ? whole : Rounded(whole, value, number => TextOf(number, toPlaces) + unit, shorter => HasRoom(shorter, room));
+        // Digits say more than a unit does, which stands beside others of its kind and is told when it is pointed at.
+        var behind = look.Mixed || HasRoom(whole, room) || unit is { Length: 1 } ? unit : null;
+        var words = look.Mixed ? whole : Rounded(behind == unit ? whole : TextOf(value, look), value, number => TextOf(number, toPlaces) + behind, shorter => HasRoom(shorter, room));
         using (Opened(new Declaration { Id = Name(place), Width = Sizing.Grow(), Clip = new Clip { Horizontal = true, NoDragScroll = true }, Passthrough = true }))
             Say(words, look.ReadOnly || look.Mixed ? Shades.Quiet : Shades.Text, PlainFont, TextSize);
         if (IsOver(id) && (words != whole || !HasRoom(whole, room))) TipOf(id, unit is null && look.Unit is not null ? $"{whole} {look.Unit}" : whole);
@@ -237,6 +239,7 @@ public sealed unsafe partial class PanelUi
     {
         const string Between = "–";
         const uint LeastPart = 8, MostPart = 9;
+        const int AroundNumber = 14, WidestFirst = 96;
         var number = IdOf(id);
         bool Is(uint part) => _typing == Sub(number, part) || IsHeld(Sub(number, part)) && _pulled;
         var edge = Is(LeastPart) || Is(MostPart) ? new Border { Color = Of(Shades.Accent), Width = Padding.All(2), Position = BorderPosition.Middle } : EdgeOf(true);
@@ -246,7 +249,9 @@ public sealed unsafe partial class PanelUi
             BackgroundColor = Of(Shades.Well), CornerRadius = Corners.All(Shades.FieldRound), Border = edge,
         });
         var inside = look with { Unit = null, Width = 0 };
-        var changed = Number(Sub(number, LeastPart), ref least, inside with { Most = Math.Min(look.Most ?? double.PositiveInfinity, most), Mixed = (mixed & 1) != 0 }, "", default);
+        // The first is as wide as its digits, so that the two read as one: "4 – 9".
+        var width = Faces.Length == 0 || _typing == Sub(number, LeastPart) ? 0 : Math.Min((int)WidthOf((mixed & 1) != 0 ? MixedMark : TextOf(least, inside)) + AroundNumber, WidestFirst);
+        var changed = Number(Sub(number, LeastPart), ref least, inside with { Width = width, Most = Math.Min(look.Most ?? double.PositiveInfinity, most), Mixed = (mixed & 1) != 0 }, "", default);
         if (changed) ChangedPart = 0;
         Say(Between, Shades.Off, PlainFont, TextSize);
         if (Number(Sub(number, MostPart), ref most, inside with { Least = Math.Max(look.Least ?? double.NegativeInfinity, least), Mixed = (mixed & 2) != 0 }, "", default)) (ChangedPart, changed) = (1, true);
