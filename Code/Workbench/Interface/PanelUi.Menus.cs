@@ -2,6 +2,7 @@
 using System.Numerics;
 using Fluxion.Core.Graphics;
 using Fluxion.Platform;
+using Fluxion.Plugins.Kernel;
 using Fluxion.RendererCore.UI;
 
 namespace Fluxion.Workbench.Interface;
@@ -137,6 +138,12 @@ public sealed unsafe partial class PanelUi
         MarkFirst();
     }
 
+    /// <summary>What a plugin put into a menu fails alone.</summary>
+    private static void Do(MenuItem item)
+    {
+        if (item.Run is { } run) PluginCalls.Do(run, $"doing \"{item.Title}\"", run);
+    }
+
     private void DoMarked(MenuItem marked)
     {
         if (!marked.Enabled) return;
@@ -144,7 +151,7 @@ public sealed unsafe partial class PanelUi
         else
         {
             CloseMenu();
-            marked.Run?.Invoke();
+            Do(marked);
         }
     }
 
@@ -203,7 +210,7 @@ public sealed unsafe partial class PanelUi
                 if (entry.Enabled && entry.Entries.Count == 0 && Clicks(number))
                 {
                     CloseMenu();
-                    entry.Run?.Invoke();
+                    Do(entry);
                 }
                 var isMarked = _menuByKeys && depth == _menuPath.Count && _menuMark == index;
                 if (isMarked && _menuMarkMoved) _menuMarkMoved = !ShowIn(own, number);

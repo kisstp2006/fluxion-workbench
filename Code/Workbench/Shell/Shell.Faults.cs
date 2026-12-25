@@ -31,10 +31,28 @@ public sealed partial class Shell
         Notify(words, NoticeKind.Fault, isOffered ? Words["fluxion.shell.switch-off"] : null, isOffered ? () => SwitchPlugin(plugin!, on: false) : null);
     }
 
-    private void Failed(Exception fault) => TellFault(PluginCalls.PluginIn(fault), fault.Message);
+    /// <summary>What is being noted now is told by whoever notes it.</summary>
+    [ThreadStatic] private static bool _isTold;
 
-    private void Failed(Command command, Exception fault) =>
+    /// <summary>Puts a fault among the problems of its plugin, that is shown where it happened.</summary>
+    private static void Note(Exception fault, string doing)
+    {
+        _isTold = true;
+        try { PluginCalls.Note(fault, doing); }
+        finally { _isTold = false; }
+    }
+
+    private void Failed(Exception fault)
+    {
+        Note(fault, "what it does in the window");
+        TellFault(PluginCalls.PluginIn(fault), fault.Message);
+    }
+
+    private void Failed(Command command, Exception fault)
+    {
+        Note(fault, command.Id);
         TellFault(command.PluginId, Words.Say("fluxion.shell.failed", ("what", command.Title), ("why", fault.Message)));
+    }
 
     // ---- Panels whose plugin is off
 

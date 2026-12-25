@@ -249,8 +249,9 @@ public interface IFiles
 }
 
 /// <summary>On any class of the plugin, or on a card: something a new project can begin as.
-/// <code>[Starter("racing", "starters/racing", Title = "Racing", Tip = "A car on a track", Icon = "Cube", Group = "3D")]</code></summary>
-/// <param name="folder">A folder beside the card as those of the engine: its files, with <c>template.xml</c>, and <c>template.png</c> as its picture.</param>
+/// <code>[Starter("racing", "starters/racing", Title = "Racing", Group = "3D")]</code></summary>
+/// <param name="folder">A folder beside the card as those of the engine: its files, with <c>template.xml</c>, and <c>template.png</c> as its picture. What it is about
+/// is said there too, or in the words of the plugin by the id of the row with <c>.tip</c> behind it.</param>
 [AttributeUsage(AttributeTargets.Class, Inherited = false, AllowMultiple = true)]
 public sealed class StarterAttribute(string id, string folder) : RowAttribute(id)
 {

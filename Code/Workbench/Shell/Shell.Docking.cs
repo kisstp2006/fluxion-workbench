@@ -140,6 +140,7 @@ public sealed partial class Shell
         try { return ask(panel); }
         catch (Exception fault)
         {
+            Note(fault, "answering in a panel");
             if (_panels.TryGetValue(panel.Tab, out var open)) open.Fault = fault.Message;
             Redraw();
             return false;
@@ -285,6 +286,7 @@ public sealed partial class Shell
                 }
                 catch (Exception fault)
                 {
+                    Note(fault, "drawing a panel");
                     ui.CloseTo(depth, inScope);
                     open.Fault = fault.Message;
                     ui.Again();
