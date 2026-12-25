@@ -31,8 +31,17 @@ public abstract class Panel : IDisposable
     /// <summary>Draws it. This happens only when something may have changed: while nothing does, nothing is drawn.</summary>
     public abstract void Draw(PanelUi ui);
 
+    /// <summary>Draws only a picture in it that has a texture of its own, once the time that <see cref="WakePicture"/> was given is over: the
+    /// window around it is shown as it was, which is quicker by far than to lay it out.</summary>
+    public virtual void DrawPicture() => Redraw();
+
+    /// <summary>Has <see cref="DrawPicture"/> called after so many seconds, for a picture that goes on by itself while nothing beside it changes. It
+    /// is for once, and for as long as the window is not laid out anew.</summary>
+    protected void WakePicture(double seconds) => Shell.WakePicture(this, seconds);
+
     /// <summary>Told of the pointer and the keys before the buttons and fields in it, as a view needs it. While the button is
-    /// held that went down in it, the pointer's ways are told here wherever it is.</summary>
+    /// held that went down in it, the pointer's ways are told here wherever it is. Where a move of the pointer changes what is
+    /// drawn, <see cref="Redraw"/> has it drawn; what is under it, and what asks <see cref="PanelUi.Pointer"/>, is seen to already.</summary>
     /// <returns>Whether that was all it was for.</returns>
     public virtual bool Handle(in PanelInput input) => false;
 

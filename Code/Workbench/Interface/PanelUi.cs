@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
+using System.Diagnostics;
 using System.Numerics;
 using System.Runtime.InteropServices;
 using System.Runtime.CompilerServices;
@@ -69,7 +70,42 @@ public sealed unsafe partial class PanelUi : IDisposable
 
     // ---- What the pointer and the keys do now
 
-    public Vector2 Pointer => _input.Pointer;
+    /// <summary>Where it is, in units. What is drawn by it is drawn again whenever it moves; the window rests otherwise while the pointer
+    /// moves over the same thing.</summary>
+    public Vector2 Pointer
+    {
+        get
+        {
+            _placeCounts = true;
+            return _input.Pointer;
+        }
+    }
+    /// <summary>Whether the place of the pointer was asked for in what is drawn now, and not only what it is over.</summary>
+    private bool _placeCounts;
+    /// <summary>What was asked about being under the pointer, and the answers that the frame was drawn by.</summary>
+    private readonly List<(ulong Id, bool Within, bool Answer)> _asked = [];
+
+    /// <summary>Tells the interface where the pointer is now.</summary>
+    /// <returns>Whether the last frame would be another with it there.</returns>
+    internal bool MovePointer(Vector2 place, bool isDown)
+    {
+        var before = Raw.PointerOver();
+        Span<uint> over = stackalloc uint[Math.Min(before.Length, MostUnderPointer)];
+        before[..over.Length].CopyTo(over);
+        Raw.SetPointer(place.X, place.Y, isDown);
+        if (_placeCounts || !Raw.PointerOver().SequenceEqual(over)) return true;
+        foreach (var (id, within, answer) in _asked)
+            if (answer != (within ? Raw.IsPointerWithin(_text[id]) : Raw.IsPointerOver(_text[id]))) return true;
+        return false;
+    }
+    private const int MostUnderPointer = 64;
+
+    private bool Asked(ulong id, bool within)
+    {
+        var answer = within ? Raw.IsPointerWithin(_text[id]) : Raw.IsPointerOver(_text[id]);
+        _asked.Add((id, within, answer));
+        return answer;
+    }
     public bool PointerDown => _input.Down;
     /// <summary>What was drawn in this frame that says which row it is of.</summary>
     private readonly List<(ulong Drawn, string Id, string Title)> _owners = [];
@@ -92,7 +128,7 @@ public sealed unsafe partial class PanelUi : IDisposable
     }
 
     /// <summary>Whether it is elsewhere than in the last frame.</summary>
-    internal bool PointerMoved => _input.Pointer != _last;
+    internal bool PointerMoved => Pointer != _last;
     /// <summary>Whether the button went down, or came up, since the last frame.</summary>
     public bool PointerPressed => _input.Pressed;
     public bool PointerReleased => _input.Released;
@@ -111,7 +147,14 @@ public sealed unsafe partial class PanelUi : IDisposable
     internal double WakeAt { get; private set; }
 
     /// <summary>Has the frame laid out once more before it is shown, for what something in it changed.</summary>
-    public void Again() => _again = true;
+    public void Again()
+    {
+        _again = true;
+        Times?.AsksAgain();
+    }
+
+    /// <summary>Who took the time of the frame.</summary>
+    internal Timing.WindowTimes? Times { get; init; }
 
     /// <summary>Has the window drawn after so many seconds, for what changes by itself.</summary>
     public void Wake(double seconds) => WakeAt = Math.Min(WakeAt, Now + seconds);
@@ -120,7 +163,8 @@ public sealed unsafe partial class PanelUi : IDisposable
     internal void Begin(in FrameInput input)
     {
         _input = input;
-        (_again, WakeAt, PointerShape) = (false, double.PositiveInfinity, null);
+        (_again, WakeAt, PointerShape, _placeCounts) = (false, double.PositiveInfinity, null, false);
+        _asked.Clear();
         (_scope, _depth) = (FirstScope, 0);
         _scrolls.Clear();
         _lists.Clear();
@@ -148,11 +192,41 @@ public sealed unsafe partial class PanelUi : IDisposable
             if (_pulled && _typing == 0) Raw.ClearFocus();
             (_held, _pulled) = (0, false);
         }
-        _last = Pointer;
+        _last = _input.Pointer;
         return _again;
     }
 
-    internal void Trim() => _text.Trim();
+    /// <summary>Before the first of a frame's passes.</summary>
+    internal void BeginFrame()
+    {
+        _spared = SparedSeconds;
+        _text.Trim();
+    }
+
+    // ---- What takes longer than a frame may
+
+    /// <summary>In seconds: how long a frame goes on with work that is done bit by bit, as finding among many thousands. All panels and
+    /// passes have it together, so that the window stays quick.</summary>
+    private const double SparedSeconds = 0.006;
+    private double _spared;
+
+    /// <summary>The time that this frame has left for work that is done bit by bit; it is used up until what is returned is disposed. Where
+    /// something is left to do afterwards, the next frame is asked for with <see cref="Wake"/>.
+    /// <code>using (var spared = ui.Spare()) do FindOne(); while (IsFinding &amp;&amp; spared.IsLeft);</code></summary>
+    public Spared Spare() => new(this);
+
+    public readonly ref struct Spared
+    {
+        private readonly PanelUi _ui;
+        private readonly long _began = Stopwatch.GetTimestamp();
+
+        internal Spared(PanelUi ui) => _ui = ui;
+
+        public TimeSpan Left => TimeSpan.FromSeconds(Math.Max(0, _ui._spared - Stopwatch.GetElapsedTime(_began).TotalSeconds));
+        public bool IsLeft => Left > TimeSpan.Zero;
+
+        public void Dispose() => _ui._spared -= Stopwatch.GetElapsedTime(_began).TotalSeconds;
+    }
 
     public void Dispose() => NativeMemory.Free(_scrollbar);
 
@@ -218,8 +292,8 @@ public sealed unsafe partial class PanelUi : IDisposable
 
     // ---- What is pointed at and pressed
 
-    internal bool IsOver(ulong id) => Drag.Payload is null && Raw.IsPointerOver(_text[id]);
-    internal bool IsWithin(ulong id) => Raw.IsPointerWithin(_text[id]);
+    internal bool IsOver(ulong id) => Drag.Payload is null && Asked(id, within: false);
+    internal bool IsWithin(ulong id) => Asked(id, within: true);
 
     /// <summary>Whether the pointer is over a thing of the last frame, or over something in it.</summary>
     public bool IsPointedAt(string id) => IsWithin(IdOf(id));
