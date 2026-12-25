@@ -492,6 +492,12 @@ public sealed class FieldRow
         return new(first, isMixed, isWritten);
     }
 
+    /// <summary>Whether the document itself has the value for one of the entities, under any name the field ever had.</summary>
+    public bool IsWrittenOn(Guid entity) => WrittenOn(entity) is not null;
+
+    /// <summary>All that its value may stand under: its keys now, and those it had.</summary>
+    public IEnumerable<string> KeysEver => _keys.Concat(_formerKeys);
+
     private string? WrittenOn(Guid entity) => At(entity, Owner.Json);
 
     /// <summary>What is kept in one of the two places: under its own key, or else under one it had; for several keys an object of
@@ -550,6 +556,9 @@ public sealed class FieldViews(IEditorContext editor)
 
     /// <summary>The view for a row: one that asks for this very field before all others.</summary>
     public FieldView? Of(FieldRow row) => Of(row.Field, $"{row.Holder}/{row.Field.Key}");
+
+    /// <summary>Whether a view asks for this very field, so that one can be shown whose shape no other view knows.</summary>
+    public bool HasOwn(FieldRow row) => editor.Rows<FieldViewAttribute>().Any(view => view.Card.Values.ContainsKey("field") && AsksFor(view, row.Field, $"{row.Holder}/{row.Field.Key}") > 0);
 
     private FieldView? Of(FieldDescription field, string? place)
     {

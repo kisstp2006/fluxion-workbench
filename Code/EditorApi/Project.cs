@@ -35,6 +35,14 @@ public interface IProject
     /// <returns>False where it could not be, which the person was told.</returns>
     Task<bool> TurnOn(string plugin) => Task.FromResult(File.EnabledPlugins.Contains(plugin));
 
+    /// <summary>The plugin of the engine that a component or a script of the engine is of, where the game does not have it: it is turned on before the first
+    /// one is added.</summary>
+    /// <param name="part">What a scene names it by.</param>
+    string? LacksFor(string part) => null;
+
+    /// <summary>The game has other plugins of the engine now.</summary>
+    event Action? PluginsChanged { add { } remove { } }
+
     /// <summary>Another one was opened, or none is.</summary>
     event Action? Changed;
 }
@@ -225,8 +233,9 @@ public interface IFiles
     /// <param name="stepName">What the person did.</param>
     /// <param name="path">The file, whole.</param>
     /// <param name="write">Writes it, beside the window.</param>
+    /// <param name="isAlone">No document has a step with it: the making is a step of the files.</param>
     /// <returns>Null where it could not be, which the person was told; else what is to be asked right after the document has its step.</returns>
-    async Task<Action<IDocument>?> Make(string stepName, string path, Action write)
+    async Task<Action<IDocument>?> Make(string stepName, string path, Action write, bool isAlone = false)
     {
         await Task.Run(write);
         return _ => { };

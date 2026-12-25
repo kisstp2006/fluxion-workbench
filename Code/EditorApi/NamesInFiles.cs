@@ -15,7 +15,8 @@ public sealed class NamesInFiles<T> : IDisposable where T : class
     private readonly Shell _shell;
     private readonly IAssets _assets;
     private readonly Func<string, T?> _read;
-    private readonly Dictionary<AssetId, Task<T?>> _known = [];
+    /// <summary>By their paths from the project's folder.</summary>
+    private readonly Dictionary<string, (AssetId Id, Task<T?> Read)> _known = new(StringComparer.OrdinalIgnoreCase);
 
     public NamesInFiles(Shell shell, IAssets assets, Func<string, T?> read)
     {
@@ -25,26 +26,29 @@ public sealed class NamesInFiles<T> : IDisposable where T : class
 
     /// <summary>What was read; null while it is being read, and where there is nothing to be had.</summary>
     /// <param name="asset">A part of a file stands for its file.</param>
-    public T? Of(AssetId asset) => Reading(asset) is { IsCompletedSuccessfully: true } read ? read.Result : null;
+    public T? Of(AssetId asset) => PathOf(asset) is { } file ? Of(file) : null;
+    /// <param name="file">From the project's folder: one that nothing names yet has no id.</param>
+    public T? Of(string file) => Reading(file) is { IsCompletedSuccessfully: true } read ? read.Result : null;
 
-    public bool IsReading(AssetId asset) => !Reading(asset).IsCompleted;
+    public bool IsReading(string file) => !Reading(file).IsCompleted;
 
-    private Task<T?> Reading(AssetId asset)
+    private string? PathOf(AssetId asset) => _assets.Find(_assets.Database.TryGetPart(asset, out var owner, out _) ? owner : asset)?.Path;
+
+    private Task<T?> Reading(string file)
     {
-        if (_assets.Database.TryGetPart(asset, out var owner, out _)) asset = owner;
         lock (_known)
         {
-            if (_known.TryGetValue(asset, out var known)) return known;
-            if (asset.IsNone || _assets.Find(asset) is not { } entry) return Task.FromResult<T?>(null);
-            var file = Path.Combine(_assets.Database.ProjectRoot, entry.Path);
+            if (_known.TryGetValue(file, out var known)) return known.Read;
+            var whole = Path.Combine(_assets.Database.ProjectRoot, file);
             var read = Task.Run(() =>
             {
-                try { return _read(file); }
+                try { return _read(whole); }
                 // A library that reads a kind of file has faults of its own for one that is broken.
                 catch (Exception broken) when (broken is not OutOfMemoryException) { return null; }
             });
             _ = read.ContinueWith(_ => _shell.Redraw(), TaskScheduler.Default);
-            return _known[asset] = read;
+            _known[file] = (_assets.Find(file)?.Id ?? default, read);
+            return read;
         }
     }
 
@@ -52,8 +56,9 @@ public sealed class NamesInFiles<T> : IDisposable where T : class
     {
         lock (_known)
         {
-            if (which is null) _known.Clear();
-            else foreach (var asset in which) _known.Remove(asset);
+            string[] others = [.. _known.Where(known => which is null || known.Value.Id.IsNone || which.Contains(known.Value.Id)).Select(known => known.Key)];
+            foreach (var file in others) _known.Remove(file);
+            if (others.Length == 0) return;
         }
         _shell.Redraw();
     }
