@@ -28,6 +28,15 @@ public sealed class ToyFaults
         using (ui.Row(width: 100)) ui.Button("good", "Good");
     }
 
+    [NothingOpen("nothing", Order = 1)]
+    public static void DrawNothing(PanelUi ui) => throw new InvalidOperationException("the ways to begin failed");
+
+    [NothingOpen("ways", Order = 2)]
+    public static void DrawWays(PanelUi ui)
+    {
+        using (ui.Row(width: 100)) ui.Button("ways", "Ways");
+    }
+
     [Command("burst", Title = "Burst")]
     public static void Burst() => throw new InvalidOperationException("the command failed");
 }
@@ -58,6 +67,7 @@ static class PluginFaultTests
         var user = Path.Combine(folder, "user");
         using (var shell = Opened(plugins, user))
         {
+            Nothing(shell);
             Settings(shell);
             Faults(shell);
             Replaced(shell);
@@ -80,6 +90,16 @@ static class PluginFaultTests
         Title = "Test", Offscreen = true, Software = true, Width = 1400, Height = 900, UserFolder = user, Plugins = new() { Folders = [new(plugins, FromSource: true, Ours: false)] },
     });
 
+    /// <summary>Where one that fails would stand in the middle comes the next.</summary>
+    private static void Nothing(Shell shell)
+    {
+        foreach (var tab in shell.Layout.Tabs.ToArray()) shell.CloseTab(tab);
+        Frames(shell);
+        Check.Same(string.Join(", ", shell.Notices), "Toy has a fault: the ways to begin failed");
+        using (shell.Ui.Scope("toy.ways")) Check.True(shell.Ui.BoxOf("ways") is not null, "the next one stands there");
+        shell.PutAway(shell.Notices.Single());
+    }
+
     private static void Settings(Shell shell)
     {
         shell.Commands.Run(Shell.SettingsCommand);
@@ -94,7 +114,7 @@ static class PluginFaultTests
             using (shell.Ui.Scope("toy.speed")) Check.True(shell.Ui.BoxOf("value") is not null, "the usual field stands in the place of one that fails");
         }
         Check.Same(string.Join(", ", shell.Notices.Order()), "Toy has a fault: the field failed, Toy has a fault: the part failed");
-        Check.Same(shell.Plugins.Problems.Count, 2, "each is told of once, however often the page is drawn");
+        Check.Same(shell.Plugins.Problems.Count, 3, "each is told of once, however often the page is drawn");
         shell.PutAway("Toy has a fault: the field failed");
         shell.PutAway("Toy has a fault: the part failed");
         Frames(shell);

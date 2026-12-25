@@ -140,6 +140,7 @@ public sealed partial class Shell
         try { return ask(panel); }
         catch (Exception fault)
         {
+            Note(fault, "answering in a panel");
             if (_panels.TryGetValue(panel.Tab, out var open)) open.Fault = fault.Message;
             Redraw();
             return false;
@@ -254,21 +255,15 @@ public sealed partial class Shell
             else if (stack.Home == DockHome.Middle) DrawNothingOpen(ui);
     }
 
-    private (string Id, Action<PanelUi>? Draw)? _nothingOpen;
+    private RowObjects<NothingOpenAttribute, Action<PanelUi>> NothingOpen => field ??= new(Editor);
 
     /// <summary>The ways to begin, in the middle of what is empty.</summary>
     private void DrawNothingOpen(PanelUi ui)
     {
-        if (Editor.Rows<NothingOpenAttribute>().MinBy(row => row.Order) is not { } row) return;
-        if (_nothingOpen?.Id != row.Id) _nothingOpen = (row.Id, Editor.Make<Action<PanelUi>>(row));
-        if (_nothingOpen?.Draw is not { } draw) return;
-        var (depth, scope) = (ui.Depth, ui.ScopeNow);
-        Safely(() =>
-        {
-            using (ui.Opened(new Declaration { Width = Sizing.Grow(), Height = Sizing.Grow(), Direction = Direction.TopToBottom, AlignX = AlignX.CenterX, AlignY = AlignY.CenterY, Gap = 12 }))
-            using (ui.Scope(row.Id)) draw(ui);
-        });
-        ui.CloseTo(depth, scope);
+        // One that throws makes way for the next.
+        if (Editor.Rows<NothingOpenAttribute>().OrderBy(row => row.Order).Select(row => (Row: row, Draw: NothingOpen.Of(row))).FirstOrDefault(each => each.Draw is { } made && !PluginCalls.IsLeftOut(made)) is not { Draw: { } draw, Row: var row }) return;
+        using (ui.Opened(new Declaration { Width = Sizing.Grow(), Height = Sizing.Grow(), Direction = Direction.TopToBottom, AlignX = AlignX.CenterX, AlignY = AlignY.CenterY, Gap = 12 }))
+        using (ui.Scope(row.Id)) ui.Guarded(draw, "drawing what stands where nothing is open", draw);
     }
 
     private void DrawPanel(PanelUi ui, DockTab tab)
@@ -291,6 +286,7 @@ public sealed partial class Shell
                 }
                 catch (Exception fault)
                 {
+                    Note(fault, "drawing a panel");
                     ui.CloseTo(depth, inScope);
                     open.Fault = fault.Message;
                     ui.Again();

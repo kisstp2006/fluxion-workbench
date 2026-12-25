@@ -144,10 +144,13 @@ public sealed partial class Shell : IDisposable
         Commands.Done += _ => Redraw();
         Commands.Changed += Redraw;
         // It is raised where it happened, on any thread.
-        Plugins.Failed += problem => Post(() =>
+        Plugins.Failed += problem =>
         {
-            if (!_disposed) TellFault(problem.PluginId, problem.Fault.Message);
-        });
+            if (!_isTold) Post(() =>
+            {
+                if (!_disposed) TellFault(problem.PluginId, problem.Fault.Message);
+            });
+        };
         Plugins.Changed += () =>
         {
             // The last change is that all of them go.

@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 using Fluxion.Plugins.Kernel;
-using Fluxion.Workbench;
 
-namespace Fluxion.Editor.Api;
+namespace Fluxion.Workbench;
 
 /// <summary>What the rows of a kind make, each made once, when it is first asked for: pages, sections, tools. What a plugin gave goes with
 /// it, and what threw is left out until its plugin is started anew.
@@ -20,20 +19,24 @@ public sealed class RowObjects<TRow, T>(IEditorContext editor, Func<PluginRow, b
     public IEnumerable<T> Of(Func<PluginRow, bool>? some)
     {
         var rows = editor.Rows<TRow>();
-        if (_made.Count > 0 && _made.Keys.Any(row => !rows.Contains(row)))
+        if (_made.Keys.Any(row => !rows.Contains(row)))
             foreach (var gone in _made.Keys.Except(rows).ToList())
                 if (_made.Remove(gone, out var left)) LetGo(left);
         foreach (var row in rows)
-        {
-            if (some?.Invoke(row) == false) continue;
-            if (!_made.TryGetValue(row, out var made)) _made[row] = made = editor.Make<T>(row);
-            if (made is not null && !PluginCalls.IsLeftOut(made)) yield return made;
-        }
+            if (some?.Invoke(row) != false && Of(row) is { } made && !PluginCalls.IsLeftOut(made)) yield return made;
+    }
+
+    /// <summary>What one row makes; null where its plugin fails at it.</summary>
+    public T? Of(PluginRow row)
+    {
+        // Of a plugin that was off meanwhile the row is the same, and what it made is not.
+        if (!_made.TryGetValue(row, out var made) || made is not null && PluginCalls.IsGone(made)) _made[row] = made = editor.Make<T>(row);
+        return made;
     }
 
     private static void LetGo(T? made)
     {
-        if (made is IDisposable gone) PluginCalls.Do(gone, "being let go of", gone.Dispose);
+        if (made is IDisposable gone && !PluginCalls.IsGone(made)) PluginCalls.Do(gone, "being let go of", gone.Dispose);
     }
 
     public void Dispose()

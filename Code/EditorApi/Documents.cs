@@ -20,6 +20,10 @@ public interface IDocument
     /// <summary>The name of the step that is taken back next; null where there is none.</summary>
     string? NextUndo { get; }
     string? NextRedo { get; }
+    /// <summary>The names of all steps that can be taken back, the oldest first. One that does not say has the nearest alone.</summary>
+    IReadOnlyList<string> Done => NextUndo is { } step ? [step] : [];
+    /// <summary>Those that can be done again, the next one first.</summary>
+    IReadOnlyList<string> Undone => NextRedo is { } step ? [step] : [];
     /// <summary>What stands for these two steps, for who goes with one of them: the same thing, by its Equals, for as long as the document has that
     /// step, and another for every other one. Their names, where the document tells no more than that.</summary>
     object? StepToUndo => NextUndo;
@@ -36,6 +40,9 @@ public interface IDocument
 
     /// <summary>Gives all of it as it would be saved now, to be written to a file of another name; null for one that belongs to the file it is of.</summary>
     Func<byte[]>? ToBytes => null;
+
+    /// <summary>Saves what is changed in it besides its own file, as how a picture of it is cut, before it goes on under another name.</summary>
+    void SaveBeside() { }
 
     /// <summary>Has it go on with its file at another path, to which that was moved or renamed, with its history and what is not saved; null for one
     /// that cannot. Ask <see cref="IDocuments.Moved"/> for it, which tells all others.</summary>
@@ -69,12 +76,16 @@ public interface IDocuments
     /// <summary>The one worked on last, which menus and keys go to.</summary>
     IDocument? Active { get; }
     ISceneDocument? ActiveScene => Active as ISceneDocument;
+    /// <summary>The scene worked on last: it stays while another kind of document is in front, as what the tree and the inspector show. Null only while no scene is open.</summary>
+    ISceneDocument? LastScene => ActiveScene ?? Open.OfType<ISceneDocument>().LastOrDefault();
 
     /// <summary>Opens a file of the project with the plugin that knows its kind, or shows it where it is open.</summary>
     /// <returns>Null where it cannot be opened; the person is told why.</returns>
     IDocument? OpenFile(string path);
     /// <summary>The same without holding the window up: the file is read beside it, for kinds that can (<see cref="IDocumentKind.OpenAsync"/>).</summary>
     Task<IDocument?> OpenFileAsync(string path) => Task.FromResult(OpenFile(path));
+    /// <param name="inFront">False for one whose tab is there already and is not to come forward.</param>
+    Task<IDocument?> OpenFileAsync(string path, bool inFront) => OpenFileAsync(path);
     /// <summary>Whether <see cref="OpenFileAsync"/> is reading this file and its document is not there yet.</summary>
     bool IsReading(string path) => false;
     /// <summary>The whole paths of what <see cref="OpenFileAsync"/> is reading and whose documents are not there yet.</summary>
@@ -119,7 +130,7 @@ public interface IDocuments
     /// <summary>One was opened or closed.</summary>
     event Action? Changed;
     event Action? ActiveChanged;
-    /// <summary>Something else is picked in the active one, or another one is active.</summary>
+    /// <summary>Something else is picked in <see cref="LastScene"/>, or that is another one.</summary>
     event Action? SelectionChanged;
 }
 
@@ -148,13 +159,21 @@ public interface IDocumentKind
     IDocument? New() => null;
 }
 
+/// <summary>On a panel that shows a document and changes it, in a tab of the document or beside it as the tree does: with the panel in front, that document
+/// is the one worked on, which undo, saving and all commands go to.</summary>
+public interface IShowsDocument
+{
+    /// <summary>Null while it shows none, or something that is of none.</summary>
+    IDocument? Document { get; }
+}
+
 /// <summary>A panel that shows one document: which one its tab's state says. Its title, its dot for what is not saved and the
 /// question before it is closed are the document's.
 /// <code>
 /// [Panel("view", Several = true, Home = DockHome.Middle, KeyPlace = "view")]
 /// public sealed class ViewPanel(IDocuments documents) : DocumentPanel(documents)
 /// </code></summary>
-public abstract class DocumentPanel(IDocuments documents) : Workbench.Panel
+public abstract class DocumentPanel(IDocuments documents) : Workbench.Panel, IShowsDocument
 {
     protected IDocuments Documents { get; } = documents;
     /// <summary>What it shows; null when its document is closed, or not open yet.</summary>
@@ -342,77 +361,6 @@ public readonly record struct PartOf(string Path, string Name, bool IsScript, bo
         : SceneJson.Read(text.Json($"{Scripts}/{index}/{ScriptType}")) is JsonValue name && name.GetValueKind() == JsonValueKind.String ? name.GetValue<string>() : Unnamed;
 }
 
-/// <summary>A version of a file that was saved over.</summary>
-/// <param name="Saved">When it was, in this computer's time.</param>
-/// <param name="File">Where it is kept.</param>
-public sealed record OlderVersion(DateTime Saved, string File);
-
-/// <summary>Where the versions of files are that were saved over.</summary>
-public static class OlderVersions
-{
-    /// <summary>How many of each file are kept, unless the person's settings say otherwise.</summary>
-    public const int UsuallyKept = 10;
-    public const string KeptSetting = "fluxion.scene.versions-kept";
-    /// <summary>How the engine's saving calls them, by their time in UTC.</summary>
-    private const string TimeFormat = "yyyy-MM-dd HH-mm-ss-fffffff";
-
-    /// <summary>Those of a file, the newest first.</summary>
-    public static IReadOnlyList<OlderVersion> Of(string ownFolder, string path)
-    {
-        var folder = System.IO.Path.Combine(FolderOf(ownFolder, path), System.IO.Path.GetFileName(path));
-        if (!Directory.Exists(folder)) return [];
-        var found = new List<OlderVersion>();
-        foreach (var file in Directory.EnumerateFiles(folder))
-            if (DateTime.TryParseExact(System.IO.Path.GetFileNameWithoutExtension(file), TimeFormat, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AssumeUniversal, out var saved)) found.Add(new(saved, file));
-        return [.. found.OrderByDescending(version => version.Saved)];
-    }
-
-    /// <summary>The folder for those of a file: files of one name in different folders have different ones.</summary>
-    /// <param name="ownFolder">The project's <see cref="IProject.OwnFolder"/>.</param>
-    public static string FolderOf(string ownFolder, string path) => FolderFor(ownFolder, System.IO.Path.GetDirectoryName(path)!);
-
-    /// <summary>The one for all files that lie in a folder.</summary>
-    private static string FolderFor(string ownFolder, string folder)
-    {
-        const int Letters = 12;
-        var name = System.Text.Encoding.UTF8.GetBytes(folder.ToUpperInvariant());
-        return System.IO.Path.Combine(ownFolder, "versions", Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(name))[..Letters]);
-    }
-
-    /// <summary>Has those of a file, or of all that lies in a folder, go along to where that was moved or renamed. What somebody holds just now
-    /// stays where it was.</summary>
-    /// <param name="from">Where it was, whole.</param>
-    /// <param name="to">Where it is by now.</param>
-    public static void Follow(string ownFolder, string from, string to)
-    {
-        try
-        {
-            if (!Directory.Exists(System.IO.Path.Combine(ownFolder, "versions"))) return;
-            if (!Directory.Exists(to)) Move(System.IO.Path.Combine(FolderOf(ownFolder, from), System.IO.Path.GetFileName(from)), System.IO.Path.Combine(FolderOf(ownFolder, to), System.IO.Path.GetFileName(to)));
-            else
-                foreach (var folder in (string[])[to, .. Directory.EnumerateDirectories(to, "*", SearchOption.AllDirectories)])
-                    Move(FolderFor(ownFolder, from + folder[to.Length..]), FolderFor(ownFolder, folder));
-        }
-        catch (Exception held) when (held is IOException or UnauthorizedAccessException) { }
-    }
-
-    /// <summary>A folder goes to another place, or into the folder that is there.</summary>
-    private static void Move(string from, string to)
-    {
-        if (!Directory.Exists(from) || from.Equals(to, StringComparison.OrdinalIgnoreCase)) return;
-        if (!Directory.Exists(to))
-        {
-            Directory.CreateDirectory(System.IO.Path.GetDirectoryName(to)!);
-            Directory.Move(from, to);
-            return;
-        }
-        foreach (var folder in Directory.GetDirectories(from)) Move(folder, System.IO.Path.Combine(to, System.IO.Path.GetFileName(folder)));
-        // They are called by their times: one of the same is the same.
-        foreach (var file in Directory.GetFiles(from)) File.Move(file, System.IO.Path.Combine(to, System.IO.Path.GetFileName(file)), overwrite: true);
-        Directory.Delete(from);
-    }
-}
-
 /// <summary>What a step or a moment of an open edit touched.</summary>
 /// <param name="Entities">Those whose own text is another.</param>
 /// <param name="TreeChanged">Entities came, went, moved or were renamed.</param>
@@ -465,19 +413,18 @@ public static class Selections
     }
 }
 
-/// <summary>Work on scenes that was not saved when the editor ended without being closed. Service.</summary>
+/// <summary>Work on documents of whatever kind that was not saved when the editor ended without being closed. Service.</summary>
 public interface ILostWork
 {
     /// <param name="ownFolder">A project's <see cref="IProject.OwnFolder"/>, which need not be the open one's.</param>
     /// <returns>What can be given back there, the newest first.</returns>
-    IReadOnlyList<LostWork> In(string ownFolder);
+    IReadOnlyList<KeptWork> In(string ownFolder);
 
-    /// <summary>Opens a scene of the open project with that work done in it, not saved yet.</summary>
+    /// <summary>Opens a document of the open project with that work done in it, not saved yet.</summary>
     /// <param name="withoutLast">Without its last step, should that be what ended the editor.</param>
-    IDocument? Restore(LostWork work, bool withoutLast);
-    /// <summary>The same with the work read beside the window.</summary>
-    Task<IDocument?> RestoreAsync(LostWork work, bool withoutLast) => Task.FromResult(Restore(work, withoutLast));
+    /// <returns>Null where it could not be given back; the person is told why.</returns>
+    Task<IDocument?> RestoreAsync(KeptWork work, bool withoutLast);
 
-    /// <summary>The scene stays as it is saved. The work is put aside and asked about no more.</summary>
-    void PutAside(LostWork work);
+    /// <summary>The document stays as it is saved. The work is put aside and asked about no more.</summary>
+    void PutAside(KeptWork work);
 }
