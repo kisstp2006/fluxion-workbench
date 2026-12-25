@@ -82,6 +82,9 @@ public interface ICode
 {
     /// <summary>The last good description; null before there is one.</summary>
     CodeDescription? Description { get; }
+    /// <summary>The description has what the game's own code brings, or there is no such code. Before that it has only what the engine brings, and a
+    /// script it does not have is not a fault yet.</summary>
+    bool KnowsTheGame => Description is not null;
     /// <summary>It is being compiled and described just now.</summary>
     bool IsWorking { get; }
     CodeState State => IsWorking ? CodeState.Working : Description is null ? CodeState.None : CodeState.Ready;
