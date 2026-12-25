@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 using Fluxion.Plugins.Kernel;
-using Fluxion.Workbench;
 
-namespace Fluxion.Editor.Api;
+namespace Fluxion.Workbench;
 
 /// <summary>What the rows of a kind make, each made once, when it is first asked for: pages, sections, tools. What a plugin gave goes with
 /// it, and what threw is left out until its plugin is started anew.
