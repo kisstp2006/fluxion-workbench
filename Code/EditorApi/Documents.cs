@@ -189,6 +189,8 @@ public interface ISceneDocument : IFieldOwner
     /// edit.Commit();
     /// </code></summary>
     new ISceneEdit Edit(string name);
+    /// <summary>Takes back a change that somebody began and will not end, as a tool that threw while it was dragged: another can begin then.</summary>
+    void CancelEdit() { }
 
     /// <summary>Has the files be read beside the window that things are made of which are about to be added, so that the window does not stand
     /// still when they are.</summary>

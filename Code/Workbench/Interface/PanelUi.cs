@@ -293,6 +293,18 @@ public sealed unsafe partial class PanelUi : IDisposable
         return false;
     }
 
+    /// <summary>Has something draw here, and closes what it left open where it throws. The fault goes on to whoever asked.</summary>
+    public void Within(Action<PanelUi> draw)
+    {
+        var (depth, scope) = (_depth, _scope);
+        try { draw(this); }
+        catch
+        {
+            CloseTo(depth, scope);
+            throw;
+        }
+    }
+
     /// <summary>Closes all that was opened since, so that a panel that failed half way leaves nothing open.</summary>
     internal void CloseTo(int depth, ulong scope)
     {

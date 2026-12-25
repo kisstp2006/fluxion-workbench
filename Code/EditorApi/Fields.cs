@@ -586,11 +586,12 @@ public sealed class FieldViews(IEditorContext editor)
         foreach (var row in editor.Rows<FieldViewAttribute>())
         {
             var asks = AsksFor(row, field, place);
-            if (asks > most) (best, most) = (row, asks);
+            // One that could not be made, or threw while it drew, makes way for the next that does for the field.
+            if (asks > most && !(_made.TryGetValue(row.Card.Id, out var made) && (made is null || PluginCalls.IsLeftOut(made)))) (best, most) = (row, asks);
         }
         if (best is null) return null;
-        if (!_made.TryGetValue(best.Card.Id, out var view)) _made[best.Card.Id] = view = editor.Make<FieldView>(best);
-        return view;
+        if (_made.GetValueOrDefault(best.Card.Id) is { } known) return known;
+        return (_made[best.Card.Id] = editor.Make<FieldView>(best)) ?? Of(field, place);
     }
 
     /// <summary>Forgets those made, after a plugin came or went.</summary>
