@@ -20,9 +20,13 @@ public sealed class RowObjects<TRow, T>(IEditorContext editor, Func<PluginRow, b
     public IEnumerable<T> Of(Func<PluginRow, bool>? some)
     {
         var rows = editor.Rows<TRow>();
-        if (_made.Count > 0 && _made.Keys.Any(row => !rows.Contains(row)))
-            foreach (var gone in _made.Keys.Except(rows).ToList())
-                if (_made.Remove(gone, out var left)) LetGo(left);
+        // Of a plugin that was off meanwhile the rows are the same, and what it made is not.
+        if (_made.Any(each => IsOld(each, rows)))
+            foreach (var old in _made.Where(each => IsOld(each, rows)).ToList())
+            {
+                _made.Remove(old.Key);
+                LetGo(old.Value);
+            }
         foreach (var row in rows)
         {
             if (some?.Invoke(row) == false) continue;
@@ -31,9 +35,11 @@ public sealed class RowObjects<TRow, T>(IEditorContext editor, Func<PluginRow, b
         }
     }
 
+    private static bool IsOld(KeyValuePair<PluginRow, T?> made, IEnumerable<PluginRow> rows) => made.Value is { } thing && PluginCalls.IsGone(thing) || !rows.Contains(made.Key);
+
     private static void LetGo(T? made)
     {
-        if (made is IDisposable gone) PluginCalls.Do(gone, "being let go of", gone.Dispose);
+        if (made is IDisposable gone && !PluginCalls.IsGone(made)) PluginCalls.Do(gone, "being let go of", gone.Dispose);
     }
 
     public void Dispose()
