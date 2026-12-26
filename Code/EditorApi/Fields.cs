@@ -97,6 +97,9 @@ public interface IFieldEdits
     /// <summary>Whether a thing is to be pointed at for this field.</summary>
     bool IsPointing(FieldRow row);
 
+    /// <summary>What a field is called where it is shown: also what a step or a question about it calls it.</summary>
+    string TitleOf(FieldRow row) => row.Title;
+
     /// <summary>The field that a person types in or drags now, for what shows something of it elsewhere, as a view a lamp's reach; null for none.</summary>
     FieldRow? InHand => null;
     event Action? InHandChanged { add { } remove { } }

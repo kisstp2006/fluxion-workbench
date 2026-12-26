@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 using System.Runtime.CompilerServices;
 using Fluxion.Core.Graphics;
+using Fluxion.Core.Scenes;
 using Fluxion.Plugins.Kernel;
 using Fluxion.Plugins.Scripting;
 using Fluxion.Workbench;
@@ -166,20 +167,19 @@ public sealed class PartLooks
         var steps = path.Split('/');
         var part = script is { } one ? Of(one.Type, true).Title : Knows(steps[0]) ? Of(steps[0]).Title : FieldRow.TitleOf(steps[0]);
         var field = script is { } its ? its.Field : steps.Length > 1 ? steps[^1] : "";
-        return field.Length == 0 ? part : $"{part}: {FieldRow.TitleOf(field.Split('/')[^1])}";
+        return field.Length == 0 ? part : $"{part}: {TitleOf(script?.Type ?? steps[0], field.Split('/')[^1])}";
     }
-
-    /// <summary>The icon of a thing: of the part that says most of what it is.</summary>
-    /// <param name="thing">Null for what is inside an instance.</param>
-    public string IconOf(SceneText.SceneEntity? thing) => thing is null or { Instance: not null } ? Icons.Cube
-        : thing.Parts.Where(Knows).Select(part => Of(part)).Where(look => look.Rank > 0).MaxBy(look => look.Rank) is { } most ? IconNames.Letter(most.Icon) : Icons.Midpoint;
 
     /// <summary>The icon of a thing of a scene, or of one inside an instance, wherever it is shown: its own where it has one, a cube for an
     /// instance, that of the part that says most of what it is, and a folder for one that is there only to hold others.</summary>
     public string IconOf(ISceneDocument scene, Guid thing)
     {
-        var icon = IconOf(scene.TextOf(thing), isInstance: scene.File.Find(thing) is { Instance: not null }, otherwise: "");
-        return icon.Length > 0 ? icon : scene.File.Entities.Any(each => each.Parent == thing) ? Icons.FolderClosed : Icons.Midpoint;
+        var there = scene.InWorld(thing);
+        var isInstance = scene.File.Find(thing) is { } own ? own.Instance is not null : scene.World.TryGetModule<SceneKept>(out var kept) && kept.InstanceOf(there.Id) is not null;
+        var icon = IconOf(scene.TextOf(thing), isInstance, otherwise: "");
+        if (icon.Length > 0) return icon;
+        // The world may have yet to come, and what is inside instances is only there.
+        return there.IsAlive ? there.Children.Count > 0 ? Icons.FolderClosed : Icons.Midpoint : scene.File.Entities.Any(each => each.Parent == thing) ? Icons.FolderClosed : Icons.Midpoint;
     }
 
     /// <param name="text">All that it has; null for one that is not there.</param>
