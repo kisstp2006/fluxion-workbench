@@ -18,7 +18,9 @@ public sealed class SceneDrops(IEditorContext editor)
     private PartLooks Looks => _looks ??= new(editor, editor.Service<Workbench.Shell>().Words);
 
     /// <param name="look">The id of a view's look; null where it is no question of that, and the first row for the kind counts.</param>
-    public PluginRow? RowFor(AssetEntry asset, string? look) => editor.Rows<DroppedAsAttribute>().FirstOrDefault(row => row.Text("asset") == asset.Kind
+    public PluginRow? RowFor(AssetEntry asset, string? look) => RowsFor(asset, look).FirstOrDefault();
+
+    private IEnumerable<PluginRow> RowsFor(AssetEntry asset, string? look) => editor.Rows<DroppedAsAttribute>().Where(row => row.Text("asset") == asset.Kind
         && (look is null || row.Text("looks") is not { } looks || looks.Split(' ').Contains(look)) && FieldHints.HasEnding(asset.Path, row.Text("endings")));
 
     /// <summary>The scripts and components of the game that are written in a file of code.</summary>
@@ -39,8 +41,12 @@ public sealed class SceneDrops(IEditorContext editor)
     public static bool IsItself(ISceneDocument scene, AssetEntry asset) => scene.Path.Replace('\\', '/').EndsWith("/" + asset.Path, StringComparison.OrdinalIgnoreCase);
 
     /// <summary>What a file becomes: the components of a new thing, or null where it becomes none.</summary>
-    public JsonObject? MadeOf(AssetEntry asset, string? look) =>
-        RowFor(asset, look)?.Text("json") is { } json ? JsonNode.Parse(json.Replace(Asset, asset.Id.ToString()))!.AsObject() : null;
+    public JsonObject? MadeOf(AssetEntry asset, string? look) => RowFor(asset, look) is { } row ? MadeBy(row, asset) : null;
+
+    private static JsonObject? MadeBy(PluginRow row, AssetEntry asset) => row.Text("json") is { } json ? JsonNode.Parse(json.Replace(Asset, asset.Id.ToString()))!.AsObject() : null;
+
+    /// <summary>Whether a row is for what a thing has, or for no thing that is there at all.</summary>
+    private static bool IsFor(PluginRow row, ISceneDocument scene, Guid thing) => row.Text("on") is not { } needed || needed.Split(' ').Any(part => scene.ValueOf(thing, part) is not null);
 
     /// <summary>Has what is about to be put into a scene read beside the window, which may be a large model, with a line and a stop where it takes
     /// a while.</summary>
@@ -126,13 +132,13 @@ public sealed class SceneDrops(IEditorContext editor)
     /// <returns>False where the thing cannot have it, as a material without a mesh, and nothing was done.</returns>
     public bool Give(ISceneEdit edit, ISceneDocument scene, Guid thing, AssetEntry asset, string? look)
     {
-        if (RowFor(asset, look) is not { } row)
+        if (RowFor(asset, look) is null)
         {
             var parts = PartsIn(asset);
             foreach (var part in parts) Add(edit, scene, thing, part.Name, part.IsScript);
             return parts.Count > 0;
         }
-        if (row.Text("on") is { } needed && scene.ValueOf(thing, needed) is null || MadeOf(asset, look) is not { } given || given.ContainsKey(Instance)) return false;
+        if (RowsFor(asset, look).FirstOrDefault(row => IsFor(row, scene, thing)) is not { } fitting || MadeBy(fitting, asset) is not { } given || given.ContainsKey(Instance)) return false;
         foreach (var (part, fields) in given)
         {
             if (scene.ValueOf(thing, part) is null) Add(edit, scene, thing, part, isScript: false, SceneJson.Of(fields));

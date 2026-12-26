@@ -359,8 +359,8 @@ public sealed class DroppedAsAttribute(string id, string asset, string json) : R
     public string? Looks { get; set; }
     /// <summary>The endings of the files it is for, with a space between each, where a kind has files of several: <c>.frames</c>.</summary>
     public string? Endings { get; set; }
-    /// <summary>It is dropped on a thing that has this component, as a material on what has a mesh: the thing is given what
-    /// <see cref="Json"/> has, and no new one is made.</summary>
+    /// <summary>It is dropped on a thing that has this component, or one of several with a space between each, as a material on what has a shape: the
+    /// thing is given what <see cref="Json"/> has, and no new one is made. Of several rows for one kind of file the first counts that is for the thing.</summary>
     public string? On { get; set; }
 }
 
