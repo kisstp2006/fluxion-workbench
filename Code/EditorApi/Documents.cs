@@ -23,6 +23,11 @@ public interface ISteps
     /// step, and another for every other one. Their names, where the document tells no more than that.</summary>
     object? StepToUndo => NextUndo;
     object? StepToRedo => NextRedo;
+    /// <summary>When the step that is taken back next was done, in UTC, for the newest to be taken back first where several things are worked on at once; null
+    /// where it does not say.</summary>
+    DateTime? UndoAt => null;
+    /// <summary>When the step that is done again next was done at first.</summary>
+    DateTime? RedoAt => null;
 
     /// <returns>False where nothing was taken back: there is no step, or something must be undone elsewhere first, which the
     /// person is then told.</returns>
@@ -66,9 +71,6 @@ public interface IDocument : ISteps
     /// <summary>A person opens its file: one that had no tab as long as only a value of it was changed elsewhere gets one from here on.</summary>
     void Opened() { }
 
-    /// <summary>When it was changed last, in UTC, for what is undone to be the newest where two things are worked on at once; null where it does not say.</summary>
-    DateTime? ChangedAt => null;
-
     /// <summary>Its content, its title or whether it is saved has become another. Raised once for each step.</summary>
     event Action? Changed;
 }
@@ -86,6 +88,9 @@ public interface IDocuments
     ISceneDocument? ActiveScene => Active as ISceneDocument;
     /// <summary>The scene worked on last: it stays while another kind of document is in front, as what the tree and the inspector show. Null only while no scene is open.</summary>
     ISceneDocument? LastScene => ActiveScene ?? Open.OfType<ISceneDocument>().LastOrDefault();
+    /// <summary>The steps of all that is open without a tab, as those of the settings of files, in the order they were done in whichever it was; null while
+    /// something with a tab is worked on.</summary>
+    ISteps? Beside => Active is { HasTab: false } active ? active : null;
 
     /// <summary>Opens a file of the project with the plugin that knows its kind, or shows it where it is open.</summary>
     /// <returns>Null where it cannot be opened; the person is told why.</returns>
@@ -121,6 +126,11 @@ public interface IDocuments
     /// <summary>Takes in and shows one that a plugin made in its own way, as out of work that was not saved.</summary>
     /// <param name="kind">The whole id of its kind.</param>
     void Take(string kind, IDocument document);
+    /// <summary>Takes in several at once, as where one value was given to many files. The last is the one worked on.</summary>
+    void Take(string kind, IReadOnlyList<IDocument> documents)
+    {
+        foreach (var document in documents) Take(kind, document);
+    }
 
     /// <summary>Saves one as a person does: one that was never saved is asked for a file first, and what goes wrong is told.</summary>
     /// <returns>Whether all of it is in its file.</returns>

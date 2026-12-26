@@ -27,7 +27,12 @@ public interface IFileValues
     /// <summary>What a file goes on from, the nearest first: files, and parts of files as a material of a model is one.</summary>
     IReadOnlyList<ValueBase> BasesOf(Guid file);
 
-    /// <summary>The fields of files of one kind in the order of the code, and behind each that holds others those (<see cref="IInnerFields"/>).</summary>
+    /// <summary>What counts for a file at a path within it, <c>toon/shade_color</c>: what it says itself, or the nearest that it goes on from; null where
+    /// nobody says one, and the code's own counts.</summary>
+    string? ValueOf(Guid file, string path);
+
+    /// <summary>The fields of files of one kind in the order of the code. One that holds others gives them as its <see cref="FieldRow.Inner"/>, also where the
+    /// code knows them only as a list of names (<see cref="IInnerFields"/>).</summary>
     IReadOnlyList<FieldRow> RowsOf(IReadOnlyList<Guid> files);
 
     /// <summary>The steps and the unsaved values of a file. It is among the open documents from its first change on.</summary>

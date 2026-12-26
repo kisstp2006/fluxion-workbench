@@ -34,7 +34,9 @@ public sealed class PartOnMany
     private readonly List<Member>? _members;
 
     /// <param name="holder">The path of the part: <c>SpotLight3D</c>, <c>scripts/0</c>.</param>
-    public PartOnMany(IFieldOwner owner, IReadOnlyList<Guid> things, string holder)
+    /// <param name="tellsAll">What a thing has in the part tells what is below that too, as a file says itself what it goes on from: two that have the
+    /// same are the same in every field.</param>
+    public PartOnMany(IFieldOwner owner, IReadOnlyList<Guid> things, string holder, bool tellsAll = false)
     {
         (_owner, _holder) = (owner, holder);
         if (things.Count < 2)
@@ -50,7 +52,7 @@ public sealed class PartOnMany
             var own = owner.Json(things[index], holder);
             var isBelow = owner.Below(things[index], holder) is not null;
             isPlain &= own is not null && !isBelow;
-            if ((own is null || met.Add(own)) | index == 0 || isBelow)
+            if ((own is null || met.Add(own)) | index == 0 || isBelow && !tellsAll)
             {
                 unlike.Add(things[index]);
                 if (isPlain) texts.Add(own!);

@@ -143,16 +143,17 @@ public sealed unsafe partial class PanelUi
     }
 
     /// <summary>A card with a head: <c>using var place = ui.Section("place", "Place", Icons.Move); if (place.IsOpen) …</c>.</summary>
-    public SectionPart Section(string id, string title, string? icon = null, bool opens = true, bool menu = true)
+    /// <param name="note">A few quiet words behind the title, as how much of it is not as usual.</param>
+    public SectionPart Section(string id, string title, string? icon = null, bool opens = true, bool menu = true, string? note = null)
     {
         var on = false;
-        return Section(id, title, icon, ref on, false, opens, menu);
+        return Section(id, title, icon, ref on, false, opens, menu, note);
     }
 
     /// <summary>The same with a switch in its head, for what can be off.</summary>
     public SectionPart Section(string id, string title, string? icon, ref bool on, bool opens = true, bool menu = true) => Section(id, title, icon, ref on, true, opens, menu);
 
-    private SectionPart Section(string id, string title, string? icon, ref bool on, bool hasSwitch, bool opens, bool menu)
+    private SectionPart Section(string id, string title, string? icon, ref bool on, bool hasSwitch, bool opens, bool menu, string? note = null)
     {
         var number = IdOf(id);
         var isOpen = _folds.GetValueOrDefault(number, opens);
@@ -169,6 +170,7 @@ public sealed unsafe partial class PanelUi
             Icon(isOpen ? Icons.ChevronDown : Icons.ChevronRight, Shades.Quiet);
             if (icon is not null) Icon(icon, Shades.Accent);
             Fitting(title, strong: true);
+            if (note is not null) Quiet(note);
             if (hasSwitch) switched = Switch(Sub(number, 1), ref on, false, true);
             if (menu) wantsMenu |= Mark(Sub(number, 2), Icons.MenuVertical, null, null);
         }

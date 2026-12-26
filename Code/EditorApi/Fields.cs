@@ -75,6 +75,9 @@ public interface IFieldOwner
 
     /// <summary>Begins a change, one step to undo however much is done in it.</summary>
     IFieldEdit Edit(string name);
+
+    /// <summary>What else can be done with a field, for its menu: beside putting it back, copying and pasting it.</summary>
+    IReadOnlyList<Workbench.Interface.MenuItem> MenuOf(FieldRow row) => [];
 }
 
 /// <summary>An open change of fields, seen at once. Let go of without a commit it leaves nothing.</summary>

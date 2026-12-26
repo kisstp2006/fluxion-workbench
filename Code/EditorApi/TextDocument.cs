@@ -74,6 +74,7 @@ public abstract partial class TextDocument<TText> : IDocument, IGoesBack, IDispo
     {
         public string Name { get; } = name;
         public IReadOnlyList<Side> Sides { get; } = sides;
+        public DateTime At { get; } = DateTime.UtcNow;
         /// <summary>What was done in other documents with it; null for a step of this one alone.</summary>
         public JoinedStep? Joined { get; set; }
     }
@@ -147,13 +148,15 @@ public abstract partial class TextDocument<TText> : IDocument, IGoesBack, IDispo
     public string Path { get; private set; }
     public virtual string Title => System.IO.Path.GetFileName(Path);
     public virtual bool HasTab => true;
+    public virtual void Opened() { }
     public bool IsChanged => _parts.Any(part => IsChangedPart(part.Key, part.Value));
     public bool IsGone { get; private set; }
-    public DateTime? ChangedAt { get; private set; }
     public string? NextUndo => _done.LastOrDefault()?.Name;
     public string? NextRedo => _undone.LastOrDefault()?.Name;
     public object? StepToUndo => _done.LastOrDefault();
     public object? StepToRedo => _undone.LastOrDefault();
+    public DateTime? UndoAt => _done.LastOrDefault()?.At;
+    public DateTime? RedoAt => _undone.LastOrDefault()?.At;
     public IReadOnlyList<string> Done => [.. _done.Select(step => step.Name)];
     public IReadOnlyList<string> Undone => [.. Enumerable.Reverse(_undone).Select(step => step.Name)];
     public event Action? Changed;
@@ -280,7 +283,6 @@ public abstract partial class TextDocument<TText> : IDocument, IGoesBack, IDispo
 
     private void Tell()
     {
-        ChangedAt = DateTime.UtcNow;
         Follow();
         KeepSoon();
         Changed.Tell();
