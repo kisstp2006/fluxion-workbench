@@ -213,6 +213,14 @@ public interface ISceneDocument : IFieldOwner
     /// <summary>What is seen. It is another object after the scene was loaded again: ask for it each time.</summary>
     GameWorld World { get; }
     ISelection Selection { get; }
+
+    /// <summary>What it is seen in that is not its own; null, as it starts, where it stands alone. It is made over many frames, and seen when all of it is there.</summary>
+    Surroundings? Surroundings { get => null; set { } }
+    /// <summary>What is in <see cref="World"/> and not of the scene: the things of its <see cref="Surroundings"/>, for which <see cref="Of"/> has no answer. It is another object
+    /// each time that they are others.</summary>
+    IReadOnlySet<EntityId> Around => System.Collections.Frozen.FrozenSet<EntityId>.Empty;
+    /// <summary>It is seen in something else from now on.</summary>
+    event Action? SurroundingsChanged { add { } remove { } }
     /// <summary>What is wrong in the scene, each at its entity.</summary>
     IReadOnlyList<SceneProblem> Problems { get; }
 
