@@ -4,7 +4,7 @@
   "colours": { "done": "#ECECEC", "warning": "#FFD84D", "fault": "#FF9055", "prefab": "#96AAFF", "copy": "#D9B8E8", "y": "#FFE680" },
   // What goes through a wire is seen by the shape of its ends too: 0 round, 1 square, 2 a leaf, 3 a drop, 4 round at the right.
   "sizes": {
-    "graph.shape.whole": 4, "graph.shape.yes-no": 4, "graph.shape.colour": 1, "graph.shape.vector2": 2, "graph.shape.vector": 2, "graph.shape.vector4": 2, "graph.shape.surface": 3, "graph.shape.text": 1,
+    "graph.shape.whole": 4, "graph.shape.yes-no": 4, "graph.shape.colour": 1, "graph.shape.colour-alpha": 4, "graph.shape.vector2": 2, "graph.shape.vector": 2, "graph.shape.vector4": 2, "graph.shape.surface": 3, "graph.shape.displacement": 1, "graph.shape.text": 1,
     "graph.shape.thing": 3, "graph.shape.run": 4
   }
 }

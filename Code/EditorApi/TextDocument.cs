@@ -116,7 +116,8 @@ public abstract partial class TextDocument<TText> : IDocument, IGoesBack, IDispo
 
     /// <summary>The text of a part as it is by now; null where there is none.</summary>
     public TText? TextOf(Guid part) => PartNow(part).Now;
-    protected TText? SavedTextOf(Guid part) => PartNow(part).Saved;
+    /// <summary>The text of a part as its file has it; null where there is none.</summary>
+    public TText? SavedTextOf(Guid part) => PartNow(part).Saved;
 
     private Part PartNow(Guid part)
     {

@@ -69,7 +69,7 @@ static class GraphTests
     {
         const float Words = 4.5f, Marks = 3f;
         string[] families = ["picture", "place", "noise", "shape", "maths", "mixing", "value", "surface", "event", "flow", "logic", "call", "own", "other"];
-        string[] types = ["number", "whole", "yes-no", "colour", "vector2", "vector", "vector4", "surface", "text", "thing", "run"];
+        string[] types = ["number", "whole", "yes-no", "colour", "colour-alpha", "vector2", "vector", "vector4", "surface", "displacement", "text", "thing", "run"];
         foreach (var id in (string[])["fluxion.dark", "fluxion.light", "fluxion.high-contrast", "fluxion.colour-safe"])
         {
             var theme = Theme.Of(id, ThemeTests.File_);
