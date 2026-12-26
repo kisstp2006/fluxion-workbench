@@ -11,6 +11,17 @@ namespace Fluxion.Editor.Api;
 /// <param name="Light">What makes up the light, as <see cref="ViewLookAttribute.Light"/> says it; needed where there is no instance.</param>
 public sealed record Surroundings(string Scene, Guid? Instance = null, string Light = "");
 
+/// <summary>Lends the light of a scene to a world that has none of its own, as that of a preview. Service.</summary>
+public interface ISceneLight
+{
+    /// <summary>A scene of only what gives a scene its light, saved or not, as one thing that is switched off with all the rest hanging from it. It is written
+    /// beside the window.</summary>
+    /// <param name="scene">The whole path of the scene.</param>
+    /// <param name="light">What makes up the light, as <see cref="ViewLookAttribute.Light"/> says it.</param>
+    /// <returns>Null for a scene that cannot be read.</returns>
+    Task<byte[]?> Of(string scene, string light);
+}
+
 /// <summary>Which scene a project begins with.</summary>
 public static class FirstScenes
 {

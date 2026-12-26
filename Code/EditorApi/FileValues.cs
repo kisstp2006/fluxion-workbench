@@ -66,11 +66,14 @@ public interface IInnerFields
 }
 
 /// <summary>On a <see cref="FileStage"/>: what the page of a file shows in its middle, as a ball for a material. Without one it has the fields alone.
-/// <code>[FileStage("ball", "material3d material2d")]</code></summary>
+/// <code>[FileStage("surface", "material3d picturepass", Needs = "Renderer3D")]</code></summary>
 /// <param name="kinds">The kinds of files (<see cref="AssetDescription.Kind"/>), with a space between each.</param>
 public sealed class FileStageAttribute(string id, string kinds) : RowAttribute(id)
 {
     public string Kinds { get; } = kinds;
+    /// <summary>The plugin of the engine that draws it. Of the stages for a kind the first counts whose plugin the project uses, and where it uses that of
+    /// none the first, which can say so.</summary>
+    public string? Needs { get; set; }
 }
 
 /// <summary>The middle of the page of a file. Each page has its own.</summary>
@@ -82,5 +85,12 @@ public abstract class FileStage : IDisposable
     public virtual string? About(Guid file) => null;
     /// <summary>What hands do there, as <see cref="Workbench.Panel.Hints"/>.</summary>
     public virtual IReadOnlyList<(string Keys, string Does)> Hints => [];
+    /// <summary>Told of the pointer and the keys first, as <see cref="Workbench.Panel.Handle"/> is.</summary>
+    /// <returns>Whether that was all it was for.</returns>
+    public virtual bool Handle(in Workbench.PanelInput input) => false;
+    /// <summary>After so many seconds its picture goes on by itself, by <see cref="DrawPicture"/>; for ever while it is at rest.</summary>
+    public virtual double PictureWaits => double.PositiveInfinity;
+    /// <summary>Goes on with a picture that has a texture of its own, while the window around it stays as it was.</summary>
+    public virtual void DrawPicture() { }
     public virtual void Dispose() { }
 }
