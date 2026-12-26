@@ -63,6 +63,25 @@ public sealed class SceneDrops(IEditorContext editor)
         return null;
     }
 
+    /// <summary>The engine's plugin that a file is read with; null where it needs none.</summary>
+    /// <param name="path">Of any form: it goes by its ending.</param>
+    public static string? ReaderOf(IEditorContext editor, string path) =>
+        editor.Rows<AssetKindAttribute>().FirstOrDefault(row => row.Text("needs") is not null && FieldHints.HasEnding(path, row.Text("endings")))?.Text("needs");
+
+    /// <summary>Has the game use the plugins that files are read with which were just put into a scene. It is done last, as the scene is made anew by the
+    /// engine that has them. Where one cannot be, the step is taken back.</summary>
+    public async Task TurnOnFor(ISceneDocument scene, IReadOnlyList<AssetEntry> assets)
+    {
+        if (editor.FindService<IProject>() is not { IsOpen: true } project) return;
+        var step = scene.StepToUndo;
+        foreach (var needed in assets.Select(asset => ReaderOf(editor, asset.Path)).OfType<string>().Distinct())
+        {
+            if (await project.TurnOn(needed)) continue;
+            if (!scene.IsGone && Equals(scene.StepToUndo, step)) scene.Undo();
+            return;
+        }
+    }
+
     private static async void LetGoOf(Task<IDisposable?> reading) => (await reading)?.Dispose();
 
     /// <summary>What was read when nothing had to be.</summary>
@@ -129,6 +148,7 @@ public sealed class SceneDrops(IEditorContext editor)
         using var read = await ReadAhead(scene, assets.Where(asset => IsThing(asset) && !IsItself(scene, asset)).Select(asset => MadeOf(asset, LookFor(scene, asset))!), Say("reading"));
         if (read is null || scene.IsGone || editor.FindService<IDocuments>()?.Open.Contains(scene) == false || new[] { onto, under, behind }.Any(thing => thing is { } key && !scene.IsThere(key))) return [];
         var things = SceneActions.PutFiles(scene, this, Say("step"), assets, onto, under, behind);
+        if (things.Count > 0) await TurnOnFor(scene, assets);
         // Why a scene did not take one that would be a thing of its own was said by the scene.
         if (things.Count == 0 && assets.Any(asset => IsItself(scene, asset))) shell.Notify(shell.Words.Say("fluxion.thing.not-into-itself", ("name", assets[0].Name)));
         else if (things.Count == 0 && !assets.Any(IsThing)) shell.Notify(shell.Words.Say("fluxion.thing.cannot-have", ("name", assets[0].Name)));

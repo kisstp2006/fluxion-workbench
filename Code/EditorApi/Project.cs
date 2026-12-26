@@ -203,6 +203,9 @@ public interface IAssets
 
     /// <summary>Files came, went or have other contents: which, or null where it may be all.</summary>
     event Action<IReadOnlyCollection<AssetId>?>? Changed;
+
+    /// <summary>The engine knows by now of files that came, went or moved: their whole paths, as they were and as they are.</summary>
+    event Action<IReadOnlyCollection<string>>? EngineKnows { add { } remove { } }
 }
 
 /// <summary>What the attributes of a field in code ask of the row that shows it, beside its shape.</summary>
@@ -350,6 +353,8 @@ public sealed class AssetKindAttribute(string id, string endings) : RowAttribute
     public string? Color { get; set; }
     /// <summary>A name that a file ending in <c>.json</c> has near its beginning when it is one of these: other data ends so too.</summary>
     public string? Mark { get; set; }
+    /// <summary>The engine's plugin that reads such files: a scene that is made of one does nothing without it.</summary>
+    public string? Needs { get; set; }
 }
 
 /// <summary>On a class that is an <see cref="IThumbnail"/>: makes the small pictures of a kind of asset.</summary>
