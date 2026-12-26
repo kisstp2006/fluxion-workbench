@@ -55,8 +55,7 @@
       "fluxion.view.slide": "MiddleDrag",
       "fluxion.view.nearer": "Wheel",
       "fluxion.view.fly": "RightDrag",
-      "fluxion.view.pick-part": "Alt+LeftClick",
-      "fluxion.view.menu": "RightClick"
+      "fluxion.view.pick-part": "Alt+LeftClick"
     },
     // While the right button is held.
     "view.fly": {
@@ -72,20 +71,11 @@
     "graph": {
       "fluxion.graphs.add": "Space",
       "fluxion.graphs.find": "Ctrl+F",
-      "fluxion.graphs.cut": "Ctrl+X",
-      "fluxion.graphs.copy": "Ctrl+C",
-      "fluxion.graphs.paste": "Ctrl+V",
       "fluxion.graphs.paste-joined": "Ctrl+Shift+V",
-      "fluxion.graphs.duplicate": "Ctrl+D",
       "fluxion.graphs.duplicate-joined": "Ctrl+Shift+D",
-      "fluxion.graphs.delete": "Delete",
       "fluxion.graphs.delete-between": "Ctrl+Delete",
-      "fluxion.graphs.rename": "F2",
-      "fluxion.graphs.pick-all": "Ctrl+A",
-      "fluxion.graphs.pick-none": "Esc",
       "fluxion.graphs.group-picked": "C",
       "fluxion.graphs.join": "J",
-      "fluxion.graphs.frame": "F",
       "fluxion.graphs.frame-all": ["Shift+F", "Home"],
       "fluxion.graphs.map": "M",
       "fluxion.graphs.next-field": "Tab",

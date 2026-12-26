@@ -22,9 +22,13 @@ public sealed partial class GraphCanvas
     {
         GraphPart.Wire => shell.MenuOf(WireMenu),
         GraphPart.Group or GraphPart.GroupGrip => shell.MenuOf(GroupMenu),
-        _ when on.Node is { } box => [.. Host.MenuOf(box.Node.Key, on.Row >= 0 && box.Rows[on.Row].Kind == RowKind.Input ? box.SocketAt(on.Row)!.Name : null), .. shell.MenuOf(NodeMenu)],
-        _ => [.. Host.MenuOf(null, null), .. shell.MenuOf(GroundMenu)],
+        _ when on.Node is { } box => Both(Host.MenuOf(box.Node.Key, on.Row >= 0 && box.Rows[on.Row].Kind == RowKind.Input ? box.SocketAt(on.Row)!.Name : null), shell.MenuOf(NodeMenu)),
+        _ => Both(Host.MenuOf(null, null), shell.MenuOf(GroundMenu)),
     };
+
+    /// <summary>What the page has for it first, and below a line what every graph has.</summary>
+    private static IReadOnlyList<MenuItem> Both(IReadOnlyList<MenuItem> own, IReadOnlyList<MenuItem> usual) =>
+        own.Count == 0 || usual.Count == 0 ? [.. own, .. usual] : [.. own, usual[0] with { StartsGroup = true }, .. usual.Skip(1)];
 
     public bool HasPickedAny => _picked.Count + _pickedGroups.Count > 0 || PickedWire is not null;
 

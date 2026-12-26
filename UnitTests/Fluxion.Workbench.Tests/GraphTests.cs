@@ -263,7 +263,9 @@ static class GraphTests
         hand.Frames();
         Check.True(trial.Asked.Count == 0 && hand.Canvas.Laid.Find("end")!.At == At(trial, "end"), "it is where it was");
 
-        // A group takes along what lies in it, and is made larger by its corner.
+        // A group takes along what lies in it, and is made larger by its corner. It is not drawn to the edge of the sheet, where the view goes on for as long as it is held.
+        trial.Canvas.Sight.At -= new Vector2(0, 100);
+        hand.Frames();
         hand.Drag(new(60, -36), new(60, -36 - 96));
         Check.Same(At(trial, "moss"), new Vector2(0, -96));
         Check.Same(At(trial, "bark"), new Vector2(0, 192));

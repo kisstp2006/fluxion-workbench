@@ -28,14 +28,8 @@
     },
     "graph": {
       "fluxion.graphs.add": ["Shift+A", "Space"],
-      "fluxion.graphs.delete": ["X", "Delete"],
       "fluxion.graphs.delete-between": ["Ctrl+X", "Ctrl+Delete"],
-      "fluxion.graphs.cut": null,
-      "fluxion.graphs.duplicate": "Shift+D",
-      "fluxion.graphs.pick-all": "A",
-      "fluxion.graphs.pick-none": ["Alt+A", "Esc"],
-      "fluxion.graphs.group-picked": "Ctrl+J",
-      "fluxion.graphs.frame": "NumDecimal"
+      "fluxion.graphs.group-picked": "Ctrl+J"
     }
   }
 }
