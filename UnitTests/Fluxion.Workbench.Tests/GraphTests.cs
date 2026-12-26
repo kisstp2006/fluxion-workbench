@@ -292,6 +292,9 @@ static class GraphTests
     private static void Joins(TrialGraph trial, HandOn hand)
     {
         Anew(trial, hand);
+        // What is dropped from elsewhere finds the input under it by its whole row.
+        Check.Same(hand.Canvas.InputAt(hand.Canvas.InWindow(hand.Socket("end", "roughness") + new Vector2(30, 0))), new GraphEnd("end", "roughness", false));
+        Check.True(hand.Canvas.InputAt(hand.Canvas.InWindow(hand.Title("end"))) is null && hand.Canvas.InputAt(hand.Canvas.InWindow(hand.Socket("moss", "r", true))) is null, "a header and an output take nothing");
         // From an output to an input that has one: the one before is gone.
         hand.Hold(hand.Socket("moss", "r", true), hand.Socket("end", "roughness") + new Vector2(-14, 4));
         hand.Picture("graph-wire");

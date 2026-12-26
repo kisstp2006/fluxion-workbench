@@ -14,7 +14,7 @@ public sealed partial class GraphCanvas
     public const string GroundMenu = Commands + "ground", NodeMenu = Commands + "node", WireMenu = Commands + "wire", GroupMenu = Commands + "group";
 
     /// <summary>Where something new goes: to the pointer, or to the middle where that is elsewhere.</summary>
-    private Vector2 PlaceForNew => IsOverSheet ? _pointer : (Sight.At + SeenEnd) / 2;
+    public Vector2 PlaceForNew => IsOverSheet ? _pointer : (Sight.At + SeenEnd) / 2;
 
     public void AskNew() => Ask(PlaceForNew);
 

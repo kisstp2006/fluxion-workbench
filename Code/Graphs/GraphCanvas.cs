@@ -185,6 +185,10 @@ public sealed partial class GraphCanvas(Shell shell, IGraphHost host, GraphSight
         return new(GraphPart.Ground);
     }
 
+    /// <summary>The input whose row is under a place of the window, for what is dropped there; null where none is.</summary>
+    public GraphEnd? InputAt(Vector2 pointer) =>
+        PartAt(PlaceAt(pointer)) is { Node: { } box, Row: >= 0 and var row } && box.Rows[row].Kind == RowKind.Input && box.EndOf(row) is var end ? end : null;
+
     private const float GroupTitle = 26, GroupGrip = 16;
 
     private readonly record struct Field(Vector2 At, Vector2 Size)
