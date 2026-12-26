@@ -340,6 +340,9 @@ public sealed partial class Shell
             case Key.Escape when _quick is null:
                 _pending = _pending with { Escape = true };
                 return true;
+            case Key.Tab when _ui.TellsTab(isShift ? -1 : 1):
+                EndTyping();
+                return true;
             case Key.Tab:
                 raw.Navigate(isShift ? (byte)Way.Previous : (byte)Way.Next);
                 return true;

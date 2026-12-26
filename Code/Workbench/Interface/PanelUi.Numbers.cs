@@ -137,13 +137,22 @@ public sealed unsafe partial class PanelUi
 
     private void DragNumber(ref double value, in NumberLook look)
     {
-        var speed = look.Speed > 0 ? look.Speed : look is { Least: { } least, Most: { } most } ? (most - least) / 300 : Math.Max(Math.Abs(_dragged), 1) * 0.01;
-        if (look.Step >= 1) speed = Math.Max(speed, look.Step / 8);
+        var speed = SpeedOf(_dragged, look);
         if (Shift) speed /= 10;
         _dragged += (Pointer.X - _last.X) * speed;
         var next = look.Held(look.Step > 0 ? _dragged : Rounded(_dragged, speed));
         (MovedBy, value) = (next - value, next);
     }
+
+    /// <summary>By how much a number changes for each unit that it is dragged.</summary>
+    internal static double SpeedOf(double value, in NumberLook look)
+    {
+        var speed = look.Speed > 0 ? look.Speed : look is { Least: { } least, Most: { } most } ? (most - least) / 300 : Math.Max(Math.Abs(value), 1) * 0.01;
+        return look.Step >= 1 ? Math.Max(speed, look.Step / 8) : speed;
+    }
+
+    /// <summary>What a number that was dragged from another is, with its steps and limits.</summary>
+    internal static double DraggedTo(double value, double from, in NumberLook look) => look.Held(look.Step > 0 ? value : Rounded(value, SpeedOf(from, look)));
 
     /// <summary>Drops the digits that a drag of this speed cannot mean.</summary>
     private static double Rounded(double value, double speed) => Math.Round(value, Math.Clamp(1 - (int)Math.Floor(Math.Log10(speed)), 0, MostDigits));

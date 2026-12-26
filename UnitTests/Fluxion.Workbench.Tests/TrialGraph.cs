@@ -1,0 +1,166 @@
+// SPDX-License-Identifier: MIT OR Apache-2.0
+using System.Numerics;
+using System.Text.Json;
+using Fluxion.RendererCore.UI;
+using Fluxion.Workbench.Graphs;
+using Fluxion.Workbench.Interface;
+
+namespace Fluxion.Workbench.Tests;
+
+/// <summary>A graph of no use, whose nodes and wires do what they are told, with all its steps kept.</summary>
+sealed class TrialGraph(Shell shell) : Panel, IGraphHost, IShowsGraph
+{
+    private GraphCanvas? _canvas;
+    private bool _goesOn;
+
+    public GraphCanvas Canvas => _canvas ??= new(shell, this, new());
+    GraphCanvas? IShowsGraph.Canvas => Canvas;
+    public GraphModel Graph { get; set; } = GraphModel.Empty;
+    /// <summary>What was asked for, one line for each time.</summary>
+    public List<string> Asked { get; } = [];
+    public List<GraphModel> Steps { get; } = [];
+    public PictureId Picture { get; set; }
+
+    public override string Title => "Graph";
+    public override string? Icon => "Branch";
+    public override IReadOnlyList<string> KeyPlaces => [GraphCanvas.KeyPlace];
+    public override void Draw(PanelUi ui) => Canvas.Draw(ui);
+    public override bool Handle(in PanelInput input) => Canvas.Handle(input);
+
+    public GraphFit Fits(GraphEnd output, GraphEnd input)
+    {
+        if (output.Node == input.Node) return GraphFit.No;
+        var (from, to) = (TypeOf(output), TypeOf(input));
+        return from == to || from == "number" && to != "surface" ? GraphFit.Yes : from == "colour" && to == "number" ? GraphFit.WithHelp : GraphFit.No;
+    }
+
+    private string TypeOf(GraphEnd end)
+    {
+        var node = Graph.Nodes.First(node => node.Key == end.Node);
+        return (end.IsOutput ? node.Outputs : node.Inputs).First(socket => socket.Name == end.Socket).Type;
+    }
+
+    public void Do(IReadOnlyList<GraphChange> changes, bool goesOn = false)
+    {
+        if (!_goesOn) Steps.Add(Graph);
+        _goesOn = goesOn;
+        Asked.Add(string.Join(", ", changes.Select(static change => change.GetType().Name)));
+        // Many that are moved are moved in one go.
+        var moves = changes.OfType<GraphChange.Move>().ToDictionary(static move => move.Node, static move => move.At);
+        if (moves.Count > 0) Graph = Graph with { IsUnplaced = false, Nodes = [.. Graph.Nodes.Select(node => moves.TryGetValue(node.Key, out var at) ? node with { At = at } : node)] };
+        foreach (var change in changes.Where(static change => change is not GraphChange.Move)) Graph = After(change) with { IsUnplaced = Graph.IsUnplaced && !changes.Any(static each => each is GraphChange.Move or GraphChange.Add) };
+    }
+
+    public void EndStep() => _goesOn = false;
+
+    public void TakeBack()
+    {
+        Graph = Steps[^1];
+        Steps.RemoveAt(Steps.Count - 1);
+    }
+
+    private GraphModel After(GraphChange change)
+    {
+        switch (change)
+        {
+            case GraphChange.Join join: return Graph with { Wires = [.. Graph.Wires.Where(wire => wire.To != join.To), new(join.From, join.To)] };
+            case GraphChange.Cut cut: return Graph with { Wires = [.. Graph.Wires.Where(wire => wire != cut.Wire)] };
+            case GraphChange.Give give: return With(give.Node, node => node with { Inputs = [.. node.Inputs.Select(input => input.Name == give.Input ? input with { Field = give.Value } : input)] });
+            case GraphChange.Name name: return With(name.Node, node => node with { Title = name.Title });
+            case GraphChange.Note note: return With(note.Node, node => node with { Note = note.Words });
+            case GraphChange.Remove remove:
+                return new([.. Graph.Nodes.Where(node => !remove.Nodes.Contains(node.Key))], [.. Graph.Wires.Where(wire => !remove.Nodes.Contains(wire.From.Node) && !remove.Nodes.Contains(wire.To.Node))], [.. Graph.Groups.Where(group => !remove.Groups.Contains(group.Key))]);
+            case GraphChange.Add add:
+                var made = ((GraphNode)add.Offer.Of!) with { Key = "made" + Graph.Nodes.Count, At = add.At };
+                Graph = Graph with { Nodes = [.. Graph.Nodes, made] };
+                var wired = add.Wire is not { } end ? null
+                    : end.IsOutput ? made.Inputs.Select(input => new GraphWire(end, new(made.Key, input.Name, false))).FirstOrDefault(wire => Fits(wire.From, wire.To) == GraphFit.Yes) is { From.Node: not null } to ? to : (GraphWire?)null
+                    : new(new(made.Key, made.Outputs[0].Name, true), end);
+                return wired is { } wire ? Graph with { Wires = [.. Graph.Wires.Where(each => each.To != wire.To), wire] } : Graph;
+            case GraphChange.Bend bend:
+                var type = TypeOf(bend.Wire.From);
+                var dot = new GraphNode("bend" + Graph.Nodes.Count, "", bend.At) { IsBend = true, Inputs = [new("in", "", type)], Outputs = [new("out", "", type)] };
+                return Graph with { Nodes = [.. Graph.Nodes, dot], Wires = [.. Graph.Wires.Where(each => each != bend.Wire), new(bend.Wire.From, new(dot.Key, "in", false)), new(new(dot.Key, "out", true), bend.Wire.To)] };
+            case GraphChange.SetGroup { Group: var group }:
+                return Graph with { Groups = group.Key.Length == 0 ? [.. Graph.Groups, group with { Key = "group" + Graph.Groups.Count }] : [.. Graph.Groups.Select(each => each.Key == group.Key ? group : each)] };
+            case GraphChange.Paste paste:
+                var keys = JsonSerializer.Deserialize<string[]>(paste.Copy[CopyMark.Length..])!;
+                var copied = Graph.Nodes.Where(node => keys.Contains(node.Key)).ToArray();
+                var least = copied.Aggregate(new Vector2(float.MaxValue), static (before, node) => Vector2.Min(before, node.At));
+                return Graph with { Nodes = [.. Graph.Nodes, .. copied.Select((node, index) => node with { Key = $"copy{Graph.Nodes.Count + index}", At = node.At - least + paste.At })] };
+            default: throw new NotSupportedException(change.ToString());
+        }
+    }
+
+    private GraphModel With(string key, Func<GraphNode, GraphNode> changed) => Graph with { Nodes = [.. Graph.Nodes.Select(node => node.Key == key ? changed(node) : node)] };
+
+    private const string CopyMark = "trial graph:";
+    public string? Copy(IReadOnlyCollection<string> nodes, IReadOnlyCollection<string> groups) => CopyMark + JsonSerializer.Serialize(nodes.ToArray());
+    public bool IsCopy(string text) => text.StartsWith(CopyMark, StringComparison.Ordinal);
+
+    public IReadOnlyList<GraphOffer> Offers(GraphEnd? wire) => [.. Kinds.Where(kind => wire is not { } end || FitsAny(kind, end))
+        .Select(static kind => new GraphOffer(kind.Key, kind.Title) { Group = kind.Family, Family = kind.Family, Icon = kind.Icon, IsEveryday = kind.Key is "mix" or "picture", OtherNames = kind.Key == "mix" ? ["Lerp", "Blend"] : [], Help = kind.Help, Of = kind })];
+
+    private bool FitsAny(GraphNode kind, GraphEnd end) => end.IsOutput
+        ? kind.Inputs.Any(input => input.Type == TypeOf(end) || TypeOf(end) == "number" && input.Type != "surface")
+        : kind.Outputs.Any(output => output.Type == TypeOf(end) || output.Type == "number" && TypeOf(end) != "surface");
+
+    public IReadOnlyList<GraphOffer> OffersOf(string typed, GraphEnd? wire) => double.TryParse(typed, System.Globalization.CultureInfo.InvariantCulture, out var number)
+        ? [new("number", typed) { Icon = "Hash", Family = "value", Of = Kinds[2] with { Inputs = [new("value", "Value", "number") { Field = new GraphNumber(number), HasNoSocket = true }] } }] : [];
+
+    public IReadOnlyList<MenuItem> WaysBetween(GraphEnd output, GraphEnd input) => [new("Take its brightness", () => Asked.Add("brightness")), new("Take its red", () => Asked.Add("red"))];
+
+    public PictureId PictureOf(string node, out Box part)
+    {
+        part = new() { Width = 1, Height = 1 };
+        return Picture;
+    }
+
+    public void Choose(string node, string input) => Asked.Add($"choose {node}.{input}");
+    public void Open(string node) => Asked.Add($"open {node}");
+
+    // ---- What there is
+
+    private static readonly NumberLook Share = new() { Least = 0, Most = 1 };
+
+    public static IReadOnlyList<GraphNode> Kinds { get; } =
+    [
+        new("mix", "Mix", default)
+        {
+            Family = "mixing", Icon = "Venn", HasPicture = true, Help = "One where the share is 0, the other where it is 1.",
+            Inputs = [new("bg", "First", "colour") { Field = new GraphColor(Color.Hex(0x2B4A1E)) }, new("fg", "Second", "colour") { Field = new GraphColor(Color.Hex(0x8FA04A)) }, new("mix", "Share", "number") { Field = new GraphNumber(0.5) { Look = Share }, Help = "How much of the second." }],
+            Outputs = [new("out", "Colour", "colour")],
+        },
+        new("picture", "Picture", default)
+        {
+            Family = "picture", Icon = "Picture", HasPicture = true,
+            Inputs = [new("file", "File", "text") { Field = new GraphAsset("Moss.png") { Icon = "Picture" }, HasNoSocket = true }, new("times", "Repeats", "vector2") { Field = new GraphNumbers([4, 4]) }, new("smooth", "Smooth", "yes-no") { Field = new GraphTick(true) }],
+            Outputs = [new("out", "Colour", "colour"), new("r", "Red", "number")],
+        },
+        new("number", "Number", default) { Family = "value", Icon = "Hash", Inputs = [new("value", "Value", "number") { Field = new GraphNumber(0.35), HasNoSocket = true }], Outputs = [new("out", "Number", "number")] },
+        new("noise", "Cloudy noise", default)
+        {
+            Family = "noise", Icon = "Cloud", HasPicture = true,
+            Inputs = [new("size", "Size", "number") { Field = new GraphNumber(6.5) { Look = new() { Unit = "m" } } }, new("kind", "Kind", "text") { Field = new GraphChoice("soft", [("soft", "Soft"), ("cells", "Cells")]), HasNoSocket = true }, new("octaves", "Finer layers", "whole") { Field = new GraphNumber(3) { Look = new() { Step = 1, Least = 1, Most = 8 } } },
+                new("turn", "Turned by", "number") { Field = new GraphNumber(0) { Look = new() { Unit = "°" } }, IsSeldom = true }, new("seed", "Chance", "whole") { Field = new GraphNumber(0) { Look = new() { Step = 1 } }, IsSeldom = true }],
+            Outputs = [new("out", "Number", "number")],
+        },
+        new("surface", "Surface", default)
+        {
+            Family = "surface", Icon = "Circle",
+            Inputs = [new("colour", "Colour", "colour") { Field = new GraphColor(Color.White) }, new("roughness", "Roughness", "number") { Field = new GraphNumber(0.6) { Look = Share } }, new("metal", "Metal", "number") { From = "Wet part" }, new("normal", "Bumps", "vector"), new("name", "Name", "text") { Field = new GraphText("Moss"), HasNoSocket = true },
+                new("coat", "Coat", "number") { Field = new GraphNumber(0), IsSeldom = true }],
+            Outputs = [new("out", "Surface", "surface")],
+        },
+    ];
+
+    public static GraphNode Of(string kind, string key, float x, float y) => Kinds.First(each => each.Key == kind) with { Key = key, At = new(x, y) };
+
+    public static GraphWire Wire(string from, string output, string to, string input) => new(new(from, output, true), new(to, input, false));
+
+    /// <summary>Two pictures mixed by noise, on a surface.</summary>
+    public static GraphModel Moss() => new(
+        [Of("picture", "moss", 0, 0), Of("picture", "bark", 0, 288), Of("noise", "clouds", 0, 612), Of("mix", "mixed", 312, 144), Of("number", "rough", 312, 432), Of("surface", "end", 624, 192)],
+        [Wire("moss", "out", "mixed", "bg"), Wire("bark", "out", "mixed", "fg"), Wire("clouds", "out", "mixed", "mix"), Wire("mixed", "out", "end", "colour"), Wire("rough", "out", "end", "roughness")],
+        [new("trees", "What it is made of", new(-24, -48), new(252, 612))]);
+}

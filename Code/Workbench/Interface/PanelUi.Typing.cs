@@ -124,6 +124,27 @@ public sealed unsafe partial class PanelUi
         Again();
     }
 
+    /// <summary>For the only field of several that is laid out, as on a sheet where the others are only drawn: Tab does not go on to what else there is
+    /// in the window, but is told here once the field was left.</summary>
+    /// <returns>1 for the next field, -1 for the one before, 0 while Tab was not pressed.</returns>
+    public int TabFrom(string id)
+    {
+        if (_typing == IdOf(id)) _ownTab = _typing;
+        (var way, _tabbed) = (_tabbed, 0);
+        return way;
+    }
+    private ulong _ownTab;
+    private int _tabbed;
+
+    /// <summary>Tab was pressed in the field that is typed in.</summary>
+    /// <returns>Whether whoever has the field goes on by itself.</returns>
+    internal bool TellsTab(int way)
+    {
+        if (_typing == 0 || _ownTab != _typing) return false;
+        _tabbed = way;
+        return true;
+    }
+
     private Part FieldBox(ulong number, bool isTyping, float width, float height, bool readOnly, bool wrong, byte cursor, bool lines = false, bool tight = false, bool bare = false)
     {
         var isOver = !readOnly && IsOver(number);

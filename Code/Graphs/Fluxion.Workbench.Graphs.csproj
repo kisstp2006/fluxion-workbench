@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <RootNamespace>Fluxion.Workbench.Graphs</RootNamespace>
+    <Description>The sheet that graphs of any kind are drawn and joined on: nodes, wires and groups, with the search for what fits. It knows no kind of graph.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <Using Include="Fluxion.Core.Graphics.Color" Alias="Color" />
+    <EmbeddedResource Include="Shaders/*.fxs" LogicalName="Fluxion.Workbench.Graphs.%(Filename)%(Extension)" />
+    <InternalsVisibleTo Include="Fluxion.Workbench.Tests" />
+    <ProjectReference Include="../Workbench/Fluxion.Workbench.csproj" />
+  </ItemGroup>
+</Project>

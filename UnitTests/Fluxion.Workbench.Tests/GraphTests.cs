@@ -1,0 +1,638 @@
+// SPDX-License-Identifier: MIT OR Apache-2.0
+using System.Diagnostics;
+using System.Numerics;
+using Fluxion.Platform;
+using Fluxion.Workbench.Docking;
+using Fluxion.Workbench.Graphs;
+using Fluxion.Workbench.Look;
+using Fluxion.Workbench.Timing;
+
+namespace Fluxion.Workbench.Tests;
+
+/// <summary>The sheet of a graph: how it is laid out, what the pointer and the keys do on it, the search, and how quick it is with many nodes.</summary>
+static class GraphTests
+{
+    public static void Run()
+    {
+        FindsWhatIsMeant();
+        KeepsItsSight();
+        IsSeenInEveryTheme();
+        OnASheet(static (_, trial, hand) =>
+        {
+            PicksAndMoves(trial, hand);
+            Joins(trial, hand);
+            ChangesFields(trial, hand);
+            Searches(trial, hand);
+            Orders(trial, hand);
+        });
+        OnASheet(static (_, trial, hand) => GivesUnplacedOnesTheirPlaces(trial, hand));
+        OnASheet(static (_, trial, hand) => IsQuickWithMany(trial, hand));
+    }
+
+    // ---- Without a window
+
+    private static void FindsWhatIsMeant()
+    {
+        GraphOffer[] offers =
+        [
+            new("sharpen", "Colour mixer") { Group = "Mixing" }, new("mix", "Mix") { Group = "Mixing", IsEveryday = true, OtherNames = ["Lerp"] }, new("noise", "Cloudy noise") { Group = "Noise", IsEveryday = true },
+            .. Enumerable.Range(0, 20).Select(static index => new GraphOffer("rare" + index, "Rare " + index) { Group = "Rare" }),
+        ];
+        string Found(string typed, params string[] recent) => string.Join(' ', GraphFound.Of(typed, offers, [], recent).Rows.Select(static row => row.Offer?.Id ?? $"[{row.Group}]").Take(5));
+        Check.Same(Found(""), "[Mixing] mix [Noise] noise");
+        Check.Same(Found("", "noise"), "noise [Mixing] mix");
+        Check.Same(Found("mix"), "mix sharpen");
+        Check.Same(Found("lerp"), "mix");
+        Check.Same(Found("clo no"), "noise");
+        Check.Same(Found("rare 1").Split(' ')[0], "rare1");
+        Check.Same(Found("rare", "rare7").Split(' ')[0], "rare7");
+        Check.Same(Found("nothing like it"), "");
+        var number = GraphFound.Of("0.5", offers, [new("number", "0.5")], []);
+        Check.True(number is { Count: 1, FirstOffer: 0 });
+    }
+
+    private static void KeepsItsSight()
+    {
+        var sight = new GraphSight { At = new(12.5f, -40), HasMap = false, IsKnown = true };
+        sight.Opened.Add("clouds");
+        sight.Step(-3, new(100, 50));
+        var again = GraphSight.Of(sight.ToString());
+        Check.True(again.At == sight.At && again.Zoom == sight.Zoom && !again.HasMap && again.IsKnown && again.Opened.SetEquals(sight.Opened), again.ToString());
+        foreach (var text in (string?[])[null, "", "{}", "[1]", "{\"Zoom\":0}", "{\"Zoom\":-1}"]) Check.True(!GraphSight.Of(text).IsKnown, text ?? "null");
+        // What the pointer is on stays under it.
+        var (about, before) = (new Vector2(300, 200), sight.At + new Vector2(300, 200) / sight.Zoom);
+        foreach (var by in (int[])[1, 1, 5, -9, 30, -40, 12]) sight.Step(by, about);
+        Check.True(Vector2.Distance(sight.At + about / sight.Zoom, before) < 0.05f);
+    }
+
+    private static void IsSeenInEveryTheme()
+    {
+        const float Words = 4.5f, Marks = 3f;
+        string[] families = ["picture", "place", "noise", "shape", "maths", "mixing", "value", "surface", "event", "flow", "logic", "call", "own", "other"];
+        string[] types = ["number", "whole", "yes-no", "colour", "vector2", "vector", "vector4", "surface", "text", "thing", "run"];
+        foreach (var id in (string[])["fluxion.dark", "fluxion.light", "fluxion.high-contrast", "fluxion.colour-safe"])
+        {
+            var theme = Theme.Of(id, ThemeTests.File_);
+            void Holds(string mark, string ground, float needed) =>
+                Check.True(OkLab.Contrast(theme[mark], theme[ground]) >= needed, $"{mark} on {ground} in {id}: {OkLab.Contrast(theme[mark], theme[ground]):0.00}");
+            foreach (var family in families) Holds("graph.header.text", "graph.family." + family, Words);
+            Holds("graph.header.text", "graph.pill", Words);
+            foreach (var type in types)
+            {
+                Holds("graph.type." + type, "graph.node", Marks);
+                Holds("graph.type." + type, "graph.ground", Marks);
+            }
+            Holds(Ink.Text, "graph.node", Words);
+            Holds(Ink.Quiet, "graph.node", Words);
+            // No two types that meet in a graph look alike, by their colour or by their shape.
+            foreach (var one in types)
+                foreach (var other in types)
+                    if (string.CompareOrdinal(one, other) < 0)
+                        Check.True(OkLab.Distance(theme["graph.type." + one], theme["graph.type." + other]) > 0.05f || theme.SizeOf("graph.shape." + one) != theme.SizeOf("graph.shape." + other), $"{one} and {other} look alike in {id}: {OkLab.Distance(theme["graph.type." + one], theme["graph.type." + other]):0.000}");
+        }
+    }
+
+    // ---- In a window
+
+    /// <summary>A hand on the sheet: places are those of the graph.</summary>
+    private sealed class HandOn(Shell shell, TrialGraph trial)
+    {
+        public Shell Shell => shell;
+        public GraphCanvas Canvas => trial.Canvas;
+
+        public void Frames(int count = 3)
+        {
+            for (var frame = 0; frame < count; frame++) shell.Frame();
+        }
+
+        public Vector2 Title(string node) => Canvas.Laid.Find(node)!.At + new Vector2(60, 12);
+        public Vector2 Socket(string node, string socket, bool isOutput = false) => Canvas.Laid.Find(node) is { } box ? box.SocketOf(box.RowOf(socket, isOutput)) : default;
+        /// <summary>A place in the field of a row, by its share from the left.</summary>
+        public Vector2 Field(string node, string input, float share = 0.5f)
+        {
+            var box = Canvas.Laid.Find(node)!;
+            var row = box.RowOf(input, false);
+            return new(box.End.X - 7 - box.Rows[row].FieldWidth * (1 - share), box.MiddleOf(row));
+        }
+
+        public void To(Vector2 place)
+        {
+            MoveTo(Canvas.InWindow(place));
+            Frames(1);
+        }
+
+        private void MoveTo(Vector2 pointer) => shell.PointerMoved(pointer.X, pointer.Y);
+
+        public void Press(MouseButton button = MouseButton.Left, Mods held = 0, bool isDouble = false) => Turn(button, true, held, isDouble);
+        public void Release(MouseButton button = MouseButton.Left, Mods held = 0) => Turn(button, false, held);
+
+        private void Turn(MouseButton button, bool down, Mods held, bool isDouble = false)
+        {
+            shell._madeUpHeld = down ? held : 0;
+            shell.PointerButton(button, down, held, isDouble);
+            Frames(1);
+        }
+
+        public void Click(Vector2 place, Mods held = 0, MouseButton button = MouseButton.Left)
+        {
+            shell.PointerMoved(1, 1);
+            Frames(1);
+            To(place);
+            Press(button, held);
+            Release(button, held);
+            Frames();
+        }
+
+        public void Drag(Vector2 from, Vector2 to, Mods held = 0, MouseButton button = MouseButton.Left)
+        {
+            Hold(from, to, held, button);
+            Release(button, held);
+            Frames();
+        }
+
+        /// <summary>Drags and does not let go.</summary>
+        public void Hold(Vector2 from, Vector2 to, Mods held = 0, MouseButton button = MouseButton.Left)
+        {
+            var (first, last) = (Canvas.InWindow(from), Canvas.InWindow(to));
+            shell.PointerMoved(1, 1);
+            MoveTo(first);
+            Frames(1);
+            Press(button, held);
+            const int Steps = 4;
+            for (var step = 1; step <= Steps; step++)
+            {
+                MoveTo(Vector2.Lerp(first, last, (float)step / Steps));
+                Frames(1);
+            }
+        }
+
+        public void Key(Key key, Mods held = 0)
+        {
+            shell.KeyTurned(key, KeyAction.Press, held);
+            shell.KeyTurned(key, KeyAction.Release, held);
+            Frames();
+        }
+
+        public void Type(string words)
+        {
+            foreach (var letter in words) shell.Typed(letter.ToString());
+            Frames();
+        }
+
+        public void Picture(string name)
+        {
+            Frames();
+            shell.SavePicture(Path.Combine(Path.GetTempPath(), $"workbench-{name}.png"));
+        }
+    }
+
+    private static void OnASheet(Action<Shell, TrialGraph, HandOn> test) => Check.InFolder(folder =>
+    {
+        const string Id = "test.graph";
+        using var shell = new Shell(new ShellOptions { Title = "Test", Offscreen = true, Software = true, Width = 1500, Height = 950, UserFolder = folder });
+        var trial = new TrialGraph(shell) { Graph = TrialGraph.Moss() };
+        shell.AddPanel(Id, "Branch", () => trial);
+        var layout = new DockLayout();
+        layout.Open(Id);
+        shell.UseLayout(layout);
+        var hand = new HandOn(shell, trial);
+        hand.Frames(6);
+        test(shell, trial, hand);
+        trial.Canvas.Dispose();
+    });
+
+    private static Vector2 At(TrialGraph trial, string node) => trial.Graph.Nodes.First(each => each.Key == node).At;
+    private static string Picked(TrialGraph trial) => string.Join(' ', trial.Canvas.Picked.Order());
+    private static bool Has(TrialGraph trial, string from, string output, string to, string input) => trial.Graph.Wires.Contains(TrialGraph.Wire(from, output, to, input));
+
+    /// <summary>All as it was at first, with everything in sight at its own size or smaller.</summary>
+    private static void Anew(TrialGraph trial, HandOn hand)
+    {
+        trial.Graph = TrialGraph.Moss();
+        trial.Asked.Clear();
+        trial.Steps.Clear();
+        trial.EndStep();
+        trial.Canvas.PickNone();
+        trial.Canvas.Frame(all: true);
+        hand.Frames();
+    }
+
+    private static void PicksAndMoves(TrialGraph trial, HandOn hand)
+    {
+        Anew(trial, hand);
+        hand.Picture("graph");
+        hand.Click(hand.Title("mixed"));
+        Check.Same(Picked(trial), "mixed");
+        hand.Click(hand.Title("end"), Mods.Shift);
+        Check.Same(Picked(trial), "end mixed");
+        hand.Click(hand.Title("end"), Mods.Shift);
+        Check.Same(Picked(trial), "mixed");
+        hand.Click(new(500, 40));
+        Check.Same(Picked(trial), "");
+        Check.Same(trial.Asked.Count, 0, "picking changes nothing");
+
+        // A box takes what it touches; with Shift it adds, with Alt it takes away.
+        hand.Drag(new(290, 100), new(330, 640));
+        Check.Same(Picked(trial), "mixed rough");
+        hand.Drag(new(600, 150), new(700, 260), Mods.Shift);
+        Check.Same(Picked(trial), "end mixed rough");
+        hand.Drag(new(600, 150), new(700, 260), Mods.Alt);
+        Check.Same(Picked(trial), "mixed rough");
+
+        // All that are picked go along, as one step, and the one taken lies on the grid.
+        hand.Drag(hand.Title("mixed"), hand.Title("mixed") + new Vector2(61, 130));
+        Check.Same(trial.Asked.Count, 1);
+        Check.Same(At(trial, "rough") - At(trial, "mixed"), new Vector2(0, 288));
+        Check.True(At(trial, "mixed") is var moved && moved != new Vector2(312, 144) && moved == new Vector2(MathF.Round(moved.X), MathF.Round(moved.Y)), At(trial, "mixed").ToString());
+        trial.TakeBack();
+        hand.Frames();
+
+        // Near the edge of another it stands in a line with that.
+        trial.Canvas.PickNone();
+        hand.Drag(hand.Title("rough"), hand.Title("rough") + new Vector2(5 - 312 + 624, 100));
+        Check.Same(At(trial, "rough").X, 624f, "drawn to the edge of another node");
+        // With Alt it goes wherever the pointer does.
+        hand.Drag(hand.Title("rough"), hand.Title("rough") + new Vector2(15.5f, 40), Mods.Alt);
+        Check.True(MathF.Abs(At(trial, "rough").X - 639.5f) < 1.1f, At(trial, "rough").ToString());
+
+        // Escape puts back what is in the hand.
+        Anew(trial, hand);
+        hand.Hold(hand.Title("end"), hand.Title("end") + new Vector2(0, 200));
+        hand.Key(Key.Escape);
+        hand.Release();
+        hand.Frames();
+        Check.True(trial.Asked.Count == 0 && hand.Canvas.Laid.Find("end")!.At == At(trial, "end"), "it is where it was");
+
+        // A group takes along what lies in it, and is made larger by its corner.
+        hand.Drag(new(60, -36), new(60, -36 - 96));
+        Check.Same(At(trial, "moss"), new Vector2(0, -96));
+        Check.Same(At(trial, "bark"), new Vector2(0, 192));
+        Check.Same(At(trial, "clouds"), new Vector2(0, 612), "what lies below it stays");
+        Check.Same(trial.Asked.Count, 1);
+        var group = trial.Graph.Groups[0];
+        hand.Drag(group.At + group.Size - new Vector2(4), group.At + group.Size + new Vector2(44));
+        Check.Same(trial.Graph.Groups[0].Size, group.Size + new Vector2(48));
+
+        // The view goes by the wheel and the middle button, and that is no step.
+        var (steps, at) = (trial.Asked.Count, trial.Canvas.Sight.At);
+        hand.Drag(new(500, 40), new(560, 90), button: MouseButton.Middle);
+        Check.True(Vector2.Distance(trial.Canvas.Sight.At, at - new Vector2(60, 50)) < 1, trial.Canvas.Sight.At.ToString());
+        at = trial.Canvas.Sight.At;
+        hand.Drag(new(500, 40), new(480, 60), button: MouseButton.Right);
+        Check.True(Vector2.Distance(trial.Canvas.Sight.At, at - new Vector2(-20, 20)) < 1, trial.Canvas.Sight.At.ToString());
+        var zoom = trial.Canvas.Sight.Zoom;
+        hand.To(new(500, 40));
+        hand.Shell.Wheel(0, 1, 0);
+        hand.Frames();
+        Check.True(trial.Canvas.Sight.Zoom > zoom && trial.Asked.Count == steps);
+    }
+
+    private static void Joins(TrialGraph trial, HandOn hand)
+    {
+        Anew(trial, hand);
+        // From an output to an input that has one: the one before is gone.
+        hand.Hold(hand.Socket("moss", "r", true), hand.Socket("end", "roughness") + new Vector2(-14, 4));
+        hand.Picture("graph-wire");
+        Check.True(hand.Canvas.Laid.Find("end")!.Fits is { } fits && fits.Count(static fit => fit == GraphFit.Yes) == 4, "those that fit are known");
+        hand.Release();
+        hand.Frames();
+        Check.True(Has(trial, "moss", "r", "end", "roughness") && !Has(trial, "rough", "out", "end", "roughness") && trial.Asked.Count == 1, string.Join(" | ", trial.Asked));
+
+        // On the body of a node it goes to the first input that fits.
+        hand.Drag(hand.Socket("bark", "out", true), hand.Title("end"));
+        Check.True(Has(trial, "bark", "out", "end", "colour"));
+
+        // Backwards, from an input that has none.
+        hand.Drag(hand.Socket("end", "metal"), hand.Socket("rough", "out", true));
+        Check.True(Has(trial, "rough", "out", "end", "metal"));
+
+        // One that is there is taken off by its input, and let go of in the open it is gone.
+        hand.Drag(hand.Socket("end", "metal"), new(560, 700));
+        Check.True(!Has(trial, "rough", "out", "end", "metal") && trial.Asked[^1] == "Cut");
+        // Or it comes to another.
+        hand.Drag(hand.Socket("end", "colour"), hand.Socket("mixed", "bg"));
+        Check.True(Has(trial, "bark", "out", "mixed", "bg") && !Has(trial, "bark", "out", "end", "colour") && !Has(trial, "moss", "out", "mixed", "bg"));
+
+        // What fits only with something between asks how.
+        var before = trial.Asked.Count;
+        hand.Drag(hand.Socket("moss", "out", true), hand.Socket("end", "roughness"));
+        Check.True(trial.Asked.Count == before && hand.Shell.Ui.IsMenuOpen, "a menu has the ways");
+        hand.Picture("graph-ways");
+        hand.Key(Key.Escape);
+
+        // Wires are cut by a click with Alt, and by a line across them.
+        Anew(trial, hand);
+        var wire = hand.Canvas.Laid.Wires.First(each => each.Wire.To.Node == "end" && each.Wire.To.Socket == "roughness");
+        hand.Click(wire.Curve.At(0.5f), Mods.Alt);
+        Check.True(!trial.Graph.Wires.Contains(wire.Wire) && trial.Graph.Wires.Count == 4);
+        hand.Hold(new(276, 60), new(276, 720), Mods.Control, MouseButton.Right);
+        hand.Picture("graph-cut");
+        hand.Release(MouseButton.Right, Mods.Control);
+        hand.Frames();
+        Check.Same(trial.Graph.Wires.Count, 1);
+        Check.True(trial.Asked.Count == 2 && Has(trial, "mixed", "out", "end", "colour"));
+
+        // A click picks one, and Delete takes it away; a double click bends it.
+        Anew(trial, hand);
+        wire = hand.Canvas.Laid.Wires.First(each => each.Wire.From.Node == "mixed");
+        hand.Click(wire.Curve.At(0.5f));
+        Check.Same(trial.Canvas.PickedWire, wire.Wire);
+        trial.Canvas.Delete();
+        hand.Frames();
+        Check.True(!trial.Graph.Wires.Contains(wire.Wire));
+        trial.TakeBack();
+        hand.Frames();
+        var place = wire.Curve.At(0.5f);
+        hand.Click(place);
+        hand.Press(isDouble: true);
+        hand.Release();
+        hand.Frames();
+        Check.True(trial.Graph.Nodes.Any(static node => node.IsBend) && trial.Graph.Wires.Count == 6, "a bend stands in it");
+        hand.Drag(hand.Canvas.Laid.Nodes[^1].At + new Vector2(6), place + new Vector2(0, 90));
+        hand.Picture("graph-bend");
+
+        // A node without wires that is dropped on one goes between.
+        Anew(trial, hand);
+        trial.Graph = trial.Graph with { Nodes = [.. trial.Graph.Nodes, TrialGraph.Of("mix", "between", 624, 500)] };
+        hand.Frames();
+        wire = hand.Canvas.Laid.Wires.First(each => each.Wire.From.Node == "mixed");
+        hand.Drag(hand.Title("between"), wire.Curve.At(0.5f) + new Vector2(-10, -20));
+        Check.True(Has(trial, "mixed", "out", "between", "bg") && Has(trial, "between", "out", "end", "colour") && !Has(trial, "mixed", "out", "end", "colour") && trial.Asked.Count == 1, string.Join(" | ", trial.Asked));
+    }
+
+    private static void ChangesFields(TrialGraph trial, HandOn hand)
+    {
+        GraphField Of(string node, string input) => trial.Graph.Nodes.First(each => each.Key == node).Inputs.First(each => each.Name == input).Field!;
+        Anew(trial, hand);
+        trial.Canvas.Sight.Frame(new(0, 288), new(900, 900), new(1500, 900));
+        hand.Frames();
+        // A number is dragged, and all of it is one step.
+        hand.Drag(hand.Field("clouds", "size"), hand.Field("clouds", "size") + new Vector2(100, 0));
+        Check.True(Of("clouds", "size") is GraphNumber { Value: > 8 and < 20 } && trial.Steps.Count == 1, Of("clouds", "size").ToString());
+        hand.Drag(hand.Field("clouds", "octaves"), hand.Field("clouds", "octaves") + new Vector2(400, 0));
+        Check.True(Of("clouds", "octaves") is GraphNumber { Value: 8 }, "whole, and no more than there may be");
+        // Escape puts it back.
+        hand.Hold(hand.Field("clouds", "octaves"), hand.Field("clouds", "octaves") - new Vector2(100, 0));
+        Check.True(Of("clouds", "octaves") is GraphNumber { Value: < 8 });
+        hand.Key(Key.Escape);
+        hand.Release();
+        Check.True(Of("clouds", "octaves") is GraphNumber { Value: 8 });
+        // A click has it typed.
+        hand.Click(hand.Field("clouds", "size"));
+        Check.True(hand.Shell.Ui.IsTyping);
+        hand.Type("2.25");
+        hand.Picture("graph-typed");
+        hand.Key(Key.Enter);
+        Check.True(Of("clouds", "size") is GraphNumber { Value: 2.25 } && !hand.Shell.Ui.IsTyping, Of("clouds", "size").ToString());
+        // One of two numbers.
+        hand.Click(hand.Field("bark", "times", 0.8f));
+        hand.Type("7");
+        hand.Key(Key.Enter);
+        Check.True(Of("bark", "times") is GraphNumbers { Values: [4, 7] }, string.Join(' ', ((GraphNumbers)Of("bark", "times")).Values));
+        // A tick, a list, a file.
+        hand.Click(hand.Field("bark", "smooth"));
+        Check.True(Of("bark", "smooth") is GraphTick { Value: false });
+        hand.Click(hand.Field("bark", "file"));
+        Check.Same(trial.Asked[^1], "choose bark.file");
+        hand.Click(hand.Field("clouds", "kind"));
+        hand.Picture("graph-list");
+        hand.Key(Key.Down);
+        hand.Key(Key.Enter);
+        Check.True(Of("clouds", "kind") is GraphChoice { Value: "cells" }, Of("clouds", "kind").ToString());
+        // A colour has its picker open.
+        trial.Graph = trial.Graph with { Wires = [.. trial.Graph.Wires.Where(static wire => wire.To.Node != "mixed")] };
+        hand.Frames();
+        hand.Click(hand.Field("mixed", "fg"));
+        Check.True(hand.Shell.Ui.IsPopupOpen);
+        hand.Picture("graph-colour");
+        hand.Key(Key.Escape);
+        Check.True(!hand.Shell.Ui.IsPopupOpen);
+        // From field to field with the keys.
+        hand.Click(hand.Title("clouds"));
+        trial.Canvas.NextField(back: false);
+        hand.Frames();
+        hand.Type("1");
+        hand.Key(Key.Tab);
+        Check.True(Of("clouds", "size") is GraphNumber { Value: 1 }, "what was typed counts when the next field is gone to");
+        Check.True(hand.Shell.Ui.IsPopupOpen, "the list of the next field is open");
+        trial.Canvas.NextField(back: false);
+        hand.Frames();
+        Check.True(!hand.Shell.Ui.IsPopupOpen);
+        hand.Type("5");
+        hand.Key(Key.Tab, Mods.Shift);
+        Check.True(Of("clouds", "octaves") is GraphNumber { Value: 5 }, Of("clouds", "octaves").ToString());
+        trial.Canvas.NextField(back: false);
+        hand.Frames();
+        hand.Type("2");
+        hand.Key(Key.Enter);
+        Check.True(Of("clouds", "octaves") is GraphNumber { Value: 2 } && !hand.Shell.Ui.IsTyping, Of("clouds", "octaves").ToString());
+        hand.Key(Key.Escape);
+        hand.Key(Key.Escape);
+        // The seldom ones open.
+        var rows = hand.Canvas.Laid.Find("clouds")!;
+        hand.Click(new(rows.At.X + 40, rows.MiddleOf(rows.Rows.Length - 1)));
+        Check.Same(hand.Canvas.Laid.Find("clouds")!.Rows.Length, rows.Rows.Length + 2);
+        // Another title.
+        trial.Canvas.Rename("clouds");
+        hand.Frames();
+        hand.Type("Where moss grows");
+        hand.Key(Key.Enter);
+        Check.Same(trial.Graph.Nodes.First(static node => node.Key == "clouds").Title, "Where moss grows");
+        hand.Picture("graph-renamed");
+    }
+
+    private static void Searches(TrialGraph trial, HandOn hand)
+    {
+        Anew(trial, hand);
+        // A new wire let go of in the open asks what it is to go to, and joins it.
+        hand.Drag(hand.Socket("clouds", "out", true), new(560, 700));
+        Check.True(hand.Shell.Ui is { IsPopupOpen: true, IsTyping: true });
+        hand.Picture("graph-search");
+        hand.Type("lerp");
+        hand.Picture("graph-found");
+        hand.Key(Key.Enter);
+        Check.True(trial.Asked[^1] == "Add" && trial.Graph.Nodes[^1] is { Title: "Mix", Key: var made } && Has(trial, "clouds", "out", made, "bg") && Picked(trial) == made, $"{trial.Asked[^1]}, {Picked(trial)}");
+        Check.True(!hand.Shell.Ui.IsPopupOpen && !hand.Shell.Ui.IsTyping);
+        // A number that is typed is a node.
+        trial.Canvas.Ask(new(300, 760));
+        hand.Frames();
+        hand.Type("0.75");
+        hand.Key(Key.Enter);
+        Check.True(trial.Graph.Nodes[^1] is { Title: "Number", Inputs: [{ Field: GraphNumber { Value: 0.75 } }] });
+        // With the arrows another is taken.
+        trial.Canvas.Ask(new(300, 760));
+        hand.Frames();
+        hand.Type("e");
+        hand.Key(Key.Down);
+        hand.Key(Key.Enter);
+        var second = GraphFound.Of("e", trial.Offers(null), [], trial.Canvas.Sight.Recent);
+        Check.True(trial.Asked[^1] == "Add");
+        // Escape leaves all as it is.
+        var before = trial.Asked.Count;
+        trial.Canvas.Ask(new(300, 760));
+        hand.Frames();
+        hand.Key(Key.Escape);
+        hand.Key(Key.Escape);
+        Check.True(trial.Asked.Count == before && !hand.Shell.Ui.IsPopupOpen);
+        // One that is there is gone to.
+        trial.Canvas.AskWhere();
+        hand.Frames();
+        hand.Type("surf");
+        hand.Key(Key.Enter);
+        Check.Same(Picked(trial), "end");
+        // A right click has a menu, and a double click opens.
+        hand.Click(hand.Title("end"));
+        hand.Press(isDouble: true);
+        hand.Release();
+        Check.Same(trial.Asked[^1], "open end");
+    }
+
+    private static void Orders(TrialGraph trial, HandOn hand)
+    {
+        Anew(trial, hand);
+        trial.Canvas.Arrange();
+        hand.Frames();
+        hand.Picture("graph-arranged");
+        Check.Same(trial.Asked.Count, 1);
+        var boxes = hand.Canvas.Laid.Nodes;
+        foreach (var wire in hand.Canvas.Laid.Wires) Check.True(wire.From.End.X < wire.To.At.X, $"{wire.Wire} goes to the right");
+        foreach (var one in boxes)
+            foreach (var other in boxes)
+                Check.True(one == other || !one.Meets(other.At, other.End), $"{one.Node.Key} lies on {other.Node.Key}");
+        // The same again changes nothing.
+        trial.Canvas.Arrange();
+        Check.Same(trial.Asked.Count, 1, "it is arranged already");
+
+        Anew(trial, hand);
+        trial.Canvas.Pick(["mixed", "rough", "end"]);
+        trial.Canvas.Align(GraphSide.Top);
+        Check.True(At(trial, "mixed").Y == 144 && At(trial, "rough").Y == 144 && At(trial, "end").Y == 144);
+        trial.TakeBack();
+        hand.Frames();
+        trial.Canvas.Pick(["moss", "bark", "clouds"]);
+        trial.Canvas.Spread(across: false);
+        hand.Frames();
+        float Room(string above, string below) => hand.Canvas.Laid.Find(below)!.At.Y - hand.Canvas.Laid.Find(above)!.End.Y;
+        Check.True(MathF.Abs(Room("moss", "bark") - Room("bark", "clouds")) < 0.01f);
+
+        // Copies, groups, and going along wires with the keys.
+        Anew(trial, hand);
+        trial.Canvas.Pick(["mixed", "end"]);
+        Check.True(trial.Canvas.Copy() && trial.Canvas.CanPaste);
+        trial.Canvas.Paste();
+        hand.Frames();
+        Check.True(trial.Graph.Nodes.Count == 8 && trial.Canvas.Picked.Count == 2 && !trial.Canvas.Picked.Contains("end"), "the copies are picked");
+        trial.Canvas.GroupPicked();
+        hand.Frames();
+        hand.Type("Second try");
+        hand.Key(Key.Enter);
+        Check.Same(trial.Graph.Groups[^1].Title, "Second try");
+        trial.Canvas.Pick(["clouds"]);
+        trial.Canvas.Go(Vector2.UnitX);
+        trial.Canvas.Go(Vector2.UnitX);
+        Check.Same(Picked(trial), "end");
+        trial.Canvas.Go(-Vector2.UnitX);
+        Check.Same(Picked(trial), "mixed");
+        hand.Picture("graph-copies");
+        trial.Canvas.Delete();
+        hand.Frames();
+        Check.True(Picked(trial) == "" && trial.Graph.Nodes.Count == 7);
+    }
+
+    /// <summary>A file that a program wrote without places is arranged, and the first change that moves something writes them all.</summary>
+    private static void GivesUnplacedOnesTheirPlaces(TrialGraph trial, HandOn hand)
+    {
+        trial.Graph = trial.Graph with { IsUnplaced = true, Nodes = [.. trial.Graph.Nodes.Select(static node => node with { At = default })] };
+        trial.Canvas.Frame(all: true);
+        hand.Frames();
+        var shown = hand.Canvas.Laid.Nodes.ToDictionary(static box => box.Node.Key, static box => box.At);
+        Check.True(shown.Values.Distinct().Count() == shown.Count);
+        hand.Drag(hand.Title("end"), hand.Title("end") + new Vector2(0, 120));
+        Check.True(!trial.Graph.IsUnplaced && trial.Steps.Count == 1);
+        foreach (var node in trial.Graph.Nodes) Check.True(node.Key == "end" ? node.At != shown["end"] : node.At == shown[node.Key], node.Key);
+    }
+
+    private static void IsQuickWithMany(TrialGraph trial, HandOn hand)
+    {
+        const int Nodes = 2000, Wires = 3000, Rounds = 12;
+        string[] kinds = ["mix", "noise", "picture", "number"];
+        const int Down = 40;
+        var nodes = Enumerable.Range(0, Nodes).Select(static index => TrialGraph.Of(index % 4 == 0 ? "mix" : index % 4 == 1 ? "noise" : index % 4 == 2 ? "mix" : "number", "n" + index, index / Down * 280, index % Down * 260)).ToArray();
+        var wires = new Dictionary<GraphEnd, GraphWire>();
+        string[] inputs = ["mix", "bg", "fg"];
+        for (var index = Down; index < Nodes && wires.Count < Wires; index++)
+            foreach (var input in nodes[index].Title == "Mix" ? inputs : [])
+                if (nodes[(index * 7 + input.Length) % Down + index / Down * Down - Down] is var from && wires.Count < Wires) wires[new("n" + index, input, false)] = new(new(from.Key, "out", true), new("n" + index, input, false));
+        double Timed(Action act)
+        {
+            var clock = Stopwatch.StartNew();
+            act();
+            return clock.Elapsed.TotalMilliseconds;
+        }
+        // The middle one of several times and the longest.
+        (double Middle, double Most) Times(Action<int> act)
+        {
+            hand.Shell.Times.Forget();
+            var times = Enumerable.Range(0, Rounds).Select(round => Timed(() => act(round))).Order().ToArray();
+            if (Environment.GetEnvironmentVariable("FLUXION_TEST_TIMES") is not null) Console.WriteLine(WindowTimes.Written(hand.Shell.Times.Longest) + "\n");
+            return (times[times.Length / 2], times[^1]);
+        }
+        GC.Collect();
+        var model = new GraphModel(nodes, [.. wires.Values], []);
+        var opened = Timed(() =>
+        {
+            trial.Graph = model;
+            hand.Frames(1);
+        });
+        trial.Canvas.Frame(all: true);
+        hand.Frames();
+        hand.Picture("graph-many");
+        var sight = trial.Canvas.Sight;
+        var far = Times(round =>
+        {
+            sight.At += new Vector2(10, 5);
+            hand.Shell.Redraw();
+            hand.Frames(1);
+        });
+        // At the size where as much as possible is drawn in full.
+        sight.Frame(new(0, 0), new(2600, 1500), new(1500, 900));
+        hand.Frames();
+        hand.Picture("graph-many-near");
+        var near = Times(round =>
+        {
+            sight.At += new Vector2(4, 3);
+            hand.Shell.Redraw();
+            hand.Frames(1);
+        });
+        hand.Canvas.PickAll();
+        hand.Frames();
+        hand.Hold(hand.Title("n41"), hand.Title("n41") + new Vector2(30, 30));
+        var moved = Times(round => hand.To(hand.Title("n41") + new Vector2(round % 2 * 24 - 12, 0)));
+        var dropped = Timed(() => hand.Release());
+        var changed = Times(round =>
+        {
+            trial.Do([new GraphChange.Give("n41", "size", new GraphNumber(round))]);
+            hand.Shell.Redraw();
+            hand.Frames(1);
+        });
+        hand.Canvas.PickNone();
+        hand.Hold(hand.Socket("n41", "out", true), hand.Socket("n41", "out", true) + new Vector2(60, 10));
+        var wire = Times(round => hand.To(hand.Socket("n41", "out", true) + new Vector2(60 + round * 5, 10)));
+        hand.Key(Key.Escape);
+        hand.Release();
+        var arranged = Timed(() => trial.Canvas.Arrange());
+        trial.TakeBack();
+        hand.Frames();
+        arranged = Math.Min(arranged, Timed(() => trial.Canvas.Arrange()));
+        trial.TakeBack();
+        hand.Frames();
+        arranged = Math.Min(arranged, Timed(() => trial.Canvas.Arrange()));
+        var placed = Times(_ => GraphArrange.Of(hand.Canvas.Laid.Nodes, hand.Canvas.Laid.Wires, default));
+        Console.WriteLine($"  {Nodes} nodes, {wires.Count} wires (middle and most, ms): opened {opened:0.0}, far {far.Middle:0.0}/{far.Most:0.0}, near {near.Middle:0.0}/{near.Most:0.0}, all moved {moved.Middle:0.0}/{moved.Most:0.0}, dropped {dropped:0.0}, a number {changed.Middle:0.0}/{changed.Most:0.0}, a wire in the hand {wire.Middle:0.0}/{wire.Most:0.0}, arranged {arranged:0.0}, of that finding places {placed.Middle:0.0}");
+        // A frame of the screen is 16 ms; the middle ones are asked, as anything else on the machine may lengthen a single one.
+        const double Frame = 16, Opening = 100;
+        foreach (var (what, middle) in new[] { ("seen whole", far.Middle), ("seen near", near.Middle), ("all moved", moved.Middle), ("a number changed", changed.Middle), ("a wire in the hand", wire.Middle) })
+            Check.True(middle < Frame, $"{what} takes {middle:0.0} ms with {Nodes} nodes");
+        Check.True(opened < Opening && dropped < Opening && arranged < Opening, $"opened {opened:0.0} ms, dropped {dropped:0.0} ms, arranged {arranged:0.0} ms");
+    }
+}

@@ -137,8 +137,8 @@ public sealed unsafe partial class PanelUi
         {
             case Key.Down: _choiceMark = (_choiceMark + 1) % _choiceCount; break;
             case Key.Up: _choiceMark = (Math.Max(_choiceMark, 0) + _choiceCount - 1) % _choiceCount; break;
-            case Key.Home: _choiceMark = 0; break;
-            case Key.End: _choiceMark = _choiceCount - 1; break;
+            case Key.Home when _typing == 0: _choiceMark = 0; break;
+            case Key.End when _typing == 0: _choiceMark = _choiceCount - 1; break;
             case Key.Enter or Key.KpEnter when _choiceMark >= 0: _choiceTaken = true; break;
             default: return false;
         }
@@ -146,6 +146,20 @@ public sealed unsafe partial class PanelUi
         Again();
         return true;
     }
+
+    /// <summary>In an open <see cref="Popup"/> with a list of its own: has the arrows go through its rows and Enter take one, also while something is
+    /// typed above them.</summary>
+    /// <returns>The row the keys are at; less than 0 where they are at none.</returns>
+    /// <param name="isTaken">Enter was pressed on it.</param>
+    public int RowAtKeys(int count, out bool isTaken)
+    {
+        (_choiceCount, isTaken) = (count, _choiceTaken && _choiceMark < count);
+        _choiceTaken = false;
+        return _choiceMark < count ? _choiceMark : -1;
+    }
+
+    /// <summary>Puts the keys at a row, as at the first after other words were typed.</summary>
+    public void PutKeysAt(int row) => _choiceMark = row;
 
     /// <summary>One value of an enum, by its names as they are in the code.</summary>
     public bool Choice<T>(string id, ref T chosen, bool mixed = false) where T : struct, Enum
@@ -203,6 +217,9 @@ public sealed unsafe partial class PanelUi
         if (Button(id, words)) OpenPicker(IdOf(id), color);
         return PickerBelow(IdOf(id), ref color, false);
     }
+
+    /// <summary>Opens the picker of a <see cref="ColorField"/>, as a click on it does.</summary>
+    public void OpenColor(string id, Color color) => OpenPicker(IdOf(id), color);
 
     private void OpenPicker(ulong number, Color color)
     {

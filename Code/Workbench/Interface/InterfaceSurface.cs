@@ -39,8 +39,12 @@ internal sealed unsafe class InterfaceSurface : IDisposable
         // A letter one face lacks is drawn from that of the words, and an icon in the midst of words from the icons'.
         _renderer.Batcher.SetFallbacks([PanelUi.PlainFont, PanelUi.IconFont]);
         var pictures = new PictureStore(graphics, _renderer.Batcher);
-        _renderer.DrawCustom = pictures.DrawOpaque;
-        Panel = new PanelUi(_ui, pictures, drag) { Faces = fonts.Faces, Times = times };
+        Panel = new PanelUi(_ui, pictures, drag, fonts.Faces) { Times = times };
+        _renderer.DrawCustom = (in UiCommand command, Rhi.Rect? cut, in RenderTarget target) =>
+        {
+            if (command.As.Custom.Data >= OwnPass.FirstCustom) Panel.OwnPass.Draw(_graphics, command, cut, target);
+            else pictures.DrawOpaque(command, cut, target);
+        };
         graphics.AddLayer(_layer = new Layer(this));
     }
 
@@ -66,6 +70,7 @@ internal sealed unsafe class InterfaceSurface : IDisposable
             var again = Panel.End();
             using var laying = _times.Of(TimedKind.Window, WindowTimes.Laying);
             var commands = _ui.End();
+            if (Panel.OwnDrawings.Count > 0) commands = Panel.OwnPass.Filled(commands, Panel.OwnDrawings, scale);
             _commands = (UiCommand*)Unsafe.AsPointer(ref MemoryMarshal.GetReference(commands));
             _count = commands.Length;
             // What was pressed and let go of is answered once.

@@ -22,6 +22,10 @@
       "fluxion.view.look-screen": "Ctrl+F3",
       "fluxion.view.turn-about": "MiddleDrag",
       "fluxion.view.slide": "Shift+MiddleDrag"
+    },
+    "graph": {
+      "fluxion.graphs.add": ["Ctrl+A", "Space"],
+      "fluxion.graphs.pick-all": null
     }
   }
 }

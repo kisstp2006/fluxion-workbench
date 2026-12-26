@@ -1,0 +1,61 @@
+// SPDX-License-Identifier: MIT OR Apache-2.0
+// The wires of a graph: each is one instance, a strip that is bent into its curve here. It leaves its ends sideways.
+
+uniform View : 0 {
+    vec2 at;          // The place of the sheet that is in the upper left, in its own units.
+    vec2 size;        // The part of the window it is drawn in, in pixels.
+    float zoom;       // The pixels to a unit of the sheet.
+    float scale;      // The pixels to a unit of the window.
+}
+
+attribute vec4 ends : 0;      // From x, y to x, y.
+attribute vec4 from_colour : 1;
+attribute vec4 to_colour : 2;
+attribute vec4 shape : 3;     // How far it is pulled sideways, how wide it is and how long its dashes are in units of the window, and nothing.
+
+varying vec4 colour;
+varying float across;         // From the middle of the wire, in pixels.
+varying float half_width;
+varying float along;          // From its beginning, in pixels.
+varying float dash;
+
+const float PARTS = 24.0;
+const float SOFT_EDGE = 1.0;
+
+vec2 place_at(float t, vec2 first, vec2 second, vec2 third, vec2 last) {
+    float back = 1.0 - t;
+    return first * (back * back * back) + second * (3.0 * back * back * t) + third * (3.0 * back * t * t) + last * (t * t * t);
+}
+
+vec2 way_at(float t, vec2 first, vec2 second, vec2 third, vec2 last) {
+    float back = 1.0 - t;
+    return (second - first) * (back * back) + (third - second) * (2.0 * back * t) + (last - third) * (t * t);
+}
+
+vertex {
+    float t = float(vertex_index >> 1) / PARTS;
+    float side = float(vertex_index & 1) * 2.0 - 1.0;
+    vec2 first = ends.xy;
+    vec2 last = ends.zw;
+    vec2 second = first + vec2(shape.x, 0.0);
+    vec2 third = last - vec2(shape.x, 0.0);
+    vec2 middle = place_at(t, first, second, third, last);
+    vec2 way = way_at(t, first, second, third, last);
+    way = way / max(length(way), 0.0001);
+    // Seen from farther than half their size they are finer too, else they would cover all.
+    half_width = max(shape.y * min(scale, zoom * 2.0), 1.0) * 0.5;
+    across = side * (half_width + SOFT_EDGE);
+    vec2 pixel = (middle - at) * zoom + vec2(-way.y, way.x) * across;
+    along = t * length(last - first) * zoom;
+    dash = shape.z * scale;
+    colour = mix(from_colour, to_colour, t);
+    position = vec4(pixel.x / size.x * 2.0 - 1.0, 1.0 - pixel.y / size.y * 2.0, 0.0, 1.0);
+}
+
+fragment {
+    float covered = saturate(half_width + 0.5 - abs(across));
+    if (dash > 0.0) {
+        covered = covered * step(fract(along / (dash * 2.0)), 0.5);
+    }
+    target = vec4(colour.rgb, colour.a * covered);
+}

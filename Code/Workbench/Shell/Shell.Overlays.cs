@@ -314,7 +314,7 @@ public sealed partial class Shell
                     var item = quick.Found[index];
                     using var row = ui.ListRow($"quick.{index}", index == quick.Picked, QuickRow, 10, 10);
                     ui.Icon(item.Icon);
-                    DrawFound(ui, item.Title, wanted);
+                    ui.Matched(item.Title, wanted);
                     ui.Fitting(item.Detail ?? "", ui.Shades.Off, right: true);
                     if (item.Keys is not null) ui.Badge(item.Keys);
                     if (!row.Clicked) continue;
@@ -322,19 +322,6 @@ public sealed partial class Shell
                     quick.Goes = true;
                     ui.Again();
                 }
-        }
-    }
-
-    /// <summary>A name that was found, with the letters that were typed in the accent's colour.</summary>
-    private static void DrawFound(PanelUi ui, string name, string typed)
-    {
-        var places = QuickMatch.Places(typed, name);
-        using var words = ui.Row(gap: 0, grow: false);
-        for (var (from, next) = (0, 0); from < name.Length; from = next)
-        {
-            var isTyped = places.Contains(from);
-            for (next = from + 1; next < name.Length && places.Contains(next) == isTyped; next++) { }
-            ui.Text(name[from..next], isTyped ? ui.Shades.AccentText : ui.Shades.Text);
         }
     }
 

@@ -1,0 +1,291 @@
+// SPDX-License-Identifier: MIT OR Apache-2.0
+using System.Numerics;
+using Fluxion.Workbench.Interface;
+
+namespace Fluxion.Workbench.Graphs;
+
+internal enum RowKind : byte { Output, Input, More }
+
+/// <summary>A row of a node: an output, an input, or the one that opens the seldom ones.</summary>
+/// <param name="Index">Which of the outputs or inputs it is.</param>
+/// <param name="Title">What stands on it, cut to its room.</param>
+/// <param name="Words">What its field says; for several numbers there is one of each.</param>
+/// <param name="FieldWidth">0 where it has none.</param>
+internal readonly record struct NodeRow(RowKind Kind, int Index, string Title, string[] Words, float FieldWidth, bool IsJoined);
+
+/// <summary>A node as it lies on the sheet, measured.</summary>
+internal sealed class NodeBox
+{
+    /// <summary>The node, which is another object once it was moved.</summary>
+    public required GraphNode Node { get; set; }
+    public required string Title { get; init; }
+    public required NodeRow[] Rows { get; init; }
+    public required Vector2 Size { get; init; }
+    public required float RowsTop { get; init; }
+    /// <summary>What it was measured with: it is as it was while this is the same.</summary>
+    public required int Seen { get; init; }
+
+    /// <summary>It shows its seldom inputs.</summary>
+    public required bool IsOpen { get; init; }
+
+    /// <summary>Where it is now, which is elsewhere than its node says while it is moved.</summary>
+    public Vector2 At { get; set; }
+    public Vector2 End => At + Size;
+    /// <summary>While a wire is in the hand: how it fits each row; none for what it cannot end at.</summary>
+    public GraphFit[]? Fits { get; set; }
+
+    public bool Holds(Vector2 place, float beside = 0) => place.X >= At.X - beside && place.Y >= At.Y && place.X <= End.X + beside && place.Y <= End.Y;
+    public bool Meets(Vector2 least, Vector2 most) => At.X <= most.X && At.Y <= most.Y && End.X >= least.X && End.Y >= least.Y;
+
+    public float MiddleOf(int row) => At.Y + RowsTop + (row + 0.5f) * GraphLook.Row;
+
+    /// <summary>Where the wire of a row ends.</summary>
+    public Vector2 SocketOf(int row) => Node.IsBend ? At + Size / 2 : new(Rows[row].Kind == RowKind.Output ? End.X : At.X, MiddleOf(row));
+
+    public int RowAt(float height)
+    {
+        var row = (int)MathF.Floor((height - At.Y - RowsTop) / GraphLook.Row);
+        return row >= 0 && row < Rows.Length ? row : -1;
+    }
+
+    public int RowOf(string socket, bool isOutput)
+    {
+        for (var row = 0; row < Rows.Length; row++)
+            if (Rows[row] is { Kind: not RowKind.More } each && each.Kind == RowKind.Output == isOutput && SocketAt(row)!.Name == socket) return row;
+        return -1;
+    }
+
+    public GraphSocket? SocketAt(int row) => Rows[row] switch
+    {
+        { Kind: RowKind.Output, Index: var index } => Node.Outputs[index],
+        { Kind: RowKind.Input, Index: var index } => Node.Inputs[index],
+        _ => null,
+    };
+
+    /// <summary>Whether a wire can end at a row.</summary>
+    public bool HasSocket(int row) => SocketAt(row) is { HasNoSocket: false };
+
+    public GraphEnd EndOf(int row) => new(Node.Key, SocketAt(row)!.Name, Rows[row].Kind == RowKind.Output);
+}
+
+/// <summary>A wire between two rows of nodes.</summary>
+internal readonly record struct WireBox(GraphWire Wire, NodeBox From, int FromRow, NodeBox To, int ToRow)
+{
+    public GraphCurve Curve => new(From.SocketOf(FromRow), To.SocketOf(ToRow));
+}
+
+/// <summary>A graph laid out: where each node, row and wire is. Only what changed is measured again.</summary>
+internal sealed class GraphSheet
+{
+    private const int MostFieldParts = 4;
+    private readonly Dictionary<string, NodeBox> _byKey = [];
+    private readonly HashSet<GraphEnd> _joined = [];
+    private GraphModel? _laid;
+    private int _openedSeen;
+    private Dictionary<string, Vector2>? _arranged;
+
+    public List<NodeBox> Nodes { get; } = [];
+    public List<WireBox> Wires { get; } = [];
+    public GraphModel Model => _laid ?? GraphModel.Empty;
+    /// <summary>How often it was laid out: who has something of it keeps the number.</summary>
+    public int Version { get; private set; }
+
+    public NodeBox? Find(string key) => _byKey.GetValueOrDefault(key);
+
+    /// <summary>Where the nodes were put that nobody had placed; null where the graph says it itself.</summary>
+    public IReadOnlyDictionary<string, Vector2>? Arranged => _arranged;
+
+    /// <summary>Follows the graph.</summary>
+    /// <returns>Whether anything is another than before.</returns>
+    public bool Follow(GraphModel model, HashSet<string> opened, PanelUi ui)
+    {
+        if (ReferenceEquals(model, _laid) && _openedSeen == opened.Count) return false;
+        var before = _laid;
+        (_laid, _openedSeen) = (model, opened.Count);
+        Version++;
+        if (before is null || !FollowNodes(before, model, opened, ui)) LayAll(model, opened, ui);
+        Place(model);
+        return true;
+    }
+
+    /// <summary>Follows a graph with the same wires, where only nodes are others, as while a number is dragged: they alone are looked at.</summary>
+    private bool FollowNodes(GraphModel before, GraphModel model, HashSet<string> opened, PanelUi ui)
+    {
+        if (model.Nodes.Count != before.Nodes.Count || !ReferenceEquals(model.Wires, before.Wires) && !model.Wires.SequenceEqual(before.Wires)) return false;
+        for (var index = 0; index < Nodes.Count; index++)
+            if (Nodes[index].Node.Key != model.Nodes[index].Key) return false;
+        for (var index = 0; index < Nodes.Count; index++)
+        {
+            var (node, box) = (model.Nodes[index], Nodes[index]);
+            var isOpen = opened.Contains(node.Key);
+            var seen = ReferenceEquals(node, box.Node) && box.IsOpen == isOpen ? box.Seen : SeenOf(node, isOpen);
+            if (ReferenceEquals(node, box.Node) && box.Seen == seen) continue;
+            // Only moved: all else of it is what it was.
+            if (box.Seen == seen && node with { At = box.Node.At } == box.Node) box.Node = node;
+            else Nodes[index] = _byKey[node.Key] = Measured(node, isOpen, seen, ui);
+        }
+        foreach (var box in Nodes) box.At = box.Node.At;
+        for (var index = 0; index < Wires.Count; index++)
+        {
+            var wire = Wires[index];
+            var (from, to) = (Find(wire.From.Node.Key)!, Find(wire.To.Node.Key)!);
+            if (ReferenceEquals(from, wire.From) && ReferenceEquals(to, wire.To)) continue;
+            if (Laid(wire.Wire) is not { } laid) return false;
+            Wires[index] = laid;
+        }
+        return true;
+    }
+
+    private WireBox? Laid(GraphWire wire) =>
+        Find(wire.From.Node) is { } from && Find(wire.To.Node) is { } to && from.RowOf(wire.From.Socket, true) is >= 0 and var fromRow && to.RowOf(wire.To.Socket, false) is >= 0 and var toRow
+            ? new(wire, from, fromRow, to, toRow) : null;
+
+    private void LayAll(GraphModel model, HashSet<string> opened, PanelUi ui)
+    {
+        _joined.Clear();
+        foreach (var wire in model.Wires)
+        {
+            _joined.Add(wire.From);
+            _joined.Add(wire.To);
+        }
+        var before = new Dictionary<string, NodeBox>(_byKey);
+        Nodes.Clear();
+        _byKey.Clear();
+        foreach (var node in model.Nodes)
+        {
+            var isOpen = opened.Contains(node.Key);
+            var seen = SeenOf(node, isOpen);
+            if (!before.TryGetValue(node.Key, out var box) || !ReferenceEquals(box.Node, node) || box.Seen != seen) box = Measured(node, isOpen, seen, ui);
+            box.At = node.At;
+            Nodes.Add(box);
+            _byKey[node.Key] = box;
+        }
+        Wires.Clear();
+        foreach (var wire in model.Wires)
+            if (Laid(wire) is { } laid) Wires.Add(laid);
+    }
+
+    private void Place(GraphModel model)
+    {
+        if (!model.IsUnplaced)
+        {
+            _arranged = null;
+            return;
+        }
+        // Those that are there already stay where they were put.
+        if (_arranged is null || Nodes.Exists(box => !_arranged.ContainsKey(box.Node.Key))) _arranged = GraphArrange.Of(Nodes, Wires, Vector2.Zero);
+        foreach (var box in Nodes) box.At = _arranged[box.Node.Key];
+    }
+
+    private int SeenOf(GraphNode node, bool isOpen)
+    {
+        var seen = new HashCode();
+        seen.Add(isOpen);
+        foreach (var input in node.Inputs) seen.Add(_joined.Contains(new(node.Key, input.Name, false)));
+        foreach (var output in node.Outputs) seen.Add(_joined.Contains(new(node.Key, output.Name, true)));
+        return seen.ToHashCode();
+    }
+
+    private NodeBox Measured(GraphNode node, bool isOpen, int seen, PanelUi ui)
+    {
+        const float BesideTitle = 34, MarkRoom = 20, BesideField = 8;
+        if (node.IsBend)
+        {
+            NodeRow[] ends = [new(RowKind.Output, 0, "", [], 0, true), new(RowKind.Input, 0, "", [], 0, true)];
+            return new() { Node = node, Title = "", Rows = ends, Size = new(GraphLook.Bend), RowsTop = 0, Seen = seen, IsOpen = isOpen };
+        }
+        var rows = new List<NodeRow>(node.Inputs.Count + node.Outputs.Count + 1);
+        var marks = (node.IsWatched ? 1 : 0) + (node.Note is null ? 0 : 1) + (node.Fault is null ? 0 : 1);
+        var width = ui.WidthOf(node.Title, strong: true) + BesideTitle + marks * MarkRoom;
+        for (var index = 0; index < node.Outputs.Count; index++)
+        {
+            var output = node.Outputs[index];
+            rows.Add(new(RowKind.Output, index, output.Title, [], 0, _joined.Contains(new(node.Key, output.Name, true))));
+            width = MathF.Max(width, ui.WidthOf(output.Title) + 2 * GraphLook.WordsInset);
+        }
+        var hidden = 0;
+        for (var index = 0; index < node.Inputs.Count; index++)
+        {
+            var input = node.Inputs[index];
+            var isJoined = _joined.Contains(new(node.Key, input.Name, false));
+            if (input.IsSeldom && !isJoined && !isOpen)
+            {
+                hidden++;
+                continue;
+            }
+            var (words, field) = isJoined ? ([], 0) : FieldOf(input, ui);
+            rows.Add(new(RowKind.Input, index, input.Title, words, field, isJoined));
+            width = MathF.Max(width, ui.WidthOf(input.Title) + GraphLook.WordsInset + (field > 0 ? BesideField + field + GraphLook.FieldInset : GraphLook.WordsInset));
+        }
+        if (hidden > 0 || isOpen && node.Inputs.Any(static input => input.IsSeldom)) rows.Add(new(RowKind.More, hidden, "", [], 0, false));
+        // As wide as whole squares of the sheet are, so that nodes below each other often are alike.
+        width = Math.Clamp(MathF.Ceiling(width / GraphLook.Cell) * GraphLook.Cell, GraphLook.LeastWidth, GraphLook.MostWidth);
+        for (var row = 0; row < rows.Count; row++)
+        {
+            var room = width - GraphLook.WordsInset * 2 - (rows[row].FieldWidth > 0 ? rows[row].FieldWidth + BesideField - GraphLook.WordsInset + GraphLook.FieldInset : 0);
+            rows[row] = rows[row] with { Title = Cut(rows[row].Title, room, ui) };
+        }
+        var top = GraphLook.Header + (node.HasPicture ? GraphLook.PictureInset * 2 + GraphLook.PictureHeight : GraphLook.Foot / 2);
+        return new()
+        {
+            Node = node, Title = Cut(node.Title, width - BesideTitle - marks * MarkRoom, ui, strong: true), Rows = [.. rows],
+            Size = new(width, top + rows.Count * GraphLook.Row + GraphLook.Foot), RowsTop = top, Seen = seen, IsOpen = isOpen,
+        };
+    }
+
+    /// <summary>What a field says and how wide it is.</summary>
+    private static (string[] Words, float Width) FieldOf(GraphSocket input, PanelUi ui)
+    {
+        const float LeastNumber = 56, LeastPart = 40, BetweenParts = 2, BesideWords = 14, IconRoom = 18, MostWords = 124, Tick = 16;
+        if (input.From is { } from) return ([Cut(from, MostWords - BesideWords - IconRoom, ui)], MathF.Min(MostWords, ui.WidthOf(from) + BesideWords + IconRoom));
+        (string[], float) Said(string words, float beside = 0) => ([Cut(words, MostWords - BesideWords - beside, ui)], Math.Clamp(ui.WidthOf(words) + BesideWords + beside, LeastNumber, MostWords));
+        switch (input.Field)
+        {
+            case GraphNumber number:
+                var said = SaidOf(number.Value, number.Look, MostWords - BesideWords, ui);
+                return ([said], MathF.Max(LeastNumber, ui.WidthOf(said) + BesideWords));
+            case GraphNumbers numbers:
+                string[] parts = [.. numbers.Values.Take(MostFieldParts).Select(value => SaidOf(value, numbers.Look with { Unit = null }, LeastPart - 6, ui))];
+                return (parts, parts.Length * LeastPart + (parts.Length - 1) * BetweenParts);
+            case GraphColor: return ([""], LeastNumber);
+            case GraphTick: return ([""], Tick);
+            case GraphChoice choice: return Said(choice.Choices.FirstOrDefault(each => each.Value == choice.Value).Title ?? choice.Value, IconRoom);
+            case GraphText text: return Said(text.Value);
+            case GraphAsset asset: return Said(asset.Title ?? "", asset.Icon is null ? 0 : IconRoom);
+            case GraphWords words: return Said(words.Words);
+            default: return ([], 0);
+        }
+    }
+
+    /// <summary>A number with as many places as it has room for.</summary>
+    private static string SaidOf(double value, NumberLook look, float room, PanelUi ui)
+    {
+        string Of(double number) => ui.Written(number, look.Places) + (look.Unit is null or "" ? "" : look.Unit is "°" or "%" ? look.Unit : "\u2009" + look.Unit);
+        return PanelUi.Rounded(Of(value), value, Of, words => ui.WidthOf(words) <= room);
+    }
+
+    private static string Cut(string words, float room, PanelUi ui, bool strong = false)
+    {
+        const string Dots = "…";
+        if (ui.WidthOf(words, strong) <= room) return words;
+        var (fits, fails) = (0, words.Length);
+        while (fails - fits > 1)
+        {
+            var tried = (fits + fails) / 2;
+            if (ui.WidthOf(words[..tried] + Dots, strong) <= room) fits = tried;
+            else fails = tried;
+        }
+        return fits == 0 ? "" : words[..fits].TrimEnd() + Dots;
+    }
+
+    /// <summary>The part of the sheet that the nodes and groups are in.</summary>
+    public (Vector2 Least, Vector2 Most) Bounds(Func<NodeBox, bool>? which = null)
+    {
+        var (least, most) = (new Vector2(float.MaxValue), new Vector2(float.MinValue));
+        foreach (var box in Nodes)
+            if (which?.Invoke(box) ?? true) (least, most) = (Vector2.Min(least, box.At), Vector2.Max(most, box.End));
+        if (which is null)
+            foreach (var group in Model.Groups) (least, most) = (Vector2.Min(least, group.At), Vector2.Max(most, group.At + group.Size));
+        return least.X > most.X ? default : (least, most);
+    }
+}

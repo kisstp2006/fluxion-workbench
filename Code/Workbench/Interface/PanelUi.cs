@@ -53,7 +53,7 @@ public sealed unsafe partial class PanelUi : IDisposable
     /// <summary>Where the pointer was in the frame before.</summary>
     private Vector2 _last;
 
-    internal PanelUi(Ui raw, PictureStore pictures, DragDrop drag) => (Raw, Pictures, Drag) = (raw, pictures, drag);
+    internal PanelUi(Ui raw, PictureStore pictures, DragDrop drag, FontFace[] faces) => (Raw, Pictures, Drag, Faces, OwnPass) = (raw, pictures, drag, faces, new(_text, pictures, faces));
 
     /// <summary>The interface beneath, for what is not here. What is opened there is to be closed there.</summary>
     public Ui Raw { get; }
@@ -170,6 +170,7 @@ public sealed unsafe partial class PanelUi : IDisposable
         _scrolls.Clear();
         _lists.Clear();
         _owners.Clear();
+        OwnDrawings.Clear();
         *_scrollbar = new Scrollbar
         {
             Width = 6, CornerRadius = 3, MinThumbSize = 24, ThumbColor = Of(Color.Mix(Shades.Hover, Shades.Off, 0.35f)),
@@ -378,11 +379,25 @@ public sealed unsafe partial class PanelUi : IDisposable
     /// <summary>A part whose things stand below each other.</summary>
     /// <param name="width">Its width; 0 takes the room there is.</param>
     /// <param name="fills">Whether it takes all of the height too.</param>
-    public Part Column(float width = 0, int gap = 0, int padding = 0, Color fill = default, bool fills = false, float round = 0) => Opened(new Declaration
+    /// <param name="height">Its height; 0 is as high as what is in it.</param>
+    public Part Column(float width = 0, int gap = 0, int padding = 0, Color fill = default, bool fills = false, float round = 0, float height = 0) => Opened(new Declaration
     {
-        Direction = Direction.TopToBottom, Width = width > 0 ? Sizing.Fixed(width) : Sizing.Grow(), Height = fills ? Sizing.Grow() : Sizing.Fit(), Gap = (ushort)gap,
+        Direction = Direction.TopToBottom, Width = width > 0 ? Sizing.Fixed(width) : Sizing.Grow(), Height = height > 0 ? Sizing.Fixed(height) : fills ? Sizing.Grow() : Sizing.Fit(), Gap = (ushort)gap,
         Padding = Padding.All((ushort)padding), BackgroundColor = Of(fill), CornerRadius = Corners.All(round), Clip = new Clip { Horizontal = true, NoDragScroll = true },
     });
+
+    /// <summary>A name that was found, with the letters that were typed in the accent's colour.</summary>
+    public void Matched(string name, string typed)
+    {
+        var places = QuickMatch.Places(typed, name);
+        using var words = Row(gap: 0, grow: false);
+        for (var (from, next) = (0, 0); from < name.Length; from = next)
+        {
+            var isTyped = places.Contains(from);
+            for (next = from + 1; next < name.Length && places.Contains(next) == isTyped; next++) { }
+            Text(name[from..next], isTyped ? Shades.AccentText : Shades.Text);
+        }
+    }
 
     /// <summary>Things beside each other that go on in a new line where they do not fit.</summary>
     public Part Wrapped(int gap = 6, int lineGap = 6, int padding = 0) => Opened(new Declaration
@@ -424,7 +439,8 @@ public sealed unsafe partial class PanelUi : IDisposable
 
     // ---- Words, icons, pictures
 
-    internal FontFace[] Faces { get; init; } = [];
+    internal FontFace[] Faces { get; }
+    internal OwnPass OwnPass { get; }
 
     /// <summary>How wide words are drawn, where no window is too small for them.</summary>
     public float WidthOf(string words, bool strong = false)
@@ -538,6 +554,12 @@ public sealed unsafe partial class PanelUi : IDisposable
     {
         var place = new Floating { Attach = Attach.Parent, Offset = new Vector2(x, y), Anchor = centred ? new Anchor { ElementX = AlignX.CenterX, ElementY = AlignY.CenterY } : default, Clip = FloatClip.LikeChildren };
         return Opened(new Declaration { Floating = &place, Gap = 4, AlignY = AlignY.CenterY, Passthrough = true });
+    }
+
+    /// <summary>A place of the open part that a <see cref="Popup"/> of the same id opens at, where nothing else stands that it could belong to.</summary>
+    public void Peg(string id, float x, float y)
+    {
+        using (At(x, y)) Raw.Empty(new Declaration { Id = Name(IdOf(id)), Width = Sizing.Fixed(1), Height = Sizing.Fixed(1), Passthrough = true });
     }
 
     /// <summary>A bar that says how much of something is done.</summary>
