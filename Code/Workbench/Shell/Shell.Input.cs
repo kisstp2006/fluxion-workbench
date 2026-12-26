@@ -241,7 +241,8 @@ public sealed partial class Shell
         }
         if (Keys.Map.Find(chord, [.. KeyPlaces()]) is not { } command) return;
         _dropsLetter = true;
-        EndTyping();
+        // What stands in a text that is worked in counts already, and the caret stays there.
+        if (_ui.CodeAtKeys is null) EndTyping();
         Commands.Run(command);
     }
 
@@ -257,6 +258,7 @@ public sealed partial class Shell
         using var timed = Times.Of(TimedKind.Window, WindowTimes.Events);
         Redraw();
         if (_ui.IsMenuOpen) _ui.MenuLetter(letter);
+        else if (_ui.CodeAtKeys is { } code) code.Type(letter);
         else if (_ui.IsTyping) _ui.Raw.TypeText(Encoding.UTF8.GetBytes(letter));
         else if (_dialog is null) Guarded(PanelAtFront, panel => panel.Handle(new(PanelInputKind.Typed, _pointer / Scale, Held, Letter: letter)));
     }
@@ -300,6 +302,7 @@ public sealed partial class Shell
     /// <summary>A key in a field: it moves the caret, takes something away or ends the typing.</summary>
     private unsafe bool KeyInField(Key key, Mods held)
     {
+        if (_ui.CodeAtKeys is { } code) return code.Press(key, held, () => Clipboard, words => Clipboard = words);
         var raw = _ui.Raw;
         var (isControl, isShift) = (held.HasFlag(Mods.Control), held.HasFlag(Mods.Shift));
         if (Moves.TryGetValue(key, out var way))
@@ -382,6 +385,7 @@ public sealed partial class Shell
         var shape = _ui.Raw.Cursor();
         window.CursorShape = _asksNext ? CursorShape.PointingHand : _ui.PointerShape ?? (shape == 0 ? CursorShape.Arrow : (CursorShape)(shape - 1));
         if (window.TextInput != _ui.IsTyping) window.TextInput = _ui.IsTyping;
-        if (_ui.IsTyping && _ui.Raw.Caret(out var caret)) window.SetTextInputArea((int)caret.X, (int)caret.Y, (uint)Math.Max(1, caret.Width), (uint)Math.Max(1, caret.Height));
+        if (_ui.IsTyping && (_ui.CodeCaretBox is { } its ? its : _ui.Raw.Caret(out var typed) ? typed : (Box?)null) is { } caret)
+            window.SetTextInputArea((int)caret.X, (int)caret.Y, (uint)Math.Max(1, caret.Width), (uint)Math.Max(1, caret.Height));
     }
 }

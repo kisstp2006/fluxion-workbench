@@ -42,9 +42,9 @@ public sealed unsafe partial class PanelUi
     private bool _fillAtEnd;
 
     /// <summary>Whether a field is typed in, so that letters are no shortcuts.</summary>
-    public bool IsTyping => _typing != 0 || Raw.FocusedEdit(out _);
+    public bool IsTyping => _typing != 0 || CodeAtKeys is not null || Raw.FocusedEdit(out _);
     /// <summary>Whether the pointer is in the field that is typed in.</summary>
-    internal bool IsTypingAt() => IsWithin(_typing);
+    internal bool IsTypingAt() => IsWithin(CodeAtKeys is null ? _typing : _codeField);
     internal bool TypesLines { get; private set; }
 
     /// <summary>A field for words.</summary>

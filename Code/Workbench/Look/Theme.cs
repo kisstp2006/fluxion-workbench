@@ -71,6 +71,7 @@ public sealed class Theme
         // The accent as words: itself where that is readable on all grounds words stand on.
         ReadOnlySpan<Color> grounds = [this[Ink.Panel], this[Ink.Raised], this[Ink.Menu], this[Ink.Window]];
         _colours[Ink.AccentText] = Readable(Accent, grounds, isLight);
+        foreach (var name in Ink.OfCode) _colours[name] = Readable(this[name], [this[Ink.Field]], isLight, choices.HighContrast ? HighContrast : ReadableContrast);
         if (!choices.HighContrast) return;
         foreach (var name in (ReadOnlySpan<string>)[Ink.Text, Ink.Quiet, Ink.AccentText]) _colours[name] = Readable(this[name], grounds, isLight, HighContrast);
         foreach (var name in (ReadOnlySpan<string>)[Ink.Off, Ink.Edge, Ink.Line]) _colours[name] = Readable(this[name], grounds, isLight);
@@ -209,6 +210,10 @@ public static class Ink
     public const string Compass = "compass";
     public const string Shadow = "shadow";
 
+    // The words of code by what they are: those of the language, types, what the engine gives, functions, numbers, texts, hints and what is only said to people.
+    public const string CodeWord = "code.word", CodeType = "code.type", CodeName = "code.name", CodeCall = "code.call", CodeNumber = "code.number", CodeText = "code.text", CodeHint = "code.hint", CodeRemark = "code.remark";
+
+    internal static readonly string[] OfCode = [CodeWord, CodeType, CodeName, CodeCall, CodeNumber, CodeText, CodeHint, CodeRemark];
     internal static readonly string[] Meanings = [Done, Warning, Fault, Prefab, Copy];
 }
 

@@ -188,9 +188,10 @@ public sealed unsafe partial class PanelUi : IDisposable
         EndPopup();
         EndDrag();
         EndTyping();
+        EndCode();
         if (_input.Released)
         {
-            if (_pulled && _typing == 0) Raw.ClearFocus();
+            if (_pulled && _typing == 0 && CodeAtKeys is null) Raw.ClearFocus();
             (_held, _pulled) = (0, false);
         }
         _last = _input.Pointer;
@@ -551,6 +552,22 @@ public sealed unsafe partial class PanelUi : IDisposable
     public Part Plate(float x, float y)
     {
         var place = new Floating { Attach = Attach.Parent, Offset = new Vector2(x, y), Clip = FloatClip.LikeChildren };
-        return Opened(new Declaration { Floating = &place, Padding = Padding.Xy(9, 4), Gap = 8, AlignY = AlignY.CenterY, CornerRadius = Corners.All(Shades.SmallRound), BackgroundColor = Of(Shades.Plate) });
+        return Opened(PlateLook with { Floating = &place });
+    }
+
+    /// <summary>A plate among others, as in <see cref="PlatesAtFoot"/>: a <see cref="Paragraph"/> on it goes on in new lines where it does not fit.</summary>
+    public Part Plate() => Opened(PlateLook);
+
+    private Declaration PlateLook => new() { Padding = Padding.Xy(9, 4), Gap = 8, AlignY = AlignY.CenterY, CornerRadius = Corners.All(Shades.SmallRound), BackgroundColor = Of(Shades.Plate) };
+
+    /// <summary>A pile of plates that stands on the foot of the open part, as over a picture.</summary>
+    /// <param name="width">So wide its plates may become.</param>
+    public Part PlatesAtFoot(float edge, float width)
+    {
+        var place = new Floating
+        {
+            Attach = Attach.Parent, Anchor = new Anchor { ElementY = AlignY.Bottom, ParentY = AlignY.Bottom }, Offset = new Vector2(edge, -edge), Clip = FloatClip.LikeChildren,
+        };
+        return Opened(new Declaration { Floating = &place, Direction = Direction.TopToBottom, Width = Sizing.Fixed(width), Gap = 4, Passthrough = true });
     }
 }
