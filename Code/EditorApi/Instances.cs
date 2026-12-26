@@ -59,6 +59,10 @@ public interface IInstances
 
     /// <summary>Has instances be things of the scene's own: <see cref="ISceneEdit.Unpack"/> as a step, with the person told of those that cannot be.</summary>
     void Unpack(ISceneDocument scene, IReadOnlyList<Guid> instances, bool all = false) { }
+
+    /// <summary>Tells the person of the scenes with instances of this one that say something of a thing's scripts of a type, after one of several was taken off or
+    /// moved: they name each by its number among them, which may be another's now.</summary>
+    Task TellOfScripts(ISceneDocument scene, Guid thing, string type) => Task.CompletedTask;
 }
 
 /// <summary>What the person is told about parts of instances, alike wherever it comes up.</summary>
