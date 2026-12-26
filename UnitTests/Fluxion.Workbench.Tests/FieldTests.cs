@@ -32,6 +32,8 @@ static class FieldTests
         ReadsPartsAtOnce();
         PicksTopmost();
         ReadsBelow();
+        SaysMoreOfAssets();
+        TellsWhatIsUsed();
         WritesLetters();
         ListsParts();
         foreach (var (name, title) in ((string, string)[])[("MaxSpeed", "Max speed"), ("max_speed", "Max speed"), ("_isOn", "Is on"), ("UVScale", "UVScale"), ("X", "X"), ("", "")]) Check.Same(FieldRow.TitleOf(name), title);
@@ -298,19 +300,47 @@ static class FieldTests
         Check.True(scene.Unsaved is [{ Path: "test" }] && scene.PartsOf(Guid.NewGuid()).Count == 0);
     }
 
+    /// <summary>An asset and what a file says of it are two rows of one value, written as an object only where it says something.</summary>
+    private static void SaysMoreOfAssets()
+    {
+        var settings = new Settings_();
+        var picture = Field("picture", FieldShape.Asset, "null", null, Field("channel", FieldShape.Choice, "\"red\"")) with { Of = "Game.Picture" };
+        FieldRow Now() => new(settings, [Guid.Empty], "", picture);
+        void Give(FieldRow row, string json) => row.Set(json, "step");
+        Give(Now().AssetAlone, "\"uid://a\"");
+        Check.Same(Now().Value.Json, "\"uid://a\"");
+        Check.Same(Now().SaidWithAsset!.Value.Json, "\"red\"");
+        Give(Now().SaidWithAsset!, "\"green\"");
+        Check.Same(Now().Value.Json, """{ "picture": "uid://a", "channel": "green" }""");
+        Give(Now().AssetAlone, "\"uid://b\"");
+        Check.Same(Now().Value.Json, """{ "picture": "uid://b", "channel": "green" }""", "it keeps what is said");
+        Check.True(Now().AssetAlone.Value is { Json: "\"uid://b\"", IsWritten: true });
+        Give(Now().SaidWithAsset!, "\"red\"");
+        Check.Same(Now().Value.Json, "\"uid://b\"", "the usual is not said");
+        Give(Now().SaidWithAsset!, "\"green\"");
+        Give(Now().AssetAlone, "null");
+        Check.Same(Now().Value.Json, "null", "nothing is said of nothing");
+        var plain = new FieldRow(settings, [Guid.Empty], "", Field("other", FieldShape.Asset, "null"));
+        Check.True(plain.AssetAlone == plain && plain.SaidWithAsset is null);
+    }
+
+    /// <summary>A field that means nothing as the others are is told apart.</summary>
+    private static void TellsWhatIsUsed()
+    {
+        var settings = new Settings_();
+        var way = Field("way", FieldShape.Choice, "\"alpha_clip\"") with { Member = "Way" };
+        var edge = Field("edge", FieldShape.Number, "1", new() { ["usedWhen.field"] = "Way", ["usedWhen.values"] = "AlphaClip,Other" });
+        bool IsUsed() => new FieldRow(settings, [Guid.Empty], "", edge).IsUsed([new(settings, [Guid.Empty], "", way)]);
+        Check.True(IsUsed());
+        settings.Set(Guid.Empty, "way", "\"blend\"");
+        Check.True(!IsUsed());
+    }
+
     /// <summary>Settings of a file that are no scene.</summary>
     internal sealed class Settings_ : IFieldOwner, IFieldEdit
     {
         private readonly Dictionary<string, string> _own = [];
         public string Path => "";
-        public string Title => "";
-        public bool IsChanged => _own.Count > 0;
-        public string? NextUndo => null;
-        public string? NextRedo => null;
-        public bool Undo() => false;
-        public bool Redo() => false;
-        public void Save() { }
-        public event Action? Changed { add { } remove { } }
         public string? Json(Guid key, string path) => _own.GetValueOrDefault(path);
         public string? Below(Guid key, string path) => path == "quality" ? "5" : null;
         public IFieldEdit Edit(string name) => this;

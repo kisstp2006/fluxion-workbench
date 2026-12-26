@@ -255,6 +255,10 @@ public sealed class PartLooks
     public string TitleOf(string part, FieldRow field) => _rows.GetValueOrDefault(part) is { } row
         && (_words.Find($"{row.Id}.{field.Field.Key}") ?? _words.Find($"{row.PluginId}.field.{field.Field.Key}")) is { } title ? title : field.Title;
 
+    /// <summary>What a group of fields is called (<see cref="FieldRow.Category"/>).</summary>
+    public string GroupTitleOf(string part, string category) =>
+        (_rows.GetValueOrDefault(part) is { } row ? _words.Find($"{row.PluginId}.group.{category.ToLowerInvariant().Replace(' ', '-')}") : null) ?? category;
+
     /// <summary>The same for a field by its key, where there is no row of it.</summary>
     public string TitleOf(string part, string key) => (_rows.GetValueOrDefault(part) is { } row ? _words.Find($"{row.Id}.{key}") ?? _words.Find($"{row.PluginId}.field.{key}") : null) ?? FieldRow.TitleOf(key);
 

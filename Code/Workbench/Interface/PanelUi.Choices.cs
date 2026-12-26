@@ -270,6 +270,26 @@ public sealed unsafe partial class PanelUi
         return act;
     }
 
+    /// <summary>The same as small as an icon, for a picture that belongs to the field before it: it shows only that there is one. A click asks for
+    /// another, with <see cref="LinkAct.Open"/>.</summary>
+    /// <param name="picture">None for a field that names nothing, or something that has no picture yet.</param>
+    public LinkAct SmallLink(string id, PictureId picture, bool isSet, string icon, bool missing = false, bool mixed = false)
+    {
+        var number = IdOf(id);
+        var act = Clicks(number) ? LinkAct.Open : LinkAct.None;
+        using (Opened(new Declaration
+        {
+            Id = Name(number), Width = Sizing.Fixed(FieldHeight), Height = Sizing.Fixed(FieldHeight), AlignX = AlignX.CenterX, AlignY = AlignY.CenterY, CornerRadius = Corners.All(3), Capture = true, Cursor = Cursor.PointingHand,
+            BackgroundColor = Of(IsOver(number) ? Shades.Hover : Shades.Well), Border = missing ? new Border { Color = Of(Shades.Fault), Width = Padding.All(1) } : default,
+        }))
+        {
+            if (mixed) Say(MixedMark, Shades.Off, PlainFont, TextSize);
+            else if (isSet && !missing && !picture.IsNone) Picture(picture, FieldHeight, FieldHeight, 3, covers: true);
+            else Icon(icon, missing ? Shades.Fault : isSet ? Shades.Accent : Shades.Off, 14);
+        }
+        return act;
+    }
+
     // ---- What opens over the rest
 
     internal bool IsPopupOpen => _popup != 0;

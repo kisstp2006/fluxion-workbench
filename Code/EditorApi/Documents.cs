@@ -63,6 +63,9 @@ public interface IDocument : ISteps
     /// and is saved, undone and asked about like the others.</summary>
     bool HasTab => true;
 
+    /// <summary>A person opens its file: one that had no tab as long as only a value of it was changed elsewhere gets one from here on.</summary>
+    void Opened() { }
+
     /// <summary>When it was changed last, in UTC, for what is undone to be the newest where two things are worked on at once; null where it does not say.</summary>
     DateTime? ChangedAt => null;
 
@@ -91,6 +94,8 @@ public interface IDocuments
     Task<IDocument?> OpenFileAsync(string path) => Task.FromResult(OpenFile(path));
     /// <param name="inFront">False for one whose tab is there already and is not to come forward.</param>
     Task<IDocument?> OpenFileAsync(string path, bool inFront) => OpenFileAsync(path);
+    /// <summary>Whether a plugin opens files like this one here, by its name alone.</summary>
+    bool Opens(string path) => false;
     /// <summary>Whether <see cref="OpenFileAsync"/> is reading this file and its document is not there yet.</summary>
     bool IsReading(string path) => false;
     /// <summary>The whole paths of what <see cref="OpenFileAsync"/> is reading and whose documents are not there yet.</summary>
@@ -140,7 +145,7 @@ public interface IDocuments
 }
 
 /// <summary>On a class that is an <see cref="IDocumentKind"/>: opens files with these endings.</summary>
-/// <param name="endings">With a space between each: <c>.scene.json .json</c>.</param>
+/// <param name="endings">With a space between each: <c>.scene.json .json</c>. With <c>*</c> its <see cref="IDocumentKind.Knows"/> is asked about every file.</param>
 public sealed class DocumentKindAttribute(string id, string endings) : Plugins.Kernel.RowAttribute(id)
 {
     public string Endings { get; } = endings;
@@ -203,8 +208,10 @@ public abstract class DocumentPanel(IDocuments documents) : Workbench.Panel, ISh
 
 /// <summary>A scene that is open: its file's text, which is the truth and what is saved, and a world made from it to look at,
 /// in which nothing of the game runs. Entities go by their UUIDs, which outlive undoing, deleting and loading again.</summary>
-public interface ISceneDocument : IFieldOwner
+public interface ISceneDocument : IDocument, IFieldOwner
 {
+    new string Path { get; }
+
     /// <summary>The text. It is read freely, and changed through <see cref="Edit"/> alone, so that the world follows.</summary>
     SceneFile File { get; }
     /// <summary>The files the scene names are still being read: the text is there, and the world is empty until

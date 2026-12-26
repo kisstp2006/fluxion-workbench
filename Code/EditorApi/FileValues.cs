@@ -1,0 +1,81 @@
+// SPDX-License-Identifier: MIT OR Apache-2.0
+using Fluxion.Plugins.Kernel;
+using Fluxion.Plugins.Scripting;
+using Fluxion.SceneText;
+using Fluxion.Workbench.Interface;
+
+namespace Fluxion.Editor.Api;
+
+/// <summary>The files whose values the code describes (<see cref="CodeDescription.Assets"/>), as materials: shown and changed as the fields of a scene
+/// are, saved or not. The engine is given what a person changes at once. Service.
+/// <code>
+/// foreach (var row in files.RowsOf([files.KeyOf("Assets/Brick.mat3d")])) lines.Draw(ui, row);
+/// </code></summary>
+public interface IFileValues
+{
+    /// <summary>What the code says of files like this one, by its ending; null where it says nothing of them.</summary>
+    AssetDescription? KindOf(string path);
+
+    /// <summary>What a file goes by among the <see cref="FieldRow.Entities"/> of its rows.</summary>
+    /// <param name="path">From the project's folder, or whole.</param>
+    Guid KeyOf(string path);
+    /// <summary>The file from the project's folder; null for one that is gone.</summary>
+    string? PathOf(Guid file);
+
+    /// <summary>What a file says by now, saved or not; null for one that is not there or cannot be read.</summary>
+    JsonText? TextOf(Guid file);
+    /// <summary>What a file goes on from, the nearest first: files, and parts of files as a material of a model is one.</summary>
+    IReadOnlyList<ValueBase> BasesOf(Guid file);
+
+    /// <summary>The fields of files of one kind in the order of the code, and behind each that holds others those (<see cref="IInnerFields"/>).</summary>
+    IReadOnlyList<FieldRow> RowsOf(IReadOnlyList<Guid> files);
+
+    /// <summary>The steps and the unsaved values of a file. It is among the open documents from its first change on.</summary>
+    IDocument DocumentOf(Guid file);
+
+    /// <summary>Values are others, of these files or of what they go on from: rows are to be made again. Null where it may be all.</summary>
+    event Action<IReadOnlyCollection<Guid>?>? Changed;
+}
+
+/// <summary>What a file goes on from.</summary>
+/// <param name="Path">From the project's folder, with a <c>#</c> before the name of a part.</param>
+/// <param name="File">What the file goes by; null for a part of one, which is read and never written.</param>
+public readonly record struct ValueBase(string Path, Guid? File);
+
+/// <summary>On an <see cref="IInnerFields"/>: tells the fields within a value that the code knows only as a list of names, as those of the shader that a
+/// material has.
+/// <code>[InnerFields("shader", "shader_values")]</code></summary>
+/// <param name="field">The key of that value.</param>
+public sealed class InnerFieldsAttribute(string id, string field) : RowAttribute(id)
+{
+    public string Field { get; } = field;
+}
+
+/// <summary>Tells the fields within a value of a file.</summary>
+public interface IInnerFields
+{
+    /// <summary>Those that this file's value has a place for; the same list as long as they are the same. Null where nobody knows yet.</summary>
+    IReadOnlyList<FieldDescription>? Of(IFileValues values, Guid file);
+    /// <summary>They are others for some files.</summary>
+    event Action? Changed;
+}
+
+/// <summary>On a <see cref="FileStage"/>: what the page of a file shows in its middle, as a ball for a material. Without one it has the fields alone.
+/// <code>[FileStage("ball", "material3d material2d")]</code></summary>
+/// <param name="kinds">The kinds of files (<see cref="AssetDescription.Kind"/>), with a space between each.</param>
+public sealed class FileStageAttribute(string id, string kinds) : RowAttribute(id)
+{
+    public string Kinds { get; } = kinds;
+}
+
+/// <summary>The middle of the page of a file. Each page has its own.</summary>
+public abstract class FileStage : IDisposable
+{
+    /// <param name="file">What it goes by in <see cref="IFileValues"/>.</param>
+    public abstract void Draw(PanelUi ui, Guid file);
+    /// <summary>A few words at the right end of the page's bar: "3 pictures · 1 shader". Null for none.</summary>
+    public virtual string? About(Guid file) => null;
+    /// <summary>What hands do there, as <see cref="Workbench.Panel.Hints"/>.</summary>
+    public virtual IReadOnlyList<(string Keys, string Does)> Hints => [];
+    public virtual void Dispose() { }
+}

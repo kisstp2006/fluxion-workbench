@@ -34,6 +34,11 @@ public abstract class FieldView
 
     /// <summary>It takes a whole line under the name, as a list does.</summary>
     public virtual bool IsTall => false;
+
+    /// <summary>It can be drawn as small as an icon at the end of the line of another field, as the picture that a number is multiplied with
+    /// (<see cref="Core.Assets.MultipliesAttribute"/>). Else such a field has a line of its own.</summary>
+    public virtual bool CanBeSmall => false;
+    public virtual void DrawSmall(PanelUi ui, string id, FieldRow row) => Draw(ui, id, row);
 }
 
 /// <summary>On an <see cref="IStandIn"/>: the field that it tells of, by its component and the keys of the row.</summary>
@@ -51,14 +56,17 @@ public interface IStandIn
     string? Of(FieldRow row);
 }
 
-/// <summary>A document of fields that rows show and change: a scene, or the settings files are imported by. What a field is of goes by
+/// <summary>What has the fields that rows show and change: a scene, the settings files are imported by, materials. What a field is of goes by
 /// a UUID: a thing of the scene, an asset.</summary>
-public interface IFieldOwner : IDocument
+public interface IFieldOwner
 {
+    /// <summary>What tells it from others: the file of a document.</summary>
+    string Path { get; }
+
     /// <summary>The scene its fields are of, in which things are pointed at and dropped from; null for what is of no scene.</summary>
     ISceneDocument? Scene => this as ISceneDocument;
 
-    /// <summary>What this document itself says at a path such as <c>SpotLight3D/intensity</c>; null where it says nothing.</summary>
+    /// <summary>What it says itself at a path such as <c>SpotLight3D/intensity</c>; null where it says nothing.</summary>
     string? Json(Guid key, string path);
 
     /// <summary>What counts where it says nothing and before the code's own value: that of the file an instance is made from, or of the
@@ -118,11 +126,29 @@ public interface IFieldLines
 {
     void Draw(PanelUi ui, FieldRow row, FieldLine line = default);
 
+    /// <summary>The rows as they stand under each other: those that the code puts together by <c>[Category]</c> are one group, after those that are in none,
+    /// and a picture stands in the line of what it is multiplied with. For whoever draws the groups another way than <see cref="DrawAll"/>.</summary>
+    IReadOnlyList<FieldGroup> GroupsOf(IReadOnlyList<FieldRow> rows);
+
+    /// <summary>Draws rows one under the other, each group under its name, which folds it.</summary>
+    void DrawAll(PanelUi ui, IReadOnlyList<FieldRow> rows, int depth = 0)
+    {
+        foreach (var group in GroupsOf(rows)) DrawGroup(ui, group, depth);
+    }
+
+    void DrawGroup(PanelUi ui, FieldGroup group, int depth = 0);
+
     /// <summary>Gives a line that was drawn otherwise, by <see cref="PanelUi.Field"/>, what each has: to be called right behind it.</summary>
     /// <param name="line">What the line was called in its panel.</param>
     /// <param name="title">What the field is called in the names of steps; by its own title where it is left out.</param>
     void Offer(PanelUi ui, FieldRow row, string line, string? title = null);
 }
+
+/// <summary>Fields that stand together.</summary>
+/// <param name="Key">What the code calls it; empty for those that are in no group.</param>
+/// <param name="Title">The same in the person's language.</param>
+/// <param name="Lines">Each row, and the one that stands small at the end of its line.</param>
+public sealed record FieldGroup(string Key, string Title, IReadOnlyList<(FieldRow Row, FieldRow? Beside)> Lines);
 
 /// <summary>What is otherwise in one line of a field.</summary>
 /// <param name="Title">What it is called, where its own title does not say it.</param>
@@ -132,6 +158,8 @@ public readonly record struct FieldLine(string? Title = null, int Depth = 0, Act
 {
     /// <summary>The name stands above the value, as a long one does.</summary>
     public bool IsAbove { get; init; }
+    /// <summary>A field that stands small at the end of the line (<see cref="FieldView.CanBeSmall"/>).</summary>
+    public FieldRow? Beside { get; init; }
 }
 
 /// <summary>On a <see cref="PartView"/>: draws a whole component or script in place of its plain rows.</summary>
@@ -254,6 +282,26 @@ public sealed class FieldRow
     /// <summary>What a shown number is times the kept one: an angle is kept in radians and shown in degrees, and so is how fast one turns. A cone is
     /// kept from its middle to its edge and shown from edge to edge, as it is seen.</summary>
     public double Shown => Unit is "°" or "°/s" ? HalfTurn / Math.PI * (Field.Hints.GetValueOrDefault("handle") == "Cone" ? 2 : 1) : 1;
+
+    /// <summary>What the code puts it under, by .NET's <c>[Category]</c>; empty where it says none.</summary>
+    public string Category => Field.Hints.GetValueOrDefault("category") ?? "";
+
+    /// <summary>Whether it means something as the others are now (<see cref="Core.Scripting.UsedWhenAttribute"/>, <see cref="Core.Scripting.UsedBesideAttribute"/>):
+    /// one that does nothing is not shown.</summary>
+    /// <param name="others">The rows of what it is a field of.</param>
+    public bool IsUsed(IReadOnlyList<FieldRow> others)
+    {
+        if (Field.Hints.TryGetValue("usedBeside", out var beside) && Scene is { } scene && Entities.Any(entity => scene.ValueOf(entity, beside) is null)) return false;
+        if (!Field.Hints.TryGetValue("usedWhen.field", out var member) || others.FirstOrDefault(other => other.Field.Member == member) is not { Value.IsMixed: false } deciding) return true;
+        var value = deciding.Value.Json?.Trim('"').Replace("_", "");
+        return Field.Hints["usedWhen.values"].Split(',').Contains(value, StringComparer.OrdinalIgnoreCase);
+    }
+
+    /// <summary>The asset alone, where a file may say one more thing of it, as from which channel of a picture a number is read; else the row itself.</summary>
+    public FieldRow AssetAlone => (_split ??= AssetAndMore.Of(this)).Asset;
+    /// <summary>That one more thing (<see cref="Core.Assets.SavedWithAttribute"/>); null where there is none.</summary>
+    public FieldRow? SaidWithAsset => (_split ??= AssetAndMore.Of(this)).More;
+    private (FieldRow Asset, FieldRow? More)? _split;
 
     /// <summary>The rows of a group's own fields.</summary>
     public IReadOnlyList<FieldRow> Inner() => [.. Field.Fields.Select(field => new FieldRow(Owner, Entities, PathOf(Field.Key), field, this, _unlike))];
