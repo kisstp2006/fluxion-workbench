@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 using Fluxion.Plugins.Kernel;
+using Fluxion.Workbench;
 using Fluxion.Plugins.Scripting;
 using Fluxion.SceneText;
 using Fluxion.Workbench.Interface;
@@ -38,8 +39,25 @@ public interface IFileValues
     /// <summary>The steps and the unsaved values of a file. It is among the open documents from its first change on.</summary>
     IDocument DocumentOf(Guid file);
 
+    /// <summary>Makes values that are in no file, to try something with: they are shown, changed and given to the engine as those of a file are, and nobody is asked to
+    /// save them. They are gone with what this gives, and with the project.</summary>
+    /// <param name="ending">Of the files that they are like, <c>.mat3d</c>.</param>
+    /// <param name="text">What such a file would say.</param>
+    ITriedValues Try(string ending, string text) => throw new NotSupportedException();
+
+    /// <summary>Gives the engine at once what is not saved, for whoever is about to load a file; else it is given it once a frame.</summary>
+    void ShowNow() { }
+
     /// <summary>Values are others, of these files or of what they go on from: rows are to be made again. Null where it may be all.</summary>
     event Action<IReadOnlyCollection<Guid>?>? Changed;
+}
+
+/// <summary>Values that are in no file (<see cref="IFileValues.Try"/>).</summary>
+public interface ITriedValues : IDisposable
+{
+    /// <summary>What they go by, as a file does.</summary>
+    Guid File { get; }
+    ISteps Steps { get; }
 }
 
 /// <summary>What a file goes on from.</summary>
@@ -49,11 +67,14 @@ public readonly record struct ValueBase(string Path, Guid? File);
 
 /// <summary>On an <see cref="IInnerFields"/>: tells the fields within a value that the code knows only as a list of names, as those of the shader that a
 /// material has.
-/// <code>[InnerFields("shader", "shader_values")]</code></summary>
+/// <code>[InnerFields("shader", "shader_values", NamedBy = "shader")]</code>
+/// The words of the row's tip say what it is to a file that names none.</summary>
 /// <param name="field">The key of that value.</param>
 public sealed class InnerFieldsAttribute(string id, string field) : RowAttribute(id)
 {
     public string Field { get; } = field;
+    /// <summary>The key of the field that names the file they come from. While it is empty, such a file can be chosen or made where they would stand.</summary>
+    public string? NamedBy { get; set; }
 }
 
 /// <summary>Tells the fields within a value of a file.</summary>
@@ -92,5 +113,25 @@ public abstract class FileStage : IDisposable
     public virtual double PictureWaits => double.PositiveInfinity;
     /// <summary>Goes on with a picture that has a texture of its own, while the window around it stays as it was.</summary>
     public virtual void DrawPicture() { }
+    /// <summary>What is seen is not all of it yet, as while a shader is still being compiled.</summary>
+    public virtual bool IsMakingReady => false;
+    /// <summary>It stands beside something else and has little room: its bar shows only what is needed most, and the rest behind one button.</summary>
+    public bool IsNarrow { get; set; }
     public virtual void Dispose() { }
+}
+
+/// <summary>The stages for the files that a page shows, each made when it is shown first.</summary>
+public sealed class FileStages(IEditorContext editor, IEngine? engine = null) : IDisposable
+{
+    private readonly RowObjects<FileStageAttribute, FileStage> _stages = new(editor);
+
+    /// <summary>The one for a kind of files (<see cref="AssetDescription.Kind"/>); null where nobody has one, or it was left out for its faults.</summary>
+    public FileStage? For(string kind)
+    {
+        var rows = editor.Rows<FileStageAttribute>().Where(row => row.Text("kinds")?.Split(' ').Contains(kind) == true).OrderBy(static row => row.Order).ToArray();
+        var fitting = rows.FirstOrDefault(row => row.Text("needs") is not { } needed || engine?.Application?.Plugins.IsEnabled(needed) == true) ?? rows.FirstOrDefault();
+        return fitting is not null && _stages.Of(fitting) is { } stage && !PluginCalls.IsLeftOut(stage) ? stage : null;
+    }
+
+    public void Dispose() => _stages.Dispose();
 }

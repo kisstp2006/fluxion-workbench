@@ -176,6 +176,8 @@ public interface IAssets
     /// <see cref="Database"/> has it look through the whole project, for which the window's thread is not to wait.</summary>
     Task Known => Task.CompletedTask;
     IReadOnlyList<AssetEntry> All { get; }
+    /// <summary>All files, also those that nobody gave an id yet, as one that was copied into the folder by hand.</summary>
+    IReadOnlyList<AssetEntry> Files => All;
     /// <summary>The files are gone through for the first time, and one that is not found may be there.</summary>
     bool IsReading => false;
     /// <summary>The icon of a file: that of its kind, but for a scene that others are made of, which has the icon of an instance; null for one of no
@@ -203,8 +205,11 @@ public interface IAssets
     /// raised when it is.</summary>
     PictureId PictureOf(AssetId id);
 
-    /// <summary>Files came, went or have other contents: which, or null where it may be all.</summary>
+    /// <summary>Files came, went or have other contents: which, or null where it may be all. It is none of them where only some without an id did.</summary>
     event Action<IReadOnlyCollection<AssetId>?>? Changed;
+
+    /// <summary>Raised before <see cref="Changed"/> for files without an id, which that cannot name: their paths from the project's folder.</summary>
+    event Action<IReadOnlyCollection<string>>? NamelessChanged { add { } remove { } }
 
     /// <summary>The engine knows by now of files that came, went or moved: their whole paths, as they were and as they are.</summary>
     event Action<IReadOnlyCollection<string>>? EngineKnows { add { } remove { } }
@@ -261,6 +266,10 @@ public interface IFiles
     /// <returns>The file, whole; null where none was made, as the person thought better of it.</returns>
     Task<string?> MakeNew(string title, string ending, Func<string, byte[]> write, string name = "") => Task.FromResult<string?>(null);
 
+    /// <summary>The same for a row of <see cref="NewFileAttribute"/>, whose text it begins with.</summary>
+    /// <param name="from">The file it is made of, for a row that is for that.</param>
+    Task<string?> MakeNew(PluginRow row, string name = "", AssetEntry? from = null) => Task.FromResult<string?>(null);
+
     /// <summary>Asks for a name that no file has yet in the folder that is shown, for one that is made with <see cref="Make"/>.</summary>
     /// <param name="name">The one that is offered, with a number behind it where it is taken. What no file can have in its name is left out of it.</param>
     /// <returns>Where the file is to be, whole; null where the person thought better of it.</returns>
@@ -295,6 +304,13 @@ public sealed class NewFileAttribute(string id, string file) : RowAttribute(id)
     public string? Ending { get; set; }
     /// <summary>What it makes is a script of the file's name in the game's own namespace: it is offered too where scripts are put on things.</summary>
     public bool MakesScript { get; set; }
+    /// <summary>The id of the <see cref="Workbench.MenuAttribute"/> it stands in; the menu of the files itself where it is left out.</summary>
+    public string? Menu { get; set; }
+    /// <summary>The engine's plugin that reads such files: the kind is not offered in a project that has it not.</summary>
+    public string? Needs { get; set; }
+    /// <summary>The endings of the files that such a one is made of, with a space between each, as a material of a shader: <c>{{Asset}}</c> in the text is then
+    /// that file's id, and it is offered for such a file alone, and where one is dropped that has no place there itself.</summary>
+    public string? From { get; set; }
 }
 
 /// <summary>Makes files from the texts that rows of <see cref="NewFileAttribute"/> name.</summary>
@@ -341,12 +357,18 @@ public static partial class NewFiles
 
     /// <summary>Writes a new file.</summary>
     /// <param name="text">The file of the row's text, as <see cref="RowFiles.PathOf"/> gives it.</param>
+    /// <param name="from">The file it is made of, for a row that is for that.</param>
     /// <exception cref="IOException">There is one already, which stays as it is, or it cannot be written.</exception>
-    public static void Write(string text, string path, string name, string projectFolder)
-    {
-        var filled = File.ReadAllText(text).Replace("{{Name}}", name).Replace("{{Namespace}}", NamespaceOf(projectFolder));
-        Fluxion.SceneText.SceneSaver.SaveNew(System.Text.Encoding.UTF8.GetBytes(filled), path);
-    }
+    public static void Write(string text, string path, string name, string projectFolder, AssetId from = default) =>
+        Fluxion.SceneText.SceneSaver.SaveNew(System.Text.Encoding.UTF8.GetBytes(TextOf(text, name, projectFolder, from.ToString())), path);
+
+    /// <summary>What a new file would say.</summary>
+    /// <param name="from">What the file it is made of is named by.</param>
+    public static string TextOf(string text, string name, string projectFolder, string from) =>
+        File.ReadAllText(text).Replace("{{Name}}", name).Replace("{{Namespace}}", NamespaceOf(projectFolder)).Replace("{{Asset}}", from);
+
+    /// <summary>Whether a row makes a file of such a one, as a material of a shader.</summary>
+    public static bool IsOf(PluginRow row, string path) => row.Text("from")?.Split(' ').Any(ending => path.EndsWith(ending, StringComparison.OrdinalIgnoreCase)) == true;
 }
 
 /// <summary>On any class of the plugin, or on a card: a kind of asset.</summary>
@@ -363,17 +385,27 @@ public sealed class AssetKindAttribute(string id, string endings) : RowAttribute
     public string? Mark { get; set; }
     /// <summary>The engine's plugin that reads such files: a scene that is made of one does nothing without it.</summary>
     public string? Needs { get; set; }
+    /// <summary>The kind that it is listed with, by its own name, as the materials of flat things are with all others.</summary>
+    public string? Under { get; set; }
 }
 
-/// <summary>On a class that is an <see cref="IThumbnail"/>: makes the small pictures of a kind of asset.</summary>
+/// <summary>On a class that is an <see cref="IThumbnail"/>: makes the small pictures of a kind of asset.
+/// <code>[Thumbnail("material", Endings = ".mat3d .mtlx", IsDrawn = true)]</code></summary>
 public sealed class ThumbnailAttribute(string assetKind) : RowAttribute("")
 {
     public string AssetKind { get; } = assetKind;
+    /// <summary>The endings of the files that it makes them of, with a space between each; all of the kind where it is left out.</summary>
+    public string? Endings { get; set; }
+    /// <summary>They are drawn with the graphics card, over some of the window's frames and one after the other. Until one is there the file has the picture of
+    /// another maker, where there is one that is not drawn, so that something is seen at once.</summary>
+    public bool IsDrawn { get; set; }
 }
 
 public interface IThumbnail
 {
-    /// <summary>Its picture as pixels, red, green, blue and alpha with a byte each; not called on the window's thread.</summary>
+    /// <summary>Its picture as pixels, red, green, blue and alpha with a byte each. It is not called on the window's thread, but for one that is
+    /// <see cref="ThumbnailAttribute.IsDrawn"/>, which has to wait between its steps, so that the window goes on.</summary>
+    /// <returns>Null where the file has none.</returns>
     Task<(byte[] Pixels, int Width, int Height)?> Make(AssetEntry asset, string file, int size, CancellationToken cancelled);
 }
 

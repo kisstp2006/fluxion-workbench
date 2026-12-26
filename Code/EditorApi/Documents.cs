@@ -101,6 +101,9 @@ public interface IDocuments
     Task<IDocument?> OpenFileAsync(string path, bool inFront) => OpenFileAsync(path);
     /// <summary>Whether a plugin opens files like this one here, by its name alone.</summary>
     bool Opens(string path) => false;
+    /// <summary>Opens a file here and shows a place in it, where its kind can (<see cref="IDocumentKind.ShowsPlacesIn"/>).</summary>
+    /// <returns>False where nothing here does, or the file could not be opened.</returns>
+    Task<bool> ShowAsync(TextPlace place) => Task.FromResult(false);
     /// <summary>Whether <see cref="OpenFileAsync"/> is reading this file and its document is not there yet.</summary>
     bool IsReading(string path) => false;
     /// <summary>The whole paths of what <see cref="OpenFileAsync"/> is reading and whose documents are not there yet.</summary>
@@ -177,6 +180,34 @@ public interface IDocumentKind
     Task<IDocument> OpenAsync(string path, CancellationToken stop) => Task.FromResult(Open(path));
     /// <summary>A new one that is in no file yet; null where this kind cannot be made here.</summary>
     IDocument? New() => null;
+    /// <summary>Whether a line of this file is best shown on the page that opens here, as one with a mistake: else it is shown in the person's editor for code.
+    /// The document says so further where it is an <see cref="IShowsPlaces"/>.</summary>
+    bool ShowsPlacesIn(string path) => false;
+}
+
+/// <summary>On a document whose page goes to a line of its file.</summary>
+public interface IShowsPlaces
+{
+    void Show(TextPlace place);
+}
+
+/// <summary>The steps of several as one row: what was done last is taken back first, whichever it was in. For what a person sees as one thing, as the text of a page
+/// and the values beside it.</summary>
+/// <param name="all">Gives them, each time anew.</param>
+public sealed class StepsTogether(Func<IEnumerable<ISteps>> all) : ISteps
+{
+    private ISteps? LastDone => all().Where(static steps => steps.NextUndo is not null).MaxBy(static steps => steps.UndoAt ?? default);
+    /// <summary>What was taken back last is what was done first among all that was taken back.</summary>
+    private ISteps? LastUndone => all().Where(static steps => steps.NextRedo is not null).MinBy(static steps => steps.RedoAt ?? default);
+
+    public string? NextUndo => LastDone?.NextUndo;
+    public string? NextRedo => LastUndone?.NextRedo;
+    public object? StepToUndo => LastDone?.StepToUndo;
+    public object? StepToRedo => LastUndone?.StepToRedo;
+    public DateTime? UndoAt => LastDone?.UndoAt;
+    public DateTime? RedoAt => LastUndone?.RedoAt;
+    public bool Undo() => LastDone?.Undo() == true;
+    public bool Redo() => LastUndone?.Redo() == true;
 }
 
 /// <summary>On a panel with steps of its own that are of no document, as what is done with files: with the panel in front, undo and redo go to these.</summary>

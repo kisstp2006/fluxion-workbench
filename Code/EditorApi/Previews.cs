@@ -27,6 +27,8 @@ public interface IPreviewShape
     string? Missing => null;
     /// <summary>Draws in the bar what is chosen of it, beside its button.</summary>
     void DrawChoice(PanelUi ui) { }
+    /// <summary>Whether <see cref="DrawChoice"/> draws anything.</summary>
+    bool HasChoice => false;
     /// <summary>Whether it can be made of a file that is held over the picture, as one that shows a model of the project.</summary>
     bool Takes(AssetEntry file) => false;
     /// <summary>Such a file was dropped.</summary>

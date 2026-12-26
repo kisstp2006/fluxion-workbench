@@ -12,7 +12,7 @@ namespace Fluxion.Editor.Api;
 /// written in it.</summary>
 public sealed class SceneDrops(IEditorContext editor)
 {
-    private const string Instance = "instance", Asset = "$asset", Scene = "scene";
+    private const string Instance = "instance", Asset = "$asset", Surface = "$surface", Scene = "scene";
 
     private PartLooks? _looks;
     private PartLooks Looks => _looks ??= new(editor, editor.Service<Workbench.Shell>().Words);
@@ -20,8 +20,8 @@ public sealed class SceneDrops(IEditorContext editor)
     /// <param name="look">The id of a view's look; null where it is no question of that, and the first row for the kind counts.</param>
     public PluginRow? RowFor(AssetEntry asset, string? look) => RowsFor(asset, look).FirstOrDefault();
 
-    private IEnumerable<PluginRow> RowsFor(AssetEntry asset, string? look) => editor.Rows<DroppedAsAttribute>().Where(row => row.Text("asset") == asset.Kind
-        && (look is null || row.Text("looks") is not { } looks || looks.Split(' ').Contains(look)) && FieldHints.HasEnding(asset.Path, row.Text("endings")));
+    private IEnumerable<PluginRow> RowsFor(AssetEntry asset, string? look, bool onSurface = false) => editor.Rows<DroppedAsAttribute>().Where(row => row.Text("asset") == asset.Kind
+        && row.Yes("onSurface") == onSurface && (look is null || row.Text("looks") is not { } looks || looks.Split(' ').Contains(look)) && FieldHints.HasEnding(asset.Path, row.Text("endings")));
 
     /// <summary>The scripts and components of the game that are written in a file of code.</summary>
     public IReadOnlyList<PartDescription> PartsIn(AssetEntry asset)
@@ -34,6 +34,12 @@ public sealed class SceneDrops(IEditorContext editor)
     /// <summary>Whether a file can be dropped on a scene.</summary>
     public bool Takes(AssetEntry asset, string? look) => RowFor(asset, look) is not null || PartsIn(asset).Count > 0;
 
+    /// <summary>Whether a thing can be given a file by a row, as a material by what has a shape.</summary>
+    public bool CanHave(ISceneDocument scene, Guid thing, AssetEntry asset, string? look) => RowsFor(asset, look).Any(row => row.Text("on") is not null && IsFor(row, scene, thing));
+
+    /// <summary>Whether a file can be given to one surface of a thing.</summary>
+    public bool GoesOnSurfaces(AssetEntry asset, string? look) => RowsFor(asset, look, onSurface: true).Any();
+
     /// <summary>Whether a file goes onto a thing that is there, rather than becoming one of its own: a material, or a script.</summary>
     public bool IsGiven(AssetEntry asset, string? look) => RowFor(asset, look) is { } row ? row.Text("on") is not null : PartsIn(asset).Count > 0;
 
@@ -43,7 +49,8 @@ public sealed class SceneDrops(IEditorContext editor)
     /// <summary>What a file becomes: the components of a new thing, or null where it becomes none.</summary>
     public JsonObject? MadeOf(AssetEntry asset, string? look) => RowFor(asset, look) is { } row ? MadeBy(row, asset) : null;
 
-    private static JsonObject? MadeBy(PluginRow row, AssetEntry asset) => row.Text("json") is { } json ? JsonNode.Parse(json.Replace(Asset, asset.Id.ToString()))!.AsObject() : null;
+    private static JsonObject? MadeBy(PluginRow row, AssetEntry asset, string? surface = null) =>
+        row.Text("json") is { } json ? JsonNode.Parse(json.Replace(Asset, asset.Id.ToString()).Replace($"\"{Surface}\"", SceneJson.Text(surface ?? "")))!.AsObject() : null;
 
     /// <summary>Whether a row is for what a thing has, or for no thing that is there at all.</summary>
     private static bool IsFor(PluginRow row, ISceneDocument scene, Guid thing) => row.Text("on") is not { } needed || needed.Split(' ').Any(part => scene.ValueOf(thing, part) is not null);
@@ -129,8 +136,9 @@ public sealed class SceneDrops(IEditorContext editor)
     }
 
     /// <summary>Gives a thing what a file stands for, with whatever else that needs.</summary>
+    /// <param name="surface">The one surface of it that is given it, where there is a row for that; all of it where it is left out.</param>
     /// <returns>False where the thing cannot have it, as a material without a mesh, and nothing was done.</returns>
-    public bool Give(ISceneEdit edit, ISceneDocument scene, Guid thing, AssetEntry asset, string? look)
+    public bool Give(ISceneEdit edit, ISceneDocument scene, Guid thing, AssetEntry asset, string? look, string? surface = null)
     {
         if (RowFor(asset, look) is null)
         {
@@ -138,13 +146,30 @@ public sealed class SceneDrops(IEditorContext editor)
             foreach (var part in parts) Add(edit, scene, thing, part.Name, part.IsScript);
             return parts.Count > 0;
         }
-        if (RowsFor(asset, look).FirstOrDefault(row => IsFor(row, scene, thing)) is not { } fitting || MadeBy(fitting, asset) is not { } given || given.ContainsKey(Instance)) return false;
+        var rows = surface is null ? RowsFor(asset, look) : RowsFor(asset, look, onSurface: true).Concat(RowsFor(asset, look));
+        if (rows.FirstOrDefault(row => IsFor(row, scene, thing)) is not { } fitting || MadeBy(fitting, asset, surface) is not { } given || given.ContainsKey(Instance)) return false;
         foreach (var (part, fields) in given)
         {
             if (scene.ValueOf(thing, part) is null) Add(edit, scene, thing, part, isScript: false, SceneJson.Of(fields));
-            else foreach (var (field, value) in fields!.AsObject()) edit.Set(thing, $"{part}/{field}", SceneJson.Of(value));
+            else foreach (var (field, value) in fields!.AsObject())
+            {
+                var path = $"{part}/{field}";
+                edit.Set(thing, path, SceneJson.Of(value is JsonArray more && scene.ValueOf(thing, path) is { } there && JsonNode.Parse(there) is JsonArray list ? Joined(list, more) : value));
+            }
         }
         return true;
+    }
+
+    /// <summary>A list with more in it. What is for the same thing as one that is there, by the first of its values, changes that one.</summary>
+    private static JsonArray Joined(JsonArray list, JsonArray more)
+    {
+        foreach (var item in more.OfType<JsonObject>())
+        {
+            var (key, its) = item.First();
+            if (list.OfType<JsonObject>().FirstOrDefault(other => JsonNode.DeepEquals(other[key], its)) is not { } same) list.Add(item.DeepClone());
+            else foreach (var (name, value) in item) same[name] = value?.DeepClone();
+        }
+        return list;
     }
 
     /// <summary>The look by which it is decided what a file becomes in a scene that is not dropped into a view: that of its view, or the one it has

@@ -300,6 +300,9 @@ public sealed class FieldRow
         return Field.Hints["usedWhen.values"].Split(',').Contains(value, StringComparer.OrdinalIgnoreCase);
     }
 
+    /// <summary>Those rows that mean something as the others are.</summary>
+    public static IReadOnlyList<FieldRow> UsedOf(IReadOnlyList<FieldRow> rows) => rows.All(row => row.IsUsed(rows)) ? rows : [.. rows.Where(row => row.IsUsed(rows))];
+
     /// <summary>The asset alone, where a file may say one more thing of it, as from which channel of a picture a number is read; else the row itself.</summary>
     public FieldRow AssetAlone => (_split ??= AssetAndMore.Of(this)).Asset;
     /// <summary>That one more thing (<see cref="Core.Assets.SavedWithAttribute"/>); null where there is none.</summary>

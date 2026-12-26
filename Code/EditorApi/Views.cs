@@ -105,7 +105,11 @@ public interface IViews
 /// <param name="Entity">The very thing, which may be deep in an instance.</param>
 /// <param name="At">Where in the world it was met.</param>
 /// <param name="Distance">From the camera; 0 in a flat look.</param>
-public readonly record struct ViewHit(Guid Entity, Vector3 At, float Distance);
+public readonly record struct ViewHit(Guid Entity, Vector3 At, float Distance)
+{
+    /// <summary>What the surface that was met is called, where the thing has several that can be given something of their own; null else.</summary>
+    public string? Surface { get; init; }
+}
 
 /// <summary>A line through the world that a point of the view stands for.</summary>
 public readonly record struct ViewRay(Vector3 From, Vector3 Along);
@@ -362,6 +366,9 @@ public sealed class DroppedAsAttribute(string id, string asset, string json) : R
     /// <summary>It is dropped on a thing that has this component, or one of several with a space between each, as a material on what has a shape: the
     /// thing is given what <see cref="Json"/> has, and no new one is made. Of several rows for one kind of file the first counts that is for the thing.</summary>
     public string? On { get; set; }
+    /// <summary>It is given to the one surface that it is dropped on, which <c>$surface</c> stands for: the person has Alt held for that. A list in
+    /// <see cref="Json"/> is put to the one that is there, and what is in it for the same thing takes that one's place.</summary>
+    public bool OnSurface { get; set; }
 }
 
 /// <summary>What a panel hands to be dragged where it becomes a new thing of the scene though no file is one, as a frame cut out of a

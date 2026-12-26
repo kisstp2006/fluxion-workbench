@@ -7,8 +7,12 @@ namespace Fluxion.Editor.Api;
 /// <summary>The person's own editor for code and other text, which they choose in the settings. Service.</summary>
 public interface ICodeEditor
 {
-    /// <summary>Shows a file at a line. Where there is no such editor the system opens it, and what fails is told.</summary>
+    /// <summary>Shows a file at a line: on its page here where it has one that can (<see cref="IDocumentKind.ShowsPlacesIn"/>), else in the person's editor for
+    /// code. Where there is no such editor the system opens it, and what fails is told.</summary>
     void Open(TextPlace place);
+
+    /// <summary>The same always in the person's own editor, for a button that says so.</summary>
+    void OpenOutside(TextPlace place) => Open(place);
 
     /// <summary>Opens all of the project's code there, as its solution.</summary>
     void OpenSolution() { }
