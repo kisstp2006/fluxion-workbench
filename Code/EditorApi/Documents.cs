@@ -233,6 +233,10 @@ public interface ISceneDocument : IFieldOwner
     Task<IDisposable?> ReadAheadAsync(string things) => Task.FromResult<IDisposable?>(null);
     IFieldEdit IFieldOwner.Edit(string name) => Edit(name);
 
+    /// <summary>Has the last step of this scene and the last one of another be one, as where something was taken out of the one and written into the other:
+    /// whoever takes back either of them, or does it again, does it with both, or is told what has to be taken back in the other scene first.</summary>
+    void JoinLastStep(ISceneDocument other) { }
+
     /// <summary>What this scene says at a path of one of its things, or of one inside an instance.</summary>
     string? IFieldOwner.Json(Guid entity, string path) => File.Find(entity)?.Json(path);
     IReadOnlyList<UnsavedFile> IDocument.Unsaved => IsChanged ? [new(Path, File.ToBytes())] : [];
@@ -312,11 +316,36 @@ public interface ISceneEdit : IFieldEdit
     /// <summary>Has an instance, or a thing inside one, be as its own file says again: a field, a component or a script that was changed, added or taken
     /// off, or with no path all of the thing. One that was taken out comes back. Where an instance stands and what it is called stays.</summary>
     void PutBack(Guid thing, string path = "") => throw new NotSupportedException();
+
+    /// <summary>Takes a thing with all that hangs from it out into a file of its own, and has an instance of that file stand in its place, with the UUID
+    /// the thing had. In the file all keep theirs, and what the scene says of them follows to what they are called in the instance. Where one of them names
+    /// something else of the scene, the file has nothing, and that is what differs in this instance. Of an instance it makes a variant.</summary>
+    /// <param name="source">What the scene names the file by, <c>uid://…</c>. It has to be there with this text when the edit ends.</param>
+    /// <param name="staysHere">Paths of what the thing has for where it stands (<see cref="PlaceParts.Standing"/>): the scene keeps that.</param>
+    /// <returns>The text of the file; nothing for what is no thing of the scene itself.</returns>
+    byte[] IntoFile(Guid thing, string source, IReadOnlyList<string> staysHere) => throw new NotSupportedException();
+
+    /// <summary>Has instances be things of the scene, with the UUIDs their parts have here and all that differs in them. They follow their file no longer.
+    /// One whose file, or that of its first thing, cannot be read stays an instance, as nobody knows what it is made of.</summary>
+    /// <param name="all">The instances inside of them too, which stay instances else.</param>
+    /// <returns>Those that stay for that reason.</returns>
+    IReadOnlyList<Guid> Unpack(IReadOnlyCollection<Guid> instances, bool all = false) => throw new NotSupportedException();
+
+    /// <summary>Has instances be ones of another file. What differs in them stays with the part that is the same there, or else has the same names above it. One
+    /// for which the other file has no part is kept, and is among the problems; a value of a component that the other part has not goes.</summary>
+    /// <param name="source">As the scene names files: <c>uid://…</c>.</param>
+    Swapped Swap(IReadOnlyCollection<Guid> instances, string source) => throw new NotSupportedException();
+
     /// <returns>Null when nothing was changed, or when the edit was refused, as one that would have a scene stand in itself: then nothing of it is
     /// done, <see cref="Add"/> gives nothing, and the person was told why.</returns>
     new SceneStep? Commit();
     void IFieldEdit.Commit() => Commit();
 }
+
+/// <summary>What became of what instances had, as they were made ones of another file.</summary>
+/// <param name="Rehung">Things of the scene that hung from a part the other file has not. They hang from the instance itself now.</param>
+/// <param name="Gone">What differed and has nothing to stand on any more, with the names that lead to it in its instance.</param>
+public readonly record struct Swapped(IReadOnlyList<Guid> Rehung, IReadOnlyList<string> Gone);
 
 /// <summary>A component or a script of a thing.</summary>
 /// <param name="Path">Where it is: <c>SpotLight3D</c>, <c>scripts/0</c>. A script of an instance and of what is inside one goes by its type and by

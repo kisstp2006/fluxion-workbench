@@ -99,6 +99,9 @@ public static class SceneTools
     /// <summary>The icon it has instead of that of its parts, by its name.</summary>
     public const string Icon = "icon";
 
+    /// <summary>What has a part of a scene come and go. Only the scene that has an instance says it of the instance, and never its file.</summary>
+    public const string Layer = "SceneLayer";
+
     /// <summary>Whether a thing is locked itself.</summary>
     public static bool IsLocked(this ISceneDocument scene, Guid thing) => scene.ValueOf(thing, Locked) == "true";
 

@@ -2,6 +2,7 @@
 using System.Numerics;
 using System.Text.Json.Nodes;
 using Fluxion.Plugins.Kernel;
+using Fluxion.SceneText;
 using Fluxion.Workbench;
 
 namespace Fluxion.Editor.Api;
@@ -32,6 +33,12 @@ public interface IPlacePart
     /// <summary>Writes a place into the component of a thing that is about to be added.</summary>
     /// <param name="place">In the space of what it will hang from.</param>
     void Put(JsonObject part, Vector3 place);
+
+    /// <summary>The fields that say where a thing stands and which way it looks, and not how large it is: each scene that has a prefab says these itself.</summary>
+    IReadOnlyList<string> Standing { get; }
+
+    /// <summary>The point of the world at which something is best put that is to hold things which are at these places.</summary>
+    Vector3 Among(IReadOnlyList<object> places);
 }
 
 /// <summary>Where a thing is, for each kind of place it has.</summary>
@@ -67,6 +74,26 @@ public sealed class PlaceParts
     {
         foreach (var (part, place) in was.Places ?? [])
             _all().First(each => each.Part == part).By.Keep(scene, edit, thing, place, (holder.Places ?? []).FirstOrDefault(each => each.Part == part).Place);
+    }
+
+    /// <summary>The paths of what a thing has for where it stands and which way it looks.</summary>
+    public IReadOnlyList<string> Standing(SceneEntity thing) =>
+        [.. _all().Where(each => thing.Json(each.Part) is not null).SelectMany(each => each.By.Standing.Select(field => $"{each.Part}/{field}"))];
+
+    /// <summary>The components of a thing that is to hold others and stands among them: one for each kind of place that they have.</summary>
+    /// <param name="holder">What it will hang from.</param>
+    public JsonObject Among(ISceneDocument scene, IReadOnlyList<Guid> things, Guid? holder)
+    {
+        var parts = new JsonObject();
+        foreach (var (part, by) in _all())
+        {
+            object[] places = [.. things.Select(thing => by.Of(scene, thing)).OfType<object>()];
+            if (places.Length == 0) continue;
+            var (written, point) = (new JsonObject(), by.Among(places));
+            by.Put(written, holder is { } above ? by.Below(scene, above, point) : point);
+            parts[part] = written;
+        }
+        return parts;
     }
 
     /// <summary>Has a thing that is about to be added stand at a point of the world.</summary>
