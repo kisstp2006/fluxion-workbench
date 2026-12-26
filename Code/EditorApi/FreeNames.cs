@@ -60,6 +60,10 @@ public static class FreeNames
         return numbered.With(number);
     }
 
+    /// <summary>Whether something is only called as another, with a number behind it at most: "Star 5" is of "Star".</summary>
+    public static bool IsOf(string name, string other) =>
+        name.StartsWith(other, StringComparison.Ordinal) && name.AsSpan(other.Length).TrimStart(' ') is var rest && rest.TrimEnd("0123456789").IsEmpty && (rest.Length > 0 || name.Length == other.Length);
+
     /// <summary>The path itself where nothing lies there, else with the next number behind the name. What belongs beside a file, as its id, counts
     /// too: what is new would be taken for the file that is gone.</summary>
     /// <param name="isHeld">Whether something that is not on the disk yet has a path.</param>
@@ -93,7 +97,7 @@ public static class FreeNames
             if (file.Find(entity) is not { Name: { Length: > 0 } name } text) continue;
             var parent = text.Parent ?? Guid.Empty;
             if (!taken.TryGetValue(parent, out var beside))
-                taken[parent] = beside = NamesUnder((children ??= file.Entities.ToLookup(each => each.Parent ?? Guid.Empty))[parent].Select(static each => each.Name).Concat(PartsUnder(scene, parent)));
+                taken[parent] = beside = NamesUnder((children ??= file.Entities.ToLookup(each => each.Parent ?? Guid.Empty))[parent].Select(each => each.Instance is null ? each.Name : scene.NameOf(each.Key)).Concat(PartsUnder(scene, parent)));
             if (beside.GetValueOrDefault(name) < 2) continue;
             var numbered = Numbered.Of(name);
             var behind = (parent, numbered.Stem, numbered.Digits);
