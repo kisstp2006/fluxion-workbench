@@ -15,6 +15,7 @@ public sealed record TextHome(string OwnFolder)
         Versions = new(project.OwnFolder, shell.Settings);
         AskOfOther = (name, isSaving) => ChangedOutside.Ask(shell, name, isSaving);
         OthersStep = shell.Words["fluxion.shell.changed-outside.step"];
+        Refused = fault => shell.Notify(fault.In(shell.Words), Workbench.NoticeKind.Warning);
         CannotRead = (name, why) => shell.Notify(shell.Words.Say("fluxion.shell.changed-outside.not-read", ("name", name), ("why", why)), Workbench.NoticeKind.Fault);
     }
 
@@ -29,6 +30,8 @@ public sealed record TextHome(string OwnFolder)
     public string OthersStep { get; init; } = "The file was changed";
     /// <summary>Says that what another program wrote cannot be read, and why, by the name of its document.</summary>
     public Action<string, string> CannotRead { get; init; } = static (_, _) => { };
+    /// <summary>Says why a step that was done in several documents at once cannot be taken back, or done again, from one of them.</summary>
+    public Action<JoinedFault> Refused { get; init; } = static _ => { };
     /// <summary>What was not saved is kept so long after the last change.</summary>
     public TimeSpan KeepsAfter { get; init; } = TimeSpan.FromSeconds(1);
 }
@@ -53,7 +56,7 @@ public sealed class TextDraft<TText>(Func<Guid, TText?> before) where TText : cl
 /// document.Change("Rename the animation", draft => draft[Own] = draft[Own]!.With("animations/0/name", "\"run\""));
 /// </code></summary>
 /// <typeparam name="TText">A text that never changes itself, as <see cref="JsonText"/>.</typeparam>
-public abstract class TextDocument<TText> : IDocument, IGoesBack, IDisposable where TText : class
+public abstract partial class TextDocument<TText> : IDocument, IGoesBack, IDisposable where TText : class
 {
     /// <summary>The document's own file. Any other part has an id of its own, as that of the picture whose settings it is.</summary>
     public static readonly Guid Own = Guid.Empty;
@@ -67,7 +70,13 @@ public abstract class TextDocument<TText> : IDocument, IGoesBack, IDisposable wh
     /// <param name="IsUndecided">Somebody else wrote what is <paramref name="Saved"/>, and the person did not say yet which of the two stays.</param>
     private readonly record struct Part(TText? Saved, TText? Now, bool IsAway = false, bool IsUndecided = false);
     private readonly record struct Side(Guid Part, TText? Before, TText? Now);
-    private sealed record Step(string Name, IReadOnlyList<Side> Sides);
+    private sealed class Step(string name, IReadOnlyList<Side> sides)
+    {
+        public string Name { get; } = name;
+        public IReadOnlyList<Side> Sides { get; } = sides;
+        /// <summary>What was done in other documents with it; null for a step of this one alone.</summary>
+        public JoinedStep? Joined { get; set; }
+    }
 
     private readonly Dictionary<Guid, Part> _parts = [];
     private readonly List<Step> _done = [], _undone = [];
@@ -245,8 +254,10 @@ public abstract class TextDocument<TText> : IDocument, IGoesBack, IDisposable wh
         DropOldest();
     }
 
-    public bool Undo() => Move(_done, _undone, -1, side => (side.Before, side.Now));
-    public bool Redo() => Move(_undone, _done, 1, side => (side.Now, side.Before));
+    public bool Undo() => Turn(isForth: false);
+    public bool Redo() => Turn(isForth: true);
+
+    private bool TurnAlone(bool isForth) => isForth ? Move(_undone, _done, 1, side => (side.Now, side.Before)) : Move(_done, _undone, -1, side => (side.Before, side.Now));
 
     private bool Move(List<Step> from, List<Step> to, int way, Func<Side, (TText? Wanted, TText? Is)> of)
     {
@@ -279,7 +290,12 @@ public abstract class TextDocument<TText> : IDocument, IGoesBack, IDisposable wh
 
     /// <summary>Writes each file that is another here, and takes away those that say nothing any more. Where another program changed one of them since,
     /// and both changes cannot be in it, nothing is written: the person is asked first.</summary>
-    public void Save() => Save(isSaveOver: false);
+    public void Save()
+    {
+        TextDocument<TText>[] together = [.. JoinedSinceSaved()];
+        Save(isSaveOver: false);
+        foreach (var other in together) other.Save(isSaveOver: false);
+    }
 
     public void SaveBeside()
     {
@@ -351,7 +367,8 @@ public abstract class TextDocument<TText> : IDocument, IGoesBack, IDisposable wh
             if (FileOf(part) is not { } file) continue;
             var (saved, now, _, _) = PartNow(part);
             var disk = File.Exists(file) ? File.ReadAllBytes(file) : null;
-            if (Merges(part) && !IsText(disk, saved) && TryRead(part, disk, file, out var other)) now = Merge(other, saved, now, file);
+            // Where the document's own file is gone, all of it is written again and not only what was changed.
+            if (Merges(part) && !(part == Own && disk is null) && !IsText(disk, saved) && TryRead(part, disk, file, out var other)) now = Merge(other, saved, now, file);
             if (now is null) Home.Versions.Delete(file);
             else if (!IsText(disk, now))
             {
@@ -395,7 +412,7 @@ public abstract class TextDocument<TText> : IDocument, IGoesBack, IDisposable wh
             byte[]? disk;
             try { disk = FileOf(part) is { } file && File.Exists(file) ? File.ReadAllBytes(file) : null; }
             catch (Exception held) when (held is IOException or UnauthorizedAccessException) { continue; }
-            var isAway = disk is null && !Merges(part) && known.Saved is not null;
+            var isAway = disk is null && (part == Own || !Merges(part)) && known.Saved is not null;
             if (isAway || IsText(disk, known.Saved))
             {
                 if (isAway == known.IsAway) continue;

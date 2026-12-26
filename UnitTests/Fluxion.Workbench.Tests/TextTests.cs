@@ -19,7 +19,9 @@ static class TextTests
         public bool IsBesideGone { get; set; }
         protected override string? FileOf(Guid part) => part == Own ? Path : IsBesideGone ? null : BesideFile;
         protected override Guid? PartOf(string file) => file == Path ? Own : file == BesideFile ? TextTests.Beside : null;
-        protected override bool Merges(Guid part) => part != Own;
+        /// <summary>What somebody else changes in its own file is taken beside what was changed here.</summary>
+        public bool MergesAll { get; init; }
+        protected override bool Merges(Guid part) => MergesAll || part != Own;
         public void New(string text) => Take(Own, JsonText.Read(Encoding.UTF8.GetBytes(text), "new"), isSaved: false);
         public string? this[Guid part] => TextOf(part)?.ToString();
         public bool Give(string path, string? json, string? goesOnWith = null, Guid part = default, string? step = null) =>
@@ -40,6 +42,9 @@ static class TextTests
         Check.InFolder(Names);
         Check.InFolder(Steps);
         Check.InFolder(Drags);
+        Check.InFolder(Joined);
+        Check.InFolder(SavedTogether);
+        Check.InFolder(OwnGone);
         Check.InFolder(Versions);
         Check.InFolder(Followed);
         Check.InFolder(Kept);
@@ -105,6 +110,102 @@ static class TextTests
         paper.Give("speed", "9", "drag");
         paper.Give("speed", "8", "drag");
         Check.True(paper.Done.Count == 0 && !paper.IsChanged, "one that came back leaves none");
+    }
+
+    /// <summary>What was done in several documents at once is taken back in all of them, from whichever.</summary>
+    private static void Joined(string folder)
+    {
+        var refused = new List<JoinedFault>();
+        Paper Named(string name)
+        {
+            var own = Path.Combine(folder, name);
+            Directory.CreateDirectory(own);
+            File.WriteAllText(Path.Combine(own, "paper.json"), First);
+            return new(own, new(own) { KeepsAfter = TimeSpan.FromMilliseconds(20), Refused = refused.Add });
+        }
+
+        Paper[] papers = [Named("one"), Named("two"), Named("three")];
+        var (one, two, three) = (papers[0], papers[1], papers[2]);
+        string Speeds() => string.Join(' ', papers.Select(paper => paper[TextDocument<JsonText>.Own]!.Contains("9") ? 9 : 8));
+        foreach (var paper in papers) paper.Give("speed", "9", step: "Faster");
+        TextDocument<JsonText>.JoinLastSteps(papers);
+        Check.True(two.Undo() && Speeds() == "8 8 8", "it is taken back in all");
+        Check.True(one.Redo() && Speeds() == "9 9 9", "and done again in all");
+
+        // One that went on since is to go back there first, and says by what.
+        three.Give("name", "\"run\"", step: "Named");
+        Check.True(!one.Undo() && Speeds() == "9 9 9" && refused is [{ First: "Named", IsForth: false }]);
+        three.Undo();
+        Check.True(one.Undo() && Speeds() == "8 8 8");
+
+        // One that did something else instead has the step no more, so that it is not done again in the others alone.
+        three.Give("name", "\"run\"");
+        Check.True(!one.Redo() && Speeds() == "8 8 8" && refused is [_, { First: null, IsForth: true }]);
+
+        // One that was closed is not asked: what it saved stays.
+        foreach (var paper in papers) paper.Give("speed", "9", step: "Faster");
+        TextDocument<JsonText>.JoinLastSteps(papers);
+        two.Dispose();
+        Check.True(one.Undo() && three[TextDocument<JsonText>.Own]!.Contains("8"));
+        Check.True(!one.Redo(), "it cannot be done again in all");
+
+        // A drag through several is one step in each as long as it goes on.
+        Paper[] both = [Named("four"), Named("five")];
+        foreach (var speed in (string[])["9", "10", "11"])
+        {
+            foreach (var paper in both) paper.Give("speed", speed, "drag");
+            TextDocument<JsonText>.JoinLastSteps(both);
+        }
+        Check.True(both.All(paper => paper.Done.Count == 1) && both[0].Undo() && both.All(paper => !paper.IsChanged));
+    }
+
+    /// <summary>What was taken out of one file and written into another is saved in both.</summary>
+    private static void SavedTogether(string folder)
+    {
+        Paper Named(string name)
+        {
+            var own = Path.Combine(folder, name);
+            Directory.CreateDirectory(own);
+            File.WriteAllText(Path.Combine(own, "paper.json"), First);
+            return new(own, new(own) { KeepsAfter = TimeSpan.FromMilliseconds(20) });
+        }
+
+        var (from, to, other) = (Named("from"), Named("to"), Named("other"));
+        from.Give("speed", null);
+        to.Give("speed", "9");
+        TextDocument<JsonText>.JoinLastSteps([from, to]);
+        other.Give("speed", "9");
+        from.Save();
+        Check.True(!from.IsChanged && !to.IsChanged && other.IsChanged, "those that were changed together, and no other");
+        // What is done in one of them later is its own.
+        to.Give("speed", "10");
+        from.Give("name", "\"run\"");
+        from.Save();
+        Check.True(!from.IsChanged && to.IsChanged);
+        // Taken back, it is one again.
+        to.Undo();
+        from.Undo();
+        Check.True(from.Undo() && from.IsChanged && to.IsChanged);
+        to.Save();
+        Check.True(!from.IsChanged && !to.IsChanged && Disk(Path.Combine(folder, "from")) == First && Disk(Path.Combine(folder, "to")) == First);
+        // What is not saved is kept, and its folder held as long.
+        other.Dispose();
+    }
+
+    /// <summary>A file that somebody took away while it is worked on is written whole again, though what others write is merged else.</summary>
+    private static void OwnGone(string folder)
+    {
+        File.WriteAllText(Path.Combine(folder, "paper.json"), First);
+        var paper = new Paper(folder, new(Path.Combine(folder, "own")) { KeepsAfter = TimeSpan.FromMilliseconds(20) }) { MergesAll = true };
+        paper.Give("speed", "9");
+        File.WriteAllText(Path.Combine(folder, "paper.json"), First.Replace("{", "{ \"more\": 1,", StringComparison.Ordinal));
+        Check.True(!paper.FollowDisk() && paper[TextDocument<JsonText>.Own]!.Contains("more") && paper[TextDocument<JsonText>.Own]!.Contains("9"), "both changes are in it");
+        File.Delete(Path.Combine(folder, "paper.json"));
+        paper.FollowDisk();
+        var whole = paper[TextDocument<JsonText>.Own]!;
+        Check.True(paper.IsChanged && whole.Contains("more") && whole.Contains("9"));
+        paper.Save();
+        Check.Same(Disk(folder), whole);
     }
 
     private static void Versions(string folder)
