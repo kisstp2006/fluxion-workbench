@@ -158,6 +158,17 @@ public sealed class PartLooks
     /// says what it is.</summary>
     public string? MarkOf(SceneText.SceneEntity thing) => thing.Parts.Where(Knows).Select(part => Of(part)).Where(look => look.Rank >= TellingRank).MaxBy(look => look.Rank)?.Icon;
 
+    /// <summary>What a value of a thing is called, with its part before it: "Point light: Range".</summary>
+    /// <param name="path">As <see cref="PartOf.Path"/> with the field behind it, or of a part alone.</param>
+    public string TitleOf(string path)
+    {
+        var script = Api.PartOf.ScriptIn(path);
+        var steps = path.Split('/');
+        var part = script is { } one ? Of(one.Type, true).Title : Knows(steps[0]) ? Of(steps[0]).Title : FieldRow.TitleOf(steps[0]);
+        var field = script is { } its ? its.Field : steps.Length > 1 ? steps[^1] : "";
+        return field.Length == 0 ? part : $"{part}: {FieldRow.TitleOf(field.Split('/')[^1])}";
+    }
+
     /// <summary>The icon of a thing: of the part that says most of what it is.</summary>
     /// <param name="thing">Null for what is inside an instance.</param>
     public string IconOf(SceneText.SceneEntity? thing) => thing is null or { Instance: not null } ? Icons.Cube

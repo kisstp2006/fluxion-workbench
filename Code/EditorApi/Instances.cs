@@ -41,6 +41,15 @@ public interface IInstances
     /// <summary>What can be done with differences, for a menu: each written into a scene that the thing comes from, or put back.</summary>
     /// <param name="named">What they are called together: a field, a part or a thing.</param>
     IReadOnlyList<MenuItem> MenuOf(ISceneDocument scene, IReadOnlyList<InstanceDifference> differences, string named);
+
+    /// <summary>Whether a prefab can be made of things of a scene.</summary>
+    bool MayMake(ISceneDocument scene, IReadOnlyList<Guid> things) => false;
+
+    /// <summary>Makes a file of things with all that hangs from them, and leaves an instance of it in their place: one step, which takes the file away again
+    /// where it is taken back. Of an instance it makes a variant.</summary>
+    /// <param name="folder">Where the file goes, from the project's folder, called as the thing is; the person is asked where it is left out.</param>
+    /// <returns>The file, whole; null where none was made, of which the person knows.</returns>
+    Task<string?> Make(ISceneDocument scene, IReadOnlyList<Guid> things, string? folder = null) => Task.FromResult<string?>(null);
 }
 
 /// <summary>What is done alike with a thing of the scene itself, with an instance and with what is inside one.</summary>

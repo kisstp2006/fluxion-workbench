@@ -39,7 +39,7 @@ public readonly record struct AssetChoice(AssetEntry? Asset);
 public interface IAssetPicker
 {
     /// <param name="title">What it is for, as the name of the field.</param>
-    /// <param name="type">Which assets fit: a field's <c>Of</c>, or a kind of files by its name, as <c>scene</c>. All where it is null.</param>
+    /// <param name="type">Which assets fit: a field's <c>Of</c>, or kinds of files by their names, as <c>scene model</c>. All where it is null.</param>
     /// <param name="now">The one the field has.</param>
     /// <param name="mayBeNone">Whether nothing can be chosen too.</param>
     /// <param name="endings">The endings of files that fit, with a comma between each (<see cref="FieldHints.AssetFilter"/>); all where it is null.</param>

@@ -342,10 +342,15 @@ public interface ISceneEdit : IFieldEdit
     void IFieldEdit.Commit() => Commit();
 }
 
+/// <summary>A value that differed in an instance and is gone.</summary>
+/// <param name="Thing">The names that lead to what had it in the instance: <c>Arm/Lamp</c>; empty for the instance itself.</param>
+/// <param name="Path">As that of an <see cref="InstanceDifference"/>.</param>
+public readonly record struct LostValue(string Thing, string Path);
+
 /// <summary>What became of what instances had, as they were made ones of another file.</summary>
 /// <param name="Rehung">Things of the scene that hung from a part the other file has not. They hang from the instance itself now.</param>
-/// <param name="Gone">What differed and has nothing to stand on any more, with the names that lead to it in its instance.</param>
-public readonly record struct Swapped(IReadOnlyList<Guid> Rehung, IReadOnlyList<string> Gone);
+/// <param name="Gone">What differed and has nothing to stand on any more.</param>
+public readonly record struct Swapped(IReadOnlyList<Guid> Rehung, IReadOnlyList<LostValue> Gone);
 
 /// <summary>A component or a script of a thing.</summary>
 /// <param name="Path">Where it is: <c>SpotLight3D</c>, <c>scripts/0</c>. A script of an instance and of what is inside one goes by its type and by

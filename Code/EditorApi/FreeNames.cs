@@ -70,6 +70,9 @@ public static class FreeNames
         return Whole(Next(Path.GetFileNameWithoutExtension(path), name => IsFileTaken(Whole(name)) || isHeld?.Invoke(Whole(name)) == true));
     }
 
+    /// <summary>A name with only what a file can have in its own.</summary>
+    public static string InFiles(string name) => string.Concat(name.Where(static letter => !Path.GetInvalidFileNameChars().Contains(letter))).Trim().TrimEnd('.');
+
     /// <summary>Whether a file, a folder, or what belongs beside a file lies at a path.</summary>
     public static bool IsFileTaken(string path) => Path.Exists(path) || AssetFiles.Beside.Any(beside => File.Exists(path + beside));
 

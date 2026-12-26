@@ -184,7 +184,7 @@ public interface IAssets
     AssetEntry? Find(string path);
 
     /// <summary>Whether a field that wants this type takes that asset.</summary>
-    /// <param name="type">A field's <see cref="FieldDescription.Of"/>.</param>
+    /// <param name="type">A field's <see cref="FieldDescription.Of"/>, or the names of kinds with a space between each.</param>
     bool Fits(AssetEntry asset, string type);
 
     /// <summary>Whether a field takes that asset: its type does, and the file has one of the endings the field asks for
@@ -254,9 +254,15 @@ public interface IFiles
     /// <summary>Asks for a name and makes a new file of it in the folder that is shown, as a step of the files, and picks it.</summary>
     /// <param name="title">What the person is asked: "New scene".</param>
     /// <param name="ending">With its point.</param>
-    /// <param name="write">Gives what the file begins with, beside the window.</param>
+    /// <param name="write">Gives what the file of that name begins with, beside the window.</param>
+    /// <param name="name">The one that is offered.</param>
     /// <returns>The file, whole; null where none was made, as the person thought better of it.</returns>
-    Task<string?> MakeNew(string title, string ending, Func<byte[]> write) => Task.FromResult<string?>(null);
+    Task<string?> MakeNew(string title, string ending, Func<string, byte[]> write, string name = "") => Task.FromResult<string?>(null);
+
+    /// <summary>Asks for a name that no file has yet in the folder that is shown, for one that is made with <see cref="Make"/>.</summary>
+    /// <param name="name">The one that is offered, with a number behind it where it is taken. What no file can have in its name is left out of it.</param>
+    /// <returns>Where the file is to be, whole; null where the person thought better of it.</returns>
+    Task<string?> AskNew(string title, string ending, string name = "") => Task.FromResult<string?>(null);
 
     /// <summary>Something else is picked, or another folder is shown.</summary>
     event Action? Changed;

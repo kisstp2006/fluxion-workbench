@@ -264,7 +264,8 @@ public sealed unsafe partial class PanelUi
     /// <summary>A picture with a name under it, as of a file.</summary>
     /// <param name="picture">What it shows; its icon where there is none.</param>
     /// <param name="family">The colour of the stripe under the picture, which says what kind it is.</param>
-    public RowPart Tile(string id, string name, PictureId picture = default, string? icon = null, Color? family = null, bool picked = false, float width = 104)
+    /// <param name="mark">An icon in the picture's corner, for what is to be told from others of its kind.</param>
+    public RowPart Tile(string id, string name, PictureId picture = default, string? icon = null, Color? family = null, bool picked = false, float width = 104, string? mark = null)
     {
         var number = IdOf(id);
         var clicked = Clicks(number);
@@ -280,6 +281,7 @@ public sealed unsafe partial class PanelUi
             if (!picture.IsNone) Paint(picture, 4);
             else if (icon is not null) Icon(icon, Shades.Quiet, (int)(width * 0.38f));
             FamilyStripe(family ?? Shades.Off, width, height);
+            if (mark is not null) CornerMark(mark, family ?? Shades.Off, width, height);
         }
         Fitting(name, centred: true);
         return new(tile, clicked, false, _input.DoubleClicked && IsOver(number), _input.RightPressed && IsWithin(number), isPointedAt);
@@ -289,5 +291,13 @@ public sealed unsafe partial class PanelUi
     {
         var place = new Floating { Attach = Attach.Parent, Offset = new Vector2(0, height - 3), Clip = FloatClip.LikeChildren };
         Raw.Empty(new Declaration { Width = Sizing.Fixed(width), Height = Sizing.Fixed(3), CornerRadius = new Corners { BottomLeft = 3, BottomRight = 3 }, BackgroundColor = Of(color), Floating = &place, Passthrough = true });
+    }
+
+    private unsafe void CornerMark(string icon, Color color, float width, float height)
+    {
+        const int Side = 20, Beside = 4, Stripe = 3, Drawn = 14;
+        var place = new Floating { Attach = Attach.Parent, Offset = new Vector2(width - Side - Beside, height - Side - Beside - Stripe), Clip = FloatClip.LikeChildren };
+        using (Opened(new Declaration { Width = Sizing.Fixed(Side), Height = Sizing.Fixed(Side), AlignX = AlignX.CenterX, AlignY = AlignY.CenterY, CornerRadius = Corners.All(4), BackgroundColor = Of(Shades.Panel), Floating = &place, Passthrough = true }))
+            Icon(icon, color, Drawn);
     }
 }
