@@ -12,7 +12,7 @@ namespace Fluxion.Editor.Api;
 /// written in it.</summary>
 public sealed class SceneDrops(IEditorContext editor)
 {
-    private const string Instance = "instance", Asset = "$asset";
+    private const string Instance = "instance", Asset = "$asset", Scene = "scene";
 
     private PartLooks? _looks;
     private PartLooks Looks => _looks ??= new(editor, editor.Service<Workbench.Shell>().Words);
@@ -82,6 +82,37 @@ public sealed class SceneDrops(IEditorContext editor)
         }
     }
 
+    /// <summary>The files without the scenes that no instance can be made of, as they are not one thing. The person is told, and offered to have them be one.</summary>
+    public async Task<IReadOnlyList<AssetEntry>> WhatCanStand(IReadOnlyList<AssetEntry> assets)
+    {
+        var scattered = new HashSet<AssetEntry>();
+        foreach (var asset in assets.Where(static asset => asset.Kind == Scene))
+            if (!await IsOneThing(asset)) scattered.Add(asset);
+        if (scattered.Count == 0) return assets;
+        var (shell, name) = (editor.Service<Workbench.Shell>(), string.Join(", ", scattered.Select(static asset => asset.Name)));
+        shell.Notify(shell.Words.Say("fluxion.thing.several-roots", ("name", name)), NoticeKind.Warning, shell.Words["fluxion.thing.several-roots.repair"], () => _ = MakeOneThing(scattered));
+        return [.. assets.Where(asset => !scattered.Contains(asset))];
+    }
+
+    /// <summary>By its text as it is now, where the scene is open. One that cannot be read is told of when it is put in.</summary>
+    private async Task<bool> IsOneThing(AssetEntry scene)
+    {
+        if (PathOf(scene) is not { } path) return true;
+        if (editor.FindService<IDocuments>()?.Open.OfType<ISceneDocument>().FirstOrDefault(open => open.Path.Equals(path, StringComparison.OrdinalIgnoreCase)) is { } document) return SceneActions.RootsOf(document.File).Take(2).Count() < 2;
+        try { return SceneGlance.IsOneThing(await File.ReadAllBytesAsync(path), out _); }
+        catch (Exception held) when (held is IOException or UnauthorizedAccessException) { return true; }
+    }
+
+    private async Task MakeOneThing(IEnumerable<AssetEntry> scenes)
+    {
+        var (places, words) = (new PlaceParts(editor), editor.Service<Workbench.Shell>().Words);
+        foreach (var asset in scenes)
+            if (PathOf(asset) is { } path && editor.FindService<IDocuments>() is { } documents && await documents.OpenWholeAsync(path) is ISceneDocument { IsGone: false } scene)
+                SceneActions.PutUnderOne(scene, places, words["fluxion.thing.several-roots.repair"], scene.IsPrefab ? SceneActions.RootsOf(scene.File).First() : null, asset.Name);
+    }
+
+    private string? PathOf(AssetEntry asset) => editor.FindService<IProject>() is { IsOpen: true } project ? Path.GetFullPath(Path.Combine(project.Folder, asset.Path)) : null;
+
     private static async void LetGoOf(Task<IDisposable?> reading) => (await reading)?.Dispose();
 
     /// <summary>What was read when nothing had to be.</summary>
@@ -127,7 +158,7 @@ public sealed class SceneDrops(IEditorContext editor)
         if (MadeOf(asset, look) is not { } made) return null;
         WithNeeded(made).Insert(0, "name", asset.Name);
         if (edit.Add(SceneJson.Of(made), parent, after) is not [var added, ..]) return null;
-        if (!isOneOfMany) edit.GiveFreeName(scene.File, added);
+        if (!isOneOfMany) edit.GiveFreeName(scene, added);
         return added;
     }
 
@@ -143,8 +174,11 @@ public sealed class SceneDrops(IEditorContext editor)
         string Say(string act) => assets.Count == 1 ? shell.Words.Say($"fluxion.thing.put-file.{act}", ("name", assets[0].Name)) : shell.Words.Say($"fluxion.thing.put-files.{act}", ("count", assets.Count));
         bool IsThing(AssetEntry asset) => LookFor(scene, asset) is var look && !IsGiven(asset, look) && MadeOf(asset, look) is not null;
 
+        if (await WhatCanStand(assets) is not { Count: > 0 } standing) return [];
+        assets = standing;
         // The scene may be another by the time they are read, and what they are put after is asked while it is not.
         var behind = after is null ? SceneActions.LastChild(scene.File, under) : after();
+        if (under is null && scene.Root is { } root) (under, behind) = (root, SceneActions.LastChild(scene.File, root));
         using var read = await ReadAhead(scene, assets.Where(asset => IsThing(asset) && !IsItself(scene, asset)).Select(asset => MadeOf(asset, LookFor(scene, asset))!), Say("reading"));
         if (read is null || scene.IsGone || editor.FindService<IDocuments>()?.Open.Contains(scene) == false || new[] { onto, under, behind }.Any(thing => thing is { } key && !scene.IsThere(key))) return [];
         var things = SceneActions.PutFiles(scene, this, Say("step"), assets, onto, under, behind);

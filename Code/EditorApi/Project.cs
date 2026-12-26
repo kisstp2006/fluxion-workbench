@@ -158,6 +158,8 @@ public enum AssetUseKind
     Path,
     /// <summary>In the project's code.</summary>
     Code,
+    /// <summary>A scene has an instance of it.</summary>
+    Instance,
 }
 
 /// <summary>A place where an asset is named.</summary>

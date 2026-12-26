@@ -13,9 +13,9 @@ public static class SceneActions
 
     // ---- Copying
 
-    /// <summary>Things with all that hangs from them, as a scene has them: what the clipboard holds.</summary>
-    public static string Copy(SceneFile file, IReadOnlyList<Guid> topmost) =>
-        "{\n  \"fluxion_scene\": 3,\n  \"entities\": " + ListOf(file, InOrder(file, topmost)) + "\n}\n";
+    /// <summary>A scene of these things: what the clipboard holds.</summary>
+    /// <param name="things">The object of each.</param>
+    public static string Copy(IEnumerable<string> things) => "{\n  \"fluxion_scene\": 3,\n  \"entities\": [\n" + LessIndent + string.Join(",\n" + LessIndent, things) + "\n  ]\n}\n";
 
     /// <summary>The entities of a copied text; null where it is something else.</summary>
     public static string? EntitiesOf(string text)
@@ -36,13 +36,13 @@ public static class SceneActions
     /// <summary>Puts copied things behind the picked one, hanging from what it hangs from.</summary>
     public static void Paste(ISceneDocument scene, string stepName, string entities)
     {
-        var beside = scene.Selection.Main is { } main ? scene.File.Find(main) : null;
+        var beside = scene.Selection.Main;
+        var parent = (beside is { } picked ? scene.Above(picked) : null) ?? scene.Root;
         using var edit = scene.Edit(stepName);
-        var parent = beside?.Parent;
-        var added = edit.Add(entities, parent, beside?.Key ?? LastChild(scene.File, null));
+        var added = edit.Add(entities, parent, beside is { } own && scene.File.Find(own) is not null && scene.Above(own) == parent ? own : LastChild(scene.File, parent));
         if (added.Count == 0) return;
-        var tops = TopsOf(scene.File, added, parent);
-        edit.GiveFreeNames(scene.File, tops);
+        Guid[] tops = [.. added.Where(key => scene.File.Find(key)!.Parent == parent)];
+        edit.GiveFreeNames(scene, tops);
         edit.Commit();
         scene.Selection.Set(tops);
     }
@@ -50,13 +50,12 @@ public static class SceneActions
     /// <summary>Copies the picked things, each behind the one it is of. Links among the copies lead to the copies.</summary>
     public static void Duplicate(ISceneDocument scene, string stepName)
     {
-        var file = scene.File;
-        var topmost = InOrder(file, scene.Selection.Topmost(file));
+        var topmost = scene.Topmost();
         if (topmost.Count == 0) return;
         using var edit = scene.Edit(stepName);
         Guid[] copies = [.. edit.Copy(topmost).Select(copied => copied.Copy)];
         if (copies.Length == 0) return;
-        edit.GiveFreeNames(file, copies);
+        edit.GiveFreeNames(scene, copies);
         edit.Commit();
         scene.Selection.Set(copies);
     }
@@ -64,21 +63,12 @@ public static class SceneActions
     /// <summary>Deletes what is picked. What is inside an instance is taken out of it, and can be brought back there.</summary>
     public static void Delete(ISceneDocument scene, string stepName)
     {
-        var picked = scene.Selection.Entities.ToHashSet();
-        IReadOnlyList<Guid> topmost = [.. InOrder(scene.File, scene.Selection.Topmost(scene.File)), .. picked.Where(key => scene.IsInside(key) && !HangsFrom(scene, key, picked))];
+        IReadOnlyList<Guid> topmost = [.. scene.Topmost().Where(scene.IsThere)];
         if (topmost.Count == 0) return;
         using var edit = scene.Edit(stepName);
         edit.Delete(topmost);
         edit.Commit();
         scene.Selection.Clear();
-    }
-
-    /// <summary>Whether something above a thing in the world is one of those.</summary>
-    private static bool HangsFrom(ISceneDocument scene, Guid thing, HashSet<Guid> others)
-    {
-        for (var above = scene.InWorld(thing).Parent; above.IsAlive; above = above.Parent)
-            if (scene.Of(above.Id) is { } key && others.Contains(key)) return true;
-        return false;
     }
 
     /// <summary>Puts back into an instance what was taken out of it.</summary>
@@ -91,6 +81,54 @@ public static class SceneActions
     }
 
     // ---- Changing
+
+    /// <summary>What hangs from nothing.</summary>
+    public static IEnumerable<Guid> RootsOf(SceneFile file) => file.Entities.Where(static entity => entity.Parent is null).Select(static entity => entity.Key);
+
+    /// <summary>Has all of a scene hang from one thing, as others can have instances of it only so. Everything stays where it is in the world.</summary>
+    /// <param name="top">The one the rest is to hang from; null for a new one, which stands among them.</param>
+    /// <param name="name">What a new one is called.</param>
+    public static void PutUnderOne(ISceneDocument scene, PlaceParts places, string stepName, Guid? top, string name)
+    {
+        Guid[] roots = [.. RootsOf(scene.File)];
+        if (top is { } first) Move(scene, places, stepName, [.. roots.Where(root => root != first)], first, LastChild(scene.File, first));
+        else if (roots.Length > 1)
+        {
+            using var edit = scene.Edit(stepName);
+            var holder = Gather(scene, edit, places, roots, Guid.NewGuid(), name);
+            edit.Commit();
+            scene.Selection.Set(holder);
+        }
+    }
+
+    /// <summary>Hangs a thing that a step has just added from another, behind its last child. It stays where it is in the world.</summary>
+    public static void HangFrom(ISceneDocument scene, ISceneEdit edit, PlaceParts places, Guid thing, Guid holder)
+    {
+        var was = places.Of(scene, thing);
+        edit.Move(thing, holder, LastChild(scene.File, holder));
+        places.Keep(scene, edit, thing, was, places.Of(scene, holder));
+    }
+
+    /// <summary>Hangs things from a new one that stands among them. They stay where they are in the world.</summary>
+    /// <param name="holder">The UUID of the new one.</param>
+    public static Guid Gather(ISceneDocument scene, ISceneEdit edit, PlaceParts places, IReadOnlyList<Guid> things, Guid holder, string name)
+    {
+        var parent = scene.File.Find(things[0])!.Parent;
+        var were = things.Select(thing => places.Of(scene, thing)).ToArray();
+        var parts = places.Among(scene, things, parent);
+        parts.Insert(0, "uuid", holder.ToString());
+        parts.Insert(1, "name", name);
+        edit.Add(SceneJson.OfThing(parts), parent, things[0]);
+        var stands = places.Of(scene, holder);
+        Guid? after = null;
+        for (var index = 0; index < things.Count; index++)
+        {
+            edit.Move(things[index], holder, after);
+            places.Keep(scene, edit, things[index], were[index], stands);
+            after = things[index];
+        }
+        return holder;
+    }
 
     /// <summary>Hangs things from another, or from nothing, behind its child <paramref name="after"/>. They stay where they are in the world.</summary>
     public static bool Move(ISceneDocument scene, PlaceParts places, string stepName, IReadOnlyList<Guid> entities, Guid? parent, Guid? after)
@@ -117,12 +155,12 @@ public static class SceneActions
     public static void IntoFolder(ISceneDocument scene, PlaceParts places, string stepName, string name)
     {
         var file = scene.File;
-        var moved = InOrder(file, scene.Selection.Topmost(file));
+        var moved = InOrder(file, scene.Topmost());
         if (moved.Count == 0) return;
         var were = moved.Select(key => places.Of(scene, key)).ToArray();
         using var edit = scene.Edit(stepName);
         var folder = edit.Add($"{{ \"name\": {SceneJson.Text(name)} }}", file.Find(moved[0])!.Parent, moved[0])[0];
-        edit.GiveFreeName(file, folder);
+        edit.GiveFreeName(scene, folder);
         Guid? after = null;
         for (var index = 0; index < moved.Count; index++)
         {
@@ -156,7 +194,7 @@ public static class SceneActions
             }
         }
         if (things.Count == 0) return things;
-        edit.GiveFreeNames(scene.File, additions);
+        edit.GiveFreeNames(scene, additions);
         edit.Commit();
         scene.Selection.Set(things);
         return things;
@@ -168,10 +206,11 @@ public static class SceneActions
         // What another file has is moved there.
         if (moved.Any(key => file.Find(key) is null)) return false;
         var all = moved.ToHashSet();
-        for (var steps = 0; parent is { } above && steps <= file.Entities.Count; steps++)
+        var above = parent is { } holder ? file.HolderOf(holder) : null;
+        for (var steps = 0; above is not null && steps <= file.Entities.Count; steps++)
         {
-            if (all.Contains(above)) return false;
-            parent = file.Find(above)?.Parent;
+            if (all.Contains(above.Key)) return false;
+            above = file.ParentOf(above);
         }
         return true;
     }
@@ -196,7 +235,7 @@ public static class SceneActions
         using var edit = scene.Edit(stepName);
         // One that is refused gives nothing, and the person was told why.
         if (edit.Add("[" + string.Join(",\n" + LessIndent, things.Select(Written)) + "]", parent, LastChild(scene.File, parent)) is not [var added, ..]) return Guid.Empty;
-        edit.GiveFreeName(scene.File, added);
+        edit.GiveFreeName(scene, added);
         edit.Commit();
         scene.Selection.Set(added);
         return added;
@@ -214,21 +253,22 @@ public static class SceneActions
 
     // ---- The text
 
-    private static string ListOf(SceneFile file, IReadOnlyList<Guid> topmost)
+    /// <summary>The objects of things and of all that hangs from them, also from the parts of instances, for <see cref="Copy(IEnumerable{string})"/>.</summary>
+    public static IReadOnlyList<string> TextsOf(SceneFile file, IReadOnlyList<Guid> topmost)
     {
-        var children = file.Entities.ToLookup(entity => entity.Parent);
+        var children = file.Entities.ToLookup(entity => file.ParentOf(entity)?.Key);
         var texts = new List<string>();
         void Take(SceneEntity entity, bool isTop)
         {
             texts.Add(TextOf(entity, isTop));
             foreach (var child in children[entity.Key]) Take(child, false);
         }
-        foreach (var key in topmost) Take(file.Find(key)!, true);
-        return "[\n" + LessIndent + string.Join(",\n" + LessIndent, texts) + "\n  ]";
+        foreach (var key in InOrder(file, topmost)) Take(file.Find(key)!, true);
+        return texts;
     }
 
     /// <summary>An entity's object; one at the top says nothing of what it hangs from.</summary>
-    private static string TextOf(SceneEntity entity, bool isTop)
+    public static string TextOf(SceneEntity entity, bool isTop)
     {
         var lines = new List<string> { $"{Indent}\"uuid\": \"{entity.Key}\"" };
         if (!isTop && entity.Parent is { } parent) lines.Add($"{Indent}\"parent\": \"{parent}\"");
@@ -244,12 +284,6 @@ public static class SceneActions
         if (keys.Count == 0 || keys.Count == 1 && file.Find(keys[0]) is not null) return keys;
         var wanted = keys.ToHashSet();
         return [.. file.Entities.Where(entity => wanted.Contains(entity.Key)).Select(entity => entity.Key)];
-    }
-
-    private static IReadOnlyList<Guid> TopsOf(SceneFile file, IReadOnlyList<Guid> added, Guid? parent)
-    {
-        var all = added.ToHashSet();
-        return [.. added.Where(key => file.Find(key)!.Parent is var above && (above == parent || above is null || !all.Contains(above.Value)))];
     }
 
     public static Guid? LastChild(SceneFile file, Guid? parent)

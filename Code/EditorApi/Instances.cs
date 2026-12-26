@@ -26,6 +26,8 @@ public enum DifferenceKind
     PartTakenOff,
     /// <summary>A whole thing.</summary>
     ThingTakenOut,
+    /// <summary>All that is said of a thing that the file has no more. It is kept, and does nothing until it is said of another (<see cref="ISceneEdit.PointAt"/>).</summary>
+    Stray,
 }
 
 /// <param name="Thing">The instance itself or something inside it.</param>
@@ -42,6 +44,10 @@ public interface IInstances
     /// <param name="named">What they are called together: a field, a part or a thing.</param>
     IReadOnlyList<MenuItem> MenuOf(ISceneDocument scene, IReadOnlyList<InstanceDifference> differences, string named);
 
+    /// <summary>What can be done with what a scene says of a part that its instance has no more, for a menu: pointed at another part, the likely ones first, or
+    /// dropped.</summary>
+    IReadOnlyList<MenuItem> MenuOfStray(ISceneDocument scene, Guid stray) => [];
+
     /// <summary>Whether a prefab can be made of things of a scene.</summary>
     bool MayMake(ISceneDocument scene, IReadOnlyList<Guid> things) => false;
 
@@ -50,6 +56,21 @@ public interface IInstances
     /// <param name="folder">Where the file goes, from the project's folder, called as the thing is; the person is asked where it is left out.</param>
     /// <returns>The file, whole; null where none was made, of which the person knows.</returns>
     Task<string?> Make(ISceneDocument scene, IReadOnlyList<Guid> things, string? folder = null) => Task.FromResult<string?>(null);
+
+    /// <summary>Has instances be things of the scene's own: <see cref="ISceneEdit.Unpack"/> as a step, with the person told of those that cannot be.</summary>
+    void Unpack(ISceneDocument scene, IReadOnlyList<Guid> instances, bool all = false) { }
+}
+
+/// <summary>What the person is told about parts of instances, alike wherever it comes up.</summary>
+public static class PartNotices
+{
+    /// <summary>That a part of an instance hangs where its file has it. To hang it elsewhere the instance can be unpacked, which is offered.</summary>
+    public static void TellHangsInFile(this Shell shell, IInstances? instances, ISceneDocument scene, Guid part)
+    {
+        var around = scene.InstanceAround(part);
+        var mayUnpack = instances is not null && around is not null;
+        shell.Notify(shell.Words["fluxion.thing.hangs-in-file"], NoticeKind.Plain, mayUnpack ? shell.Words["fluxion.thing.unpack"] : null, mayUnpack ? () => instances!.Unpack(scene, [around!.Value]) : null);
+    }
 }
 
 /// <summary>What is done alike with a thing of the scene itself, with an instance and with what is inside one.</summary>

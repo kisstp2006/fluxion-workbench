@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 using Fluxion.Plugins.Kernel;
+using Fluxion.Workbench.Interface;
 
 namespace Fluxion.Editor.Api;
 
@@ -18,6 +19,8 @@ public sealed record Problem(Severity Severity, string Message)
     /// <summary>What can be done about it, as a button beside it.</summary>
     public string? RepairTitle { get; init; }
     public Action? Repair { get; init; }
+    /// <summary>Where a person has to choose what is done: what there is to choose from, asked when the button is pressed.</summary>
+    public Func<IReadOnlyList<MenuItem>>? Repairs { get; init; }
 }
 
 /// <summary>All that is wrong now, whoever found it. Service; it may be used on any thread.</summary>

@@ -216,6 +216,11 @@ public interface ISceneDocument : IFieldOwner
     /// <summary>What is wrong in the scene, each at its entity.</summary>
     IReadOnlyList<SceneProblem> Problems { get; }
 
+    /// <summary>Things with all that hangs from them, as the clipboard holds them (<see cref="SceneActions.EntitiesOf"/>). What is inside an instance is
+    /// written as things of a scene's own, with all it has here.</summary>
+    /// <param name="topmost">None may hang from another of them, see <see cref="Selections.Topmost"/>.</param>
+    string Copy(IReadOnlyList<Guid> topmost) => SceneActions.Copy(SceneActions.TextsOf(File, topmost));
+
     /// <summary>Begins a change, one step to undo however much is done in it. One at a time can be open.
     /// <code>
     /// using var edit = scene.Edit("Dim the lamps");
@@ -251,6 +256,12 @@ public interface ISceneDocument : IFieldOwner
 
     /// <summary>The instance a thing is inside of, the outermost, which the scene's text has; null for what the text has itself.</summary>
     Guid? InstanceAround(Guid thing) => null;
+
+    /// <summary>Whether other scenes have instances of this one, which then is one thing that all the rest hangs from.</summary>
+    bool IsPrefab => false;
+
+    /// <summary>What a new thing hangs from where nobody says: in a scene that others have instances of the one thing that all hangs from. Null for none.</summary>
+    Guid? Root => IsPrefab && SceneActions.RootsOf(File).ToArray() is [var only] ? only : null;
 
     /// <summary>The files a thing comes from, that of the outermost instance first; none for what only the scene has.</summary>
     IReadOnlyList<InstanceSource> SourcesOf(Guid thing) => [];
@@ -296,7 +307,8 @@ public interface ISceneEdit : IFieldEdit
     }
     /// <summary>Adds entities from their JSON, one or a list, as <see cref="SceneEdit.Add"/> does.</summary>
     IReadOnlyList<Guid> Add(string json, Guid? parent, Guid? after);
-    /// <summary>Copies things with all that hangs from them, each behind what it is of, as <see cref="SceneEdit.Copy"/> does: quick for thousands.</summary>
+    /// <summary>Copies things with all that hangs from them, each behind what it is of, as <see cref="SceneEdit.Copy"/> does: quick for thousands. The copy
+    /// of a thing inside an instance is the scene's own, and hangs from the same part of the instance.</summary>
     /// <returns>The copies of those that hang from no other of them.</returns>
     IReadOnlyList<(Guid Of, Guid Copy)> Copy(IReadOnlyCollection<Guid> things) => throw new NotSupportedException();
     void Delete(Guid entity);
@@ -316,6 +328,9 @@ public interface ISceneEdit : IFieldEdit
     /// <summary>Has an instance, or a thing inside one, be as its own file says again: a field, a component or a script that was changed, added or taken
     /// off, or with no path all of the thing. One that was taken out comes back. Where an instance stands and what it is called stays.</summary>
     void PutBack(Guid thing, string path = "") => throw new NotSupportedException();
+
+    /// <summary>Has all that the scene says of a part which its instance has no more (<see cref="DifferenceKind.Stray"/>) be said of another part of that instance.</summary>
+    void PointAt(Guid stray, Guid part) => throw new NotSupportedException();
 
     /// <summary>Takes a thing with all that hangs from it out into a file of its own, and has an instance of that file stand in its place, with the UUID
     /// the thing had. In the file all keep theirs, and what the scene says of them follows to what they are called in the instance. Where one of them names
@@ -442,22 +457,25 @@ public static class Selections
 
         /// <summary>Picks it too, or no more, as Ctrl and a click do.</summary>
         public void Toggle(Guid entity) => selection.Set(selection.Contains(entity) ? selection.Entities.Where(other => other != entity) : [.. selection.Entities, entity]);
+    }
 
-        /// <summary>Those that hang from no other picked one: what is moved, copied or deleted, as the others go along.</summary>
-        public IReadOnlyList<Guid> Topmost(SceneFile file)
+    /// <summary>The picked things that hang from no other picked one, those inside of instances too: what is moved, copied or deleted, as the others
+    /// go along.</summary>
+    public static IReadOnlyList<Guid> Topmost(this ISceneDocument scene)
+    {
+        var picked = scene.Selection;
+        return picked.Entities.Count < 2 ? picked.Entities : [.. picked.Entities.Where(thing => !HangsFromOne(thing))];
+
+        bool HangsFromOne(Guid thing)
         {
-            bool HangsFromOne(Guid entity)
+            // Counted, as a broken file may hang things in a circle.
+            var steps = 0;
+            for (var above = scene.Above(thing); above is { } holder && steps <= scene.File.Entities.Count; above = scene.Above(holder))
             {
-                // Counted, as a broken file may hang things in a circle.
-                var parent = file.Find(entity)?.Parent;
-                for (var steps = 0; parent is { } above && steps < file.Entities.Count; steps++)
-                {
-                    if (selection.Contains(above)) return true;
-                    parent = file.Find(above)?.Parent;
-                }
-                return false;
+                if (picked.Contains(holder)) return true;
+                if (scene.File.Find(holder) is not null) steps++;
             }
-            return [.. selection.Entities.Where(entity => !HangsFromOne(entity))];
+            return false;
         }
     }
 }

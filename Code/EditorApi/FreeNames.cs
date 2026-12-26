@@ -77,12 +77,13 @@ public static class FreeNames
     public static bool IsFileTaken(string path) => Path.Exists(path) || AssetFiles.Beside.Any(beside => File.Exists(path + beside));
 
     /// <summary>Gives a thing the next number behind its name where another beside it is called so already: "Star 6" after "Star 5".</summary>
-    public static void GiveFreeName(this ISceneEdit edit, SceneFile file, Guid entity) => edit.GiveFreeNames(file, [entity]);
+    public static void GiveFreeName(this ISceneEdit edit, ISceneDocument scene, Guid entity) => edit.GiveFreeNames(scene, [entity]);
 
     /// <summary>The same for many. They have to stand where they belong by then, as what is called how beneath each parent is looked for once,
     /// however many they are.</summary>
-    public static void GiveFreeNames(this ISceneEdit edit, SceneFile file, IEnumerable<Guid> entities)
+    public static void GiveFreeNames(this ISceneEdit edit, ISceneDocument scene, IEnumerable<Guid> entities)
     {
+        var file = scene.File;
         // How many of those that hang from one thing have each name, and the numbers that are found taken behind a name.
         var taken = new Dictionary<Guid, Dictionary<string, int>>();
         var numbers = new Dictionary<(Guid Parent, string Stem, int Digits), TakenNumbers>();
@@ -91,7 +92,8 @@ public static class FreeNames
         {
             if (file.Find(entity) is not { Name: { Length: > 0 } name } text) continue;
             var parent = text.Parent ?? Guid.Empty;
-            if (!taken.TryGetValue(parent, out var beside)) taken[parent] = beside = NamesUnder((children ??= file.Entities.ToLookup(each => each.Parent ?? Guid.Empty))[parent]);
+            if (!taken.TryGetValue(parent, out var beside))
+                taken[parent] = beside = NamesUnder((children ??= file.Entities.ToLookup(each => each.Parent ?? Guid.Empty))[parent].Select(static each => each.Name).Concat(PartsUnder(scene, parent)));
             if (beside.GetValueOrDefault(name) < 2) continue;
             var numbered = Numbered.Of(name);
             var behind = (parent, numbered.Stem, numbered.Digits);
@@ -103,11 +105,20 @@ public static class FreeNames
         }
     }
 
-    private static Dictionary<string, int> NamesUnder(IEnumerable<SceneEntity> children)
+    private static Dictionary<string, int> NamesUnder(IEnumerable<string?> children)
     {
         var names = new Dictionary<string, int>();
-        foreach (var each in children)
-            if (each.Name is { } name) names[name] = names.GetValueOrDefault(name) + 1;
+        foreach (var name in children.OfType<string>()) names[name] = names.GetValueOrDefault(name) + 1;
+        return names;
+    }
+
+    /// <summary>What the parts are called that an instance's file hangs from a thing, which is the instance or a part itself.</summary>
+    private static IEnumerable<string?> PartsUnder(ISceneDocument scene, Guid parent)
+    {
+        if (parent == Guid.Empty || scene.File.Find(parent) is { Instance: null } || scene.InWorld(parent) is not { IsAlive: true } there) return [];
+        var names = new List<string?>();
+        foreach (var child in there.Children)
+            if (scene.Of(child.Id) is not { } key || scene.File.Find(key) is null) names.Add(child.Name);
         return names;
     }
 }

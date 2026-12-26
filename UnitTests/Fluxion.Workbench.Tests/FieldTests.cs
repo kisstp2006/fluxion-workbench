@@ -325,9 +325,9 @@ static class FieldTests
     {
         var scene = new Scene_(Text);
         scene.Selection.Set(new Guid(Two), new Guid(One));
-        Check.Same(scene.Selection.Topmost(scene.File).Single(), new Guid(One));
+        Check.Same(scene.Topmost().Single(), new Guid(One));
         scene.Selection.Toggle(new(One));
-        Check.Same(scene.Selection.Topmost(scene.File).Single(), new Guid(Two));
+        Check.Same(scene.Topmost().Single(), new Guid(Two));
         scene.Selection.Add(new(Room));
         Check.Same(scene.Selection.Main, new Guid(Room));
         scene.Selection.Clear();
