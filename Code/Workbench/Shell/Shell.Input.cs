@@ -274,7 +274,8 @@ public sealed partial class Shell
         PointerMoved(Nowhere.X, Nowhere.Y);
     }
 
-    private Mods Held => _platform?.Mods ?? _madeUpHeld;
+    /// <summary>What is held down with the other hand, as Alt while a button is pressed.</summary>
+    public Mods Held => _platform?.Mods ?? _madeUpHeld;
     /// <summary>What is held down, for tests.</summary>
     internal Mods _madeUpHeld;
 

@@ -26,6 +26,7 @@ public sealed partial class Shell
     private readonly Dictionary<string, Func<StatusWord?>?> _status = [];
     private readonly Dictionary<string, Func<StatusHints?>?> _hints = [];
     private readonly Dictionary<string, Action<PanelUi>?> _titleParts = [];
+    private readonly Dictionary<string, Func<IReadOnlyList<MenuItem>>?> _menuItems = [];
 
     /// <summary>The program's sign at the left of the title; its name where there is none.</summary>
     public PictureId Logo { get; set; }
@@ -262,7 +263,7 @@ public sealed partial class Shell
     private string? _menuToOpen;
 
     /// <summary>A menu in which nothing can be seen is not seen either.</summary>
-    private bool IsHidden(MenuEntry entry) => entry.Command is { } command ? Commands.StateOf(InFront(command)).HasFlag(CommandState.Hidden) : Commands.IsMenuHidden(entry.Id) || entry.Entries.Count > 0 && entry.Entries.All(IsHidden);
+    private bool IsHidden(MenuEntry entry) => entry.Made is { } made ? MadeBy(made).Count == 0 : entry.Command is { } command ? Commands.StateOf(InFront(command)).HasFlag(CommandState.Hidden) : Commands.IsMenuHidden(entry.Id) || entry.Entries.Count > 0 && entry.Entries.All(IsHidden);
 
     private IReadOnlyList<MenuItem> ItemsOf(IReadOnlyList<MenuEntry> entries)
     {
@@ -271,11 +272,36 @@ public sealed partial class Shell
         {
             // The line of a group whose first entry is hidden stands above the next one that is seen.
             startsGroup |= entry.StartsGroup;
+            if (entry.Made is { } row)
+            {
+                foreach (var made in MadeBy(row))
+                {
+                    items.Add(made with { StartsGroup = made.StartsGroup || startsGroup && items.Count > 0 });
+                    startsGroup = false;
+                }
+                continue;
+            }
             if (IsHidden(entry)) continue;
             items.Add(ItemOf(entry, startsGroup && items.Count > 0));
             startsGroup = false;
         }
         return items;
+    }
+
+    /// <summary>What a plugin has in a menu now; nothing any more once it has failed.</summary>
+    private IReadOnlyList<MenuItem> MadeBy(PluginRow row)
+    {
+        if (!_menuItems.TryGetValue(row.Id, out var make)) _menuItems[row.Id] = make = Editor.Make<Func<IReadOnlyList<MenuItem>>>(row);
+        try
+        {
+            return make?.Invoke() ?? [];
+        }
+        catch (Exception fault)
+        {
+            _menuItems[row.Id] = null;
+            Failed(fault);
+            return [];
+        }
     }
 
     private MenuItem ItemOf(MenuEntry entry, bool starts)

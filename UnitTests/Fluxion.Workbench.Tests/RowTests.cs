@@ -27,6 +27,10 @@ public sealed class ToyBox
     [Command("play", Title = "Play", Keys = "P Ctrl+Alt+P", Unlisted = true)]
     public void Play() => Played++;
 
+    /// <summary>What is ticked is known only as the menu is opened.</summary>
+    [MenuItems("tunes", In = "more", Group = "b")]
+    public IReadOnlyList<MenuItem> Tunes() => [new("Waltz", Wind), new("Polka", Play) { Ticked = _isWound }];
+
     [CommandState("play")]
     public CommandState CanPlay() => _isWound ? CommandState.CanRun : CommandState.CannotRun;
 }
@@ -69,7 +73,7 @@ static class RowTests
         Check.True(commands.Run("toy.wind") && commands.Run("toy.play"));
         var bar = Menus.Of(Menus.Bar, host.Context, commands, host.Words).Single();
         Check.Same(string.Join(' ', bar.Entries.Select(entry => entry.Title)), "Wind up More");
-        Check.Same(bar.Entries[1].Entries.Single().Command, commands.Find("toy.play"));
+        Check.True(bar.Entries[1].Entries is [{ Made: null } play, { Made: { } made, StartsGroup: true }, _] && play.Command == commands.Find("toy.play") && host.Context.Make<Func<IReadOnlyList<MenuItem>>>(made)!() is [_, { Title: "Polka", Ticked: true }], "entries that are made as the menu is opened");
 
         using var settings = new SettingStore();
         settings.Refresh(host.Context, new RowFiles(host), host.Words);

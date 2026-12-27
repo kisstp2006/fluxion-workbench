@@ -6,15 +6,17 @@ namespace Fluxion.Editor.Api;
 /// <summary>What lives in the game that runs, for the panels that show it in place of the scene's own things. Service; all of it is of the window's thread.</summary>
 public interface IRunning
 {
-    /// <summary>The game whose things can be shown; null while none runs that tells of them.</summary>
+    /// <summary>The game whose things can be shown, <see cref="IPlay.Chosen"/>; null while none runs that tells of them.</summary>
     LiveGame? Game { get; }
     /// <summary>Whether the tree and the inspector show the game's things now, rather than the scene's.</summary>
     bool IsShown { get; set; }
     /// <summary>The things of the game that are picked, the main one last. What is picked in the scene meanwhile is picked here too, where the game has it.</summary>
     IReadOnlyList<LiveRow> Picked { get; }
     void Pick(IReadOnlyList<LiveRow> things);
-    /// <summary>What the picked things have, to be shown and changed as those of a scene are.</summary>
+    /// <summary>What the picked things have, to be shown and changed as those of a scene are. Each game that is played has another.</summary>
     IRunningFields Fields { get; }
+    /// <summary>Something of the picked things is another.</summary>
+    event Action? FieldsChanged;
 
     /// <summary>Shows a thing of the game by its number, also one that is in no scene.</summary>
     /// <returns>False where it is gone.</returns>
@@ -57,7 +59,4 @@ public interface IRunningFields : IThingOwner, ISteps
 
     /// <summary>The path of a field that a person wants to see among the others. Whoever shows it takes it from here.</summary>
     string? Sought { get; set; }
-
-    /// <summary>Something of the picked things is another.</summary>
-    event Action? Changed;
 }

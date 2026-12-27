@@ -80,6 +80,17 @@ public sealed class SteeredPartAttribute(string id, string component) : RowAttri
     public string Component { get; } = component;
 }
 
+/// <summary>On any class of a plugin: a game that can be started beside those of the players, as a server that they join. A person chooses whether it is.
+/// <code>[PlayRole("server", "--headless --serve")]</code>
+/// A project can say the same of itself, in its <c>project.fluxion</c>:
+/// <code>"play": { "roles": [{ "name": "Server", "arguments": ["--headless", "--serve"] }] }</code></summary>
+/// <param name="arguments">What it is started with, with a space between them.</param>
+[AttributeUsage(AttributeTargets.Class, Inherited = false, AllowMultiple = true)]
+public sealed class PlayRoleAttribute(string id, string arguments) : RowAttribute(id)
+{
+    public string Arguments { get; } = arguments;
+}
+
 /// <summary>Where a played game is seen, if not in a window of its own. Service; there is none where no plugin shows games.</summary>
 public interface IGameScreen
 {
@@ -94,23 +105,33 @@ public interface IGameScreen
     IReadOnlyList<(string Keys, string Does)> Hints => [];
 }
 
-/// <summary>The game in its own process and window. Service.</summary>
+/// <summary>The game in its own process: one, or as many as there are players, to try how they play together. Service.</summary>
 public interface IPlay
 {
+    /// <summary>How they stand together: being built until the first of them runs, and paused only while all of them are.</summary>
     PlayPhase Phase { get; }
     /// <summary>The game was started by the person's own editor for code, to be debugged there, and not by <see cref="Start"/>.</summary>
     bool IsFromCodeEditor => false;
     /// <summary>Builds and starts the game with what is not saved yet. What is wrong goes to the output and the problems.</summary>
     void Start(PlayRequest what);
-    void Stop();
+    /// <param name="only">One of <see cref="Games"/>; null for all of them, here as in what follows.</param>
+    void Stop(IPlayedGame? only = null);
     bool CanPause { get; }
-    void Pause(bool on);
-    void OneFrame();
-    /// <summary>How many times as fast as it is made to go, above nought; 1 for each game that is begun. The game itself notices nothing of it.</summary>
-    double Speed { get => 1; set { } }
-    /// <summary>The games that run now, first the one that is steered here. What lives in one is seen and changed by its <see cref="IPlayedGame.Live"/>, whose
+    void Pause(bool on, IPlayedGame? only = null);
+    /// <summary>Has those that are held go on for one frame.</summary>
+    void OneFrame(IPlayedGame? only = null);
+    /// <summary>How many times as fast as it is made to go <see cref="Chosen"/> goes; 1 for each game that is begun. The game itself notices nothing of it.</summary>
+    double Speed => 1;
+    /// <param name="speed">Above nought.</param>
+    void SetSpeed(double speed, IPlayedGame? only = null) { }
+    /// <summary>The games that run now, one for each player. What lives in one is seen and changed by its <see cref="IPlayedGame.Live"/>, whose
     /// events come from another thread.</summary>
     IReadOnlyList<IPlayedGame> Games => [];
-    /// <summary>It is played, held, or ended; another game came or left; or one says otherwise how it stands (<see cref="LiveGame.State"/>).</summary>
+    /// <summary>The one whose things, values and figures are shown: the first, until a person chooses another. Null while none runs.</summary>
+    IPlayedGame? Chosen { get => Games is [var first, ..] ? first : null; set { } }
+    /// <summary>What a person calls one of them: "Player 2", or its role.</summary>
+    string NameOf(IPlayedGame game) => "";
+    PlayPhase PhaseOf(IPlayedGame game) => Phase;
+    /// <summary>It is played, held, or ended; another game came, left or was chosen; or one says otherwise how it stands (<see cref="LiveGame.State"/>).</summary>
     event Action? Changed;
 }

@@ -64,6 +64,16 @@ public sealed class MenuAttribute(string id) : RowAttribute(id)
     public string? Group { get; set; }
 }
 
+/// <summary>On a method that gives a list of <see cref="Interface.MenuItem"/>: entries of a menu that are known only as it is opened. They stand together, at the place of the row.
+/// <code>[MenuItems("servers", In = "fluxion.play.more", Group = "2")]
+/// public IReadOnlyList&lt;MenuItem&gt; Servers() => [.. _servers.Select(server => new MenuItem(server.Name, server.Start))];</code></summary>
+public sealed class MenuItemsAttribute(string id) : RowAttribute(id)
+{
+    /// <summary>The menu they stand in.</summary>
+    public string? In { get; set; }
+    public string? Group { get; set; }
+}
+
 /// <summary>On any class of the plugin: a value a person can choose. The page for it is made from this alone.
 /// <code>[Setting("tint", Of = SettingShape.Whole, Default = "50", Least = 0, Most = 100, Page = "look")]</code></summary>
 [AttributeUsage(AttributeTargets.Class, Inherited = false, AllowMultiple = true)]

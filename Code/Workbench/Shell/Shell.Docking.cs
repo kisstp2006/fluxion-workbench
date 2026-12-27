@@ -97,6 +97,7 @@ public sealed partial class Shell
     {
         _status.Clear();
         _hints.Clear();
+        _menuItems.Clear();
         foreach (var (tab, open) in _panels.ToArray())
         {
             if (of is not null && !tab.Panel.StartsWith(of + ".", StringComparison.Ordinal)) continue;

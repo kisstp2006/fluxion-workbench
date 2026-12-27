@@ -39,6 +39,9 @@ public sealed class ToyFaults
 
     [Command("burst", Title = "Burst")]
     public static void Burst() => throw new InvalidOperationException("the command failed");
+
+    [MenuItems("burst-tunes", In = "more", Group = "c")]
+    public static IReadOnlyList<MenuItem> BurstTunes() => throw new InvalidOperationException("the tunes failed");
 }
 
 [Panel("doll-room", Title = "Doll", Icon = "cube")]
@@ -125,6 +128,9 @@ static class PluginFaultTests
     {
         Check.True(!shell.Commands.Run("toy.burst"));
         Check.Same(string.Join(", ", shell.Notices), "Toy has a fault: Burst failed: the command failed");
+        shell.PutAway(shell.Notices.Single());
+        for (var time = 0; time < 2; time++) Check.Same(string.Join(' ', shell.MenuOf("toy.more").Select(static item => (item.StartsGroup ? "/ " : "") + item.Title)), "Play / Waltz Polka", "the menu has what others give it");
+        Check.Same(string.Join(", ", shell.Notices), "Toy has a fault: the tunes failed", "and what fails is told of once");
         shell.PutAway(shell.Notices.Single());
         shell.Open(BurstDoll);
         Frames(shell);
