@@ -76,7 +76,7 @@ public sealed class PictureStore : IDisposable
     }
 
     /// <summary>A picture made smaller: each pixel is the mean of those it stands for, the clear ones counting for less.</summary>
-    internal static byte[] Shrunk(ReadOnlySpan<byte> pixels, int fromWidth, int fromHeight, int width, int height)
+    public static byte[] Shrunk(ReadOnlySpan<byte> pixels, int fromWidth, int fromHeight, int width, int height)
     {
         const int Channels = 4, Alpha = 3, Full = 255;
         var small = new byte[width * height * Channels];
