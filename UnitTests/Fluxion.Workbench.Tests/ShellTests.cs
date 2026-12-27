@@ -84,6 +84,11 @@ static class ShellTests
             Check.Same(PanelUi.Rounded(Written(number), number, Written, words => words.Length <= room), shown);
         static string Written(double number) => number.ToString(System.Globalization.CultureInfo.InvariantCulture);
         Check.True(QuickMatch.Score("cot", "Close other tabs") > QuickMatch.Score("cot", "Scooter") && QuickMatch.Score("xy", "Yx") == 0);
+        // Letters that are strewn about a name count only where nothing fits better; words may be typed in any order.
+        Check.Same(string.Join("; ", QuickMatch.Best(["Show in Explorer", "Save as...", "The saved layout", "Sort by name"], "sa", static name => name)), "Save as...; The saved layout");
+        Check.Same(string.Join("; ", QuickMatch.Best(["Show in Explorer", "Sort by name"], "sne", static name => name)), "Show in Explorer; Sort by name");
+        Check.Same(string.Join("; ", QuickMatch.Best(["Close other tabs", "Scooter"], "cot", static name => name)), "Close other tabs");
+        Check.Same(string.Join("; ", QuickMatch.Best(["Street Lamp", "Lamp"], "lamp street", static name => name)), "Street Lamp");
 
         using var shell = new Shell(new ShellOptions { Title = "Test", Offscreen = true, Software = true, Width = 1000, Height = 700, UserFolder = folder });
         var panel = new TestPanel();

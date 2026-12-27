@@ -37,8 +37,9 @@ internal sealed class GraphFound
         else
         {
             rows.AddRange(meant.Select(static offer => new FoundRow(offer, null)));
-            rows.AddRange(offers.Select((offer, index) => (Offer: offer, Score: ScoreOf(typed, offer, recent), Order: index)).Where(static each => each.Score > 0)
-                .OrderByDescending(static each => each.Score).ThenBy(static each => each.Order).Select(static each => new FoundRow(each.Offer, null)));
+            var fitting = offers.Select((offer, index) => (Offer: offer, Score: ScoreOf(typed, offer, recent), Order: index)).Where(static each => each.Score > 0)
+                .OrderByDescending(static each => each.Score).ThenBy(static each => each.Order);
+            rows.AddRange(QuickMatch.WithoutStrewn(fitting, static each => each.Score).Select(static each => new FoundRow(each.Offer, null)));
         }
         return new() { Rows = rows, Count = rows.Count(static row => row.Offer is not null), FirstOffer = rows.FindIndex(static row => row.Offer is not null) };
     }

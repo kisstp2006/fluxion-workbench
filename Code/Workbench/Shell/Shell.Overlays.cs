@@ -245,7 +245,7 @@ public sealed partial class Shell
                 if (goesOn && QuickMatch.Score(typed, left.Current.Title) is > 0 and var score) quick.Fitting.Add((left.Current, score));
             }
             while (goesOn && (toEnd || spared.IsLeft));
-        var best = quick.Fitting.OrderByDescending(each => each.Score).ThenBy(each => each.Item.Title.Length).Take(MostFound).ToArray();
+        var best = QuickMatch.WithoutStrewn(quick.Fitting.OrderByDescending(each => each.Score).ThenBy(each => each.Item.Title.Length), each => each.Score).Take(MostFound).ToArray();
         // Of what is there already only the best can still come to be shown.
         if (quick.Fitting.Count > MostFound)
         {
@@ -264,9 +264,10 @@ public sealed partial class Shell
 
         IEnumerable<QuickItem> All(bool onlyCommands)
         {
+            PluginRow[] menus = [.. Editor.Rows<MenuAttribute>()];
             foreach (var listed in Commands.All.Where(command => !command.Unlisted))
                 if (InFront(listed) is var command && Commands.StateOf(command).HasFlag(CommandState.CanRun))
-                    yield return new(command.Title, () => Commands.Run(command.Id), command.Tip, command.Icon ?? Icons.Terminal, Keys.Map.Shown(command.Id));
+                    yield return new(command.Title, () => Commands.Run(command.Id), command.Tip ?? Menus.PlaceOf(command, menus, Words), command.Icon ?? Icons.Terminal, Keys.Map.Shown(command.Id));
             if (onlyCommands) yield break;
             foreach (var source in QuickSources.ToArray())
             {

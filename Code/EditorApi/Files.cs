@@ -22,8 +22,8 @@ public interface ICodeEditor
 /// <code>[CodeEditor("rider", @"%ProgramFiles%\JetBrains\*\bin\rider64.exe", "--line {line} --column {column} {file}")]</code></summary>
 /// <param name="programs">Where it may be, with <c>|</c> between: whole paths in which a folder may have <c>*</c>, or a name
 /// alone, which is looked for where the system looks for programs.</param>
-/// <param name="arguments">What it is started with. <c>{file}</c>, <c>{folder}</c> of the project, <c>{line}</c> and
-/// <c>{column}</c> are put in, the first two in quotes.</param>
+/// <param name="arguments">What it is started with. <c>{file}</c>, <c>{folder}</c> and <c>{solution}</c> of the project, <c>{line}</c> and
+/// <c>{column}</c> are put in, the first three in quotes; what the project does not have is left out.</param>
 [AttributeUsage(AttributeTargets.Class, Inherited = false, AllowMultiple = true)]
 public sealed class CodeEditorAttribute(string id, string programs, string arguments) : RowAttribute(id)
 {
@@ -32,6 +32,20 @@ public sealed class CodeEditorAttribute(string id, string programs, string argum
     /// <summary>What it is started with to open all of the project's code: <c>{solution}</c> is its solution, <c>{folder}</c> its folder, both
     /// put in in quotes. <c>{solution}</c> alone where it is left out.</summary>
     public string? Solution { get; set; }
+    /// <summary>Whether the class that this is on is an <see cref="ICodeEditorWindows"/>, which is asked first.</summary>
+    public bool FindsWindows { get; set; }
+}
+
+/// <summary>Knows the windows of an editor for code, where starting it with arguments is not enough: shows places in the one that has the project open
+/// already. On the class of a <see cref="CodeEditorAttribute"/> that says so by <see cref="CodeEditorAttribute.FindsWindows"/>.</summary>
+public interface ICodeEditorWindows
+{
+    /// <summary>Shows a place among the whole of the project's code. Asked beside the window's thread, once the one before has its answer.</summary>
+    /// <param name="program">Where the editor is, for one that has to be started.</param>
+    /// <param name="solution">The project's; null where it has none.</param>
+    /// <param name="place">Null to show the solution alone.</param>
+    /// <returns>False where the editor is to be started with the arguments of its row instead.</returns>
+    Task<bool> ShowAsync(string program, string? solution, TextPlace? place);
 }
 
 /// <summary>What was chosen for a field that takes an asset.</summary>

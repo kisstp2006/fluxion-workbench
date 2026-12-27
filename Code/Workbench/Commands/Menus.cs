@@ -25,6 +25,24 @@ public static class Menus
     public static IReadOnlyList<MenuEntry> Of(string menu, IEditorContext editor, CommandTable commands, Words words) =>
         commands.MenusMade.TryGetValue(menu, out var made) ? made : commands.MenusMade[menu] = Of(menu, [.. editor.Rows<MenuAttribute>()], [.. editor.Rows<MenuItemsAttribute>()], commands, words, []);
 
+    /// <summary>Where a command stands in the menu bar, as "Add, Shapes"; null for one that is not there.</summary>
+    /// <param name="menus">The rows of all menus.</param>
+    public static string? PlaceOf(Command command, IReadOnlyList<PluginRow> menus, Words words)
+    {
+        var entries = menus.Where(row => row.Text("command") is { } named && CommandTable.Whole(row, named) == command.Id).Select(InOf);
+        return command.Menus.Concat(entries).Select(menu => Path(menu, menus.Count)).FirstOrDefault(static path => path is { Length: > 0 });
+
+        // The steps are counted, as a menu in itself would never end.
+        string? Path(string? menu, int stepsLeft)
+        {
+            if (menu == Bar) return "";
+            if (stepsLeft == 0 || menus.FirstOrDefault(row => row.Id == menu) is not { } row || Path(InOf(row), stepsLeft - 1) is not { } above) return null;
+            return above.Length == 0 ? row.Title(words) : above + ", " + row.Title(words);
+        }
+
+        static string? InOf(PluginRow row) => row.Text("in") is not { } within ? null : within == Bar ? Bar : CommandTable.Whole(row, within);
+    }
+
     private static IReadOnlyList<MenuEntry> Of(string menu, IReadOnlyList<PluginRow> rows, IReadOnlyList<PluginRow> made, CommandTable commands, Words words, HashSet<string> open)
     {
         // A menu in itself would never end.
