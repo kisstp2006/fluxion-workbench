@@ -26,6 +26,9 @@ public sealed class PartLookAttribute(string id) : RowAttribute(id)
     public string? Switch { get; set; }
     /// <summary>It is made by the engine from others, or of no use by itself, and is not offered to be added.</summary>
     public bool Unlisted { get; set; }
+    /// <summary>The id of what it stands among where parts are offered to be added: of a <see cref="PartSectionAttribute"/>, or of a menu of such things.
+    /// One with a dot in it is the whole id of another plugin's, as <c>fluxion.parts.lamps</c>.</summary>
+    public string? Section { get; set; }
     /// <summary>The parts it does nothing without, with a space between each: they are added with it where a thing lacks them. Of several
     /// that would do, as a place in 2D or on a screen, <c>|</c> stands between them, and the first comes where there is none.</summary>
     public string? Needs { get; set; }
@@ -39,6 +42,10 @@ public sealed class PartLookAttribute(string id) : RowAttribute(id)
     /// a tile map.</summary>
     public bool Hidden { get; set; }
 }
+
+/// <summary>On any class of the plugin, or on a card: a heading of the parts that can be added to a thing, as "Sound" (<see cref="PartLookAttribute.Section"/>).</summary>
+[AttributeUsage(AttributeTargets.Class, Inherited = false, AllowMultiple = true)]
+public sealed class PartSectionAttribute(string id) : RowAttribute(id);
 
 /// <summary>On any class of the plugin, or on a card: something that can be added to a scene.
 /// <code>[Addable("box", """{ "PrimitiveMesh3D": {} }""", Icon = "Cube", Menu = "shapes", Looks = "3d", Needs = "Renderer3D")]</code></summary>
@@ -79,6 +86,8 @@ public sealed record DraggedThings(ISceneDocument Scene, IReadOnlyList<Guid> Ent
 /// <summary>How a part is shown.</summary>
 public sealed record PartLook(string Part, string Title, string Icon, int Order, int Rank, IReadOnlyList<string>? Common, string? Switch, bool IsListed, bool HasCard = true)
 {
+    /// <summary>What it stands among where it is offered (<see cref="PartLookAttribute.Section"/>), and where that stands among the others; null where it is not said.</summary>
+    public (string Title, int Order)? Section { get; init; }
     /// <summary>What it does nothing without: of each, one of the parts that would do.</summary>
     public IReadOnlyList<IReadOnlyList<string>> Needs { get; init; } = [];
     /// <summary>The part that stands in its card; null for none.</summary>
@@ -140,11 +149,12 @@ public sealed class PartLooks
     private readonly Dictionary<string, PartLook> _made = [];
     /// <summary>The icons of groups, by a group's name as it is written.</summary>
     private readonly Dictionary<string, string> _ofGroups = [];
+    private readonly IEditorContext _editor;
     private readonly Words _words;
 
     public PartLooks(IEditorContext editor, Words words)
     {
-        (_words, _places) = (words, [.. PlaceParts.NamesIn(editor)]);
+        (_editor, _words, _places) = (editor, words, [.. PlaceParts.NamesIn(editor)]);
         foreach (var row in editor.Rows<PartLookAttribute>()) _rows.TryAdd(PartOf(row), row);
         foreach (var row in editor.Rows<GroupLookAttribute>()) _ofGroups.TryAdd($"\"{PartOf(row)}\"", IconNames.Letter(row.Icon ?? OtherIcon));
     }
@@ -230,8 +240,12 @@ public sealed class PartLooks
         {
             Needs = [.. (row?.Text("needs") ?? "").Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(need => need.Split('|'))],
             Joined = row?.Text("joined"), IconBy = IconsIn(row?.Text("icons")),
+            Section = SectionOf(row),
         };
     }
+
+    private (string, int)? SectionOf(PluginRow? row) =>
+        row?.Text("section") is { } id && _editor.FindRow(id.Contains('.') ? id : $"{row.PluginId}.{id}") is { } section ? (section.Title(_words), section.Order) : null;
 
     /// <summary>"shape Sphere=Circle" as the field and the icons of its values.</summary>
     private static (string, IReadOnlyDictionary<string, string>)? IconsIn(string? told) => told?.Split(' ', StringSplitOptions.RemoveEmptyEntries) is not [var field, .. var pairs] ? null
@@ -252,6 +266,9 @@ public sealed class PartLooks
                 }
         return needed;
     }
+
+    /// <summary>The part that says where a thing is without which one does nothing, as a place in 3D for a lamp; null where it is of use anywhere.</summary>
+    public string? PlaceOf(string part) => IsPlace(part) ? part : NeededBy(part, _ => false).FirstOrDefault(IsPlace);
 
     /// <summary>"RayCast3D" is "Ray cast 3D".</summary>
     private static string FromName(string part)

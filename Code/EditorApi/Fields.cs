@@ -316,17 +316,21 @@ public sealed class FieldRow
     /// <summary>What the code puts it under, by .NET's <c>[Category]</c>; empty where it says none.</summary>
     public string Category => Field.Hints.GetValueOrDefault("category") ?? "";
 
-    /// <summary>Whether it means something as the others are now (<see cref="Core.Scripting.UsedWhenAttribute"/>, <see cref="Core.Scripting.UsedBesideAttribute"/>):
+    /// <summary>Whether it means something as the others are now (<see cref="Core.Scripting.UsedWhenAttribute"/>, <see cref="Core.Scripting.UsedBesideAttribute"/>, <see cref="Core.Scripting.UnusedBesideAttribute"/>):
     /// one that does nothing is not shown, and neither is one that the code hides, nor what it works out where no game runs.</summary>
     /// <param name="others">The rows of what it is a field of.</param>
     public bool IsUsed(IReadOnlyList<FieldRow> others)
     {
         if (IsHidden(Field) || IsResult && !Owner.IsLive) return false;
-        if (Field.Hints.TryGetValue("usedBeside", out var beside) && (Owner as IThingOwner ?? Scene) is { } things && Entities.Any(entity => things.ValueOf(entity, beside) is null)) return false;
+        if (Lacks("usedBeside", isThere: true) || Lacks("unusedBeside", isThere: false)) return false;
         if (!Field.Hints.TryGetValue("usedWhen.field", out var member) || others.FirstOrDefault(other => other.Field.Member == member) is not { Value.IsMixed: false } deciding) return true;
         var value = deciding.Value.Json?.Trim('"').Replace("_", "");
         return Field.Hints["usedWhen.values"].Split(',').Contains(value, StringComparer.OrdinalIgnoreCase);
     }
+
+    /// <summary>Whether a hint names a part that is to be on the things, or is not to, and one of them has it otherwise.</summary>
+    private bool Lacks(string hint, bool isThere) =>
+        Field.Hints.TryGetValue(hint, out var part) && (Owner as IThingOwner ?? Scene) is { } things && Entities.Any(entity => things.ValueOf(entity, part) is not null != isThere);
 
     /// <summary>Those rows that mean something as the others are.</summary>
     public static IReadOnlyList<FieldRow> UsedOf(IReadOnlyList<FieldRow> rows) => rows.All(row => row.IsUsed(rows)) ? rows : [.. rows.Where(row => row.IsUsed(rows))];
