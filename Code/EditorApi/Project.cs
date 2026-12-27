@@ -133,6 +133,9 @@ public interface ICode
     /// <summary>The game's program as it is made of the code as it is saved now, a <c>.dll</c> that can be started as it is; null where whoever wants
     /// to play has to build it.</summary>
     Task<string?> ProgramAsync(CancellationToken stop) => Task.FromResult<string?>(null);
+    /// <summary>The assemblies of the game's own projects of the code as it is saved now, for a game that runs to go on in. Null where the code has an
+    /// error, and where only a build of the project itself makes them whole.</summary>
+    Task<GameAssemblies?> AssembliesAsync(CancellationToken stop) => Task.FromResult<GameAssemblies?>(null);
     /// <summary>Those that scenes still name and the code has no more, each with the one new name it may have now. A person answers for
     /// each with <see cref="Answer"/>.</summary>
     IReadOnlyList<CodeRename> Renames => [];
