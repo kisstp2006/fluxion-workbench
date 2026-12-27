@@ -17,6 +17,7 @@ public sealed partial class GraphCanvas
         _lastUi = ui;
         if (_look?.Theme != ui.Shades.Theme) (_look, _wiresAreOld) = (new(ui.Shades.Theme), true);
         Follow(ui);
+        if (_shownFirst is { } first) Show(first);
         using (ui.Own(Sheet, this))
         {
             if (ui.BoxOf(Sheet) is { } box) TakeRoom(box, ui);

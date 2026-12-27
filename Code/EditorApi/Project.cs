@@ -239,6 +239,9 @@ public interface IFiles
     /// <summary>Picks files and folders of the shown folder, as a panel does in which they are clicked on; none for an empty list.</summary>
     /// <param name="folder">The folder to show; the one that is shown where it is left out.</param>
     void Pick(IReadOnlyList<string> paths, string? folder = null) { }
+    /// <summary>Has Windows show a folder in its own window, or a file picked in the one it is in.</summary>
+    /// <param name="path">Whole, and anywhere on the computer.</param>
+    void ShowInWindows(string path) { }
 
     /// <summary>Copies files and folders from anywhere on the computer into the project. A name that is taken gets a number.</summary>
     /// <param name="folder">Where they go, from the project's folder. Where it is left out they go to the shown one, and what is in the project already

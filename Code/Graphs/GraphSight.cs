@@ -12,6 +12,10 @@ public sealed class GraphSight
     private static readonly float[] Stops = [0.10f, 0.15f, 0.25f, 4 / 12f, 5 / 12f, 6 / 12f, 7 / 12f, 8 / 12f, 9 / 12f, 10 / 12f, 11 / 12f, 1, 14 / 12f, 16 / 12f, 1.5f, 1.75f, 2, 2.5f];
     private const int MostRecent = 8;
 
+    private const float Alike = 0.001f;
+    /// <summary>From here on the words on a sheet are read, and a stop has them in whole pixels.</summary>
+    private const float ReadFrom = 5 / 12f;
+
     /// <summary>The place of the sheet in the upper left of its part of the window.</summary>
     public Vector2 At { get; set; }
     public float Zoom { get; private set; } = 1;
@@ -27,8 +31,9 @@ public sealed class GraphSight
     /// <param name="about">In units of the window, from the sheet's upper left.</param>
     public bool Step(int by, Vector2 about)
     {
-        var now = Array.FindIndex(Stops, stop => stop >= Zoom - 0.001f);
-        return ZoomTo(Stops[Math.Clamp((now < 0 ? Stops.Length - 1 : now) + by, 0, Stops.Length - 1)], about);
+        // What was framed may stand between two of them.
+        var from = by > 0 ? Array.FindLastIndex(Stops, stop => stop <= Zoom + Alike) : Array.FindIndex(Stops, stop => stop >= Zoom - Alike);
+        return ZoomTo(Stops[Math.Clamp(from + by, 0, Stops.Length - 1)], about);
     }
 
     private bool ZoomTo(float zoom, Vector2 about)
@@ -42,11 +47,11 @@ public sealed class GraphSight
     /// <param name="size">The window's part, in its units.</param>
     public void Frame(Vector2 least, Vector2 most, Vector2 size)
     {
-        const float Beside = 40;
+        const float Beside = 28;
         var room = Vector2.Max(size - new Vector2(2 * Beside), Vector2.One);
         var wanted = Vector2.Max(most - least, Vector2.One);
         var fits = MathF.Min(1, MathF.Min(room.X / wanted.X, room.Y / wanted.Y));
-        Zoom = Stops.LastOrDefault(stop => stop <= fits + 0.001f, Stops[0]);
+        Zoom = fits < ReadFrom ? MathF.Max(fits, Stops[0]) : Stops.Last(stop => stop <= fits + Alike);
         At = (least + most) / 2 - size / 2 / Zoom;
     }
 

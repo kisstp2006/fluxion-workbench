@@ -33,6 +33,8 @@ public sealed partial class GraphCanvas(Shell shell, IGraphHost host, GraphSight
     /// <summary>The nodes there were before something was added: those that are new are picked.</summary>
     private HashSet<string>? _beforeAdding;
     private (Vector2 Least, Vector2 Most)? _wantsFrame;
+    /// <summary>The node that was to be shown before the sheet was drawn for the first time.</summary>
+    private string? _shownFirst;
 
     public IGraphHost Host { get; } = host;
     public GraphSight Sight { get; } = sight;
@@ -80,6 +82,8 @@ public sealed partial class GraphCanvas(Shell shell, IGraphHost host, GraphSight
     /// <summary>Picks a node and brings it in sight, as for a problem that is with it.</summary>
     public void Show(string node)
     {
+        // Before it was drawn nobody knows where anything is.
+        _shownFirst = _lastUi is null ? node : null;
         Follow(null);
         if (_sheet.Find(node) is not { } box) return;
         Pick([node]);
@@ -103,6 +107,10 @@ public sealed partial class GraphCanvas(Shell shell, IGraphHost host, GraphSight
         return (least, most);
     }
 
+    /// <summary>The places at which nodes are shown that nobody has placed yet, where that is the whole graph: what is done to it by others than the canvas gives them those
+    /// first.</summary>
+    public IReadOnlyList<GraphChange.Move> Unplaced => _sheet.Arranged is { } arranged ? [.. arranged.Select(static each => new GraphChange.Move(each.Key, each.Value))] : [];
+
     // ---- What is done to the graph
 
     /// <summary>Has the host do something, as one step. Nodes that nobody had placed yet are given the places they are shown at with it, so that
@@ -110,10 +118,10 @@ public sealed partial class GraphCanvas(Shell shell, IGraphHost host, GraphSight
     private void Do(IReadOnlyList<GraphChange> changes, bool goesOn = false)
     {
         if (changes.Count == 0) return;
-        if (_sheet.Arranged is { } arranged && changes.Any(static change => change is GraphChange.Move or GraphChange.Add or GraphChange.Paste or GraphChange.SetGroup or GraphChange.Bend))
+        if (_sheet.Arranged is not null && changes.Any(static change => change is GraphChange.Move or GraphChange.Add or GraphChange.Paste or GraphChange.SetGroup or GraphChange.Bend))
         {
             var moved = changes.OfType<GraphChange.Move>().Select(static move => move.Node).ToHashSet();
-            changes = [.. arranged.Where(each => !moved.Contains(each.Key)).Select(static each => new GraphChange.Move(each.Key, each.Value)), .. changes];
+            changes = [.. Unplaced.Where(each => !moved.Contains(each.Node)), .. changes];
         }
         if (changes.Any(static change => change is GraphChange.Add or GraphChange.Paste)) _beforeAdding = [.. _sheet.Nodes.Select(static box => box.Node.Key)];
         Host.Do(changes, goesOn);
