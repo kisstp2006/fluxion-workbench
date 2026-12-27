@@ -8,6 +8,19 @@ using Fluxion.Workbench.Interface;
 
 namespace Fluxion.Editor.Api;
 
+/// <summary>How the game of a project stands to a plugin of the engine.</summary>
+public enum PluginUse
+{
+    /// <summary>The game does without it.</summary>
+    None,
+    /// <summary>It is on from the game's start.</summary>
+    FromStart,
+    /// <summary>It is built into the game and off as that starts: the game's own code turns it on, as one for a headset that is asked for.</summary>
+    LaterOn,
+    /// <summary>The project turns it on, but it is not built into the game, which ends at its start.</summary>
+    NotBuiltIn,
+}
+
 /// <summary>The project that is open. Service.</summary>
 public interface IProject
 {
@@ -30,12 +43,16 @@ public interface IProject
     /// <param name="plugin">Its id, <c>Renderer3D</c>.</param>
     bool Has(string plugin) => IsOpen && (!File.NamesPlugins || File.EnabledPlugins.Contains(plugin));
 
+    /// <summary>How its game stands to a plugin of the engine.</summary>
+    /// <param name="plugin">Its id, <c>Renderer3D</c>.</param>
+    PluginUse UseOf(string plugin) => Has(plugin) ? PluginUse.FromStart : PluginUse.None;
+
     /// <summary>Whether its game has a plugin of the engine, or can have it at once: one that began with nothing takes what is first used.</summary>
     /// <param name="plugin">Its id, <c>Renderer3D</c>.</param>
-    bool Offers(string plugin) => !IsOpen || File.EnabledPlugins is { Count: 0 } || File.EnabledPlugins.Contains(plugin);
+    bool Offers(string plugin) => !IsOpen || File.EnabledPlugins is { Count: 0 } || UseOf(plugin) != PluginUse.None;
 
     /// <summary>Has the game use a plugin of the engine, with those that it needs: they are written into the project's files, which the
-    /// person is told and can take back. It is done at once where the game has it.</summary>
+    /// person is told and can take back. It is done at once where the game has it, or turns it on itself.</summary>
     /// <returns>False where it could not be, which the person was told.</returns>
     Task<bool> TurnOn(string plugin) => Task.FromResult(Has(plugin));
 
