@@ -90,7 +90,7 @@ public interface IGameScreen
     /// <summary>Whether it is told beside a game how that fares, and need not be told elsewhere.</summary>
     bool TellsFigures => false;
 
-    /// <summary>What the mouse and the keys do in the game's picture now, for the foot of the window.</summary>
+    /// <summary>What the mouse and the keys do in the game's picture now, for the foot of the window, but for those of commands that count wherever the game is seen.</summary>
     IReadOnlyList<(string Keys, string Does)> Hints => [];
 }
 

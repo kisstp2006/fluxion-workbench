@@ -23,6 +23,7 @@
       "fluxion.play.from-here": "Shift+F6",
       "fluxion.play.pause": "F7",
       "fluxion.play.one-frame": "Shift+F7",
+      "fluxion.play.free-camera": "F8",
       "fluxion.play.stop": "Shift+F5"
     },
     // Wherever things of a scene are, the views and the tree: a key does the same in both. In the tree End goes to the last row.

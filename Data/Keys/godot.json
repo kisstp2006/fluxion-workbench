@@ -7,7 +7,8 @@
       "fluxion.play.game": "F5",
       "fluxion.play.scene": "F6",
       "fluxion.play.pause": "F7",
-      "fluxion.play.stop": "F8"
+      "fluxion.play.stop": "F8",
+      "fluxion.play.free-camera": "Shift+F8"
     },
     "scene": {
       "fluxion.scene.add": "Ctrl+A",

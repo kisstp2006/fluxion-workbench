@@ -94,6 +94,9 @@ public interface IView
     bool IsInSight => true;
     /// <summary>Brings it to the front and gives the mouse and the keys to another program that is seen in it: see <see cref="Shell.GiveInput"/>.</summary>
     void GiveInput(IInputTaker taker) { }
+    /// <summary>Has it be seen from a place, as from where a running game is seen: in the look that it has, or in another where that is of no such world.</summary>
+    /// <returns>False where there is no look for it.</returns>
+    bool StandAt(in ViewStand stand) => false;
     /// <summary>What the pointer is at in the world, or was as the menu of the view was opened there; null while it is elsewhere, so that
     /// a command from a menu of the window is not taken for one at that place.</summary>
     Vector3? PointedPlace => null;
@@ -138,6 +141,9 @@ public abstract class ViewCover : IDisposable
     /// <returns>Whether that was all it was for.</returns>
     public virtual bool Handle(IView view, in PanelInput input) => false;
 
+    /// <summary>Where keys count while it covers the scene, as <see cref="Panel.KeyPlaces"/>. Those of the scene do not, of which nothing is seen.</summary>
+    public virtual IReadOnlyList<string> KeyPlaces => [];
+
     /// <summary>What the pointer and the keys do now, for the line at the window's foot.</summary>
     public virtual IReadOnlyList<(string Keys, string Does)> Hints(IView view) => [];
 
@@ -171,6 +177,12 @@ public readonly record struct ViewPlace(Vector3 Position, Quaternion Rotation, V
 {
     public static ViewPlace At(Vector3 position) => new(position, Quaternion.Identity, Vector3.One);
 }
+
+/// <summary>From where a world is seen, and how much of it.</summary>
+/// <param name="IsFlat">It is a look at a world in 2D, whose place is the middle of what is seen.</param>
+/// <param name="Distance">How far before it lies what it looks at.</param>
+/// <param name="Height">How much of the world is seen there from the bottom to the top.</param>
+public readonly record struct ViewStand(bool IsFlat, ViewPlace Place, float Distance, float Height);
 
 /// <summary>The place of one thing while it is moved: read once, and written for each moment of the drag, whatever it hangs
 /// from.</summary>
@@ -210,6 +222,10 @@ public abstract class ViewLook : IDisposable
     /// <summary>Where one stands who sees what a view shows, and which way they look: where a game begins that is played from here, and what a
     /// camera is put to. Null for a look without a place of its own, as that of a screen.</summary>
     public virtual ViewPlace? Eye(IView view) => null;
+
+    /// <summary>Puts its camera to a place, for a look that has one: one as flat as itself.</summary>
+    /// <returns>False for a look without a camera of its own.</returns>
+    public virtual bool StandAt(IView view, in ViewStand stand) => false;
 
     /// <summary>Whether it is flat: depth is then no question of tools and handles.</summary>
     public abstract bool IsFlat { get; }
