@@ -12,7 +12,8 @@ namespace Fluxion.Editor.Api;
 
 /// <summary>Says what a field is called and what a value of it is, where they are told of without its row: "Strength", "1850 lm".</summary>
 /// <param name="nameOf">What a thing is called that a value names; null where nobody knows.</param>
-public sealed class FieldWords(PartLooks looks, ICode? code = null, IAssets? assets = null, Func<Guid, string?>? nameOf = null)
+/// <param name="layers">What the project calls its layers.</param>
+public sealed class FieldWords(PartLooks looks, ICode? code = null, IAssets? assets = null, Func<Guid, string?>? nameOf = null, LayerWords? layers = null)
 {
     private const string Nothing = "–";
 
@@ -51,6 +52,7 @@ public sealed class FieldWords(PartLooks looks, ICode? code = null, IAssets? ass
             (FieldShape.Asset, JsonValue) => NameOfAsset(value.ToString()),
             (FieldShape.Entity, JsonValue) => Guid.TryParse(value.ToString(), out var thing) ? nameOf?.Invoke(thing) ?? thing.ToString() : Nothing,
             (FieldShape.Turn, _) => string.Join(", ", DegreesOf(value).Select(Rounded)) + (unit ? "°" : ""),
+            (FieldShape.Whole, JsonValue) when layers is not null && IsNumber(value) && LayerWords.KindOf(field) is { } kind => layers.Of(part, kind, unchecked((uint)(long)value.GetValue<double>())),
             (_, JsonObject members) when ColourIn(members) is { } colour => ui.WordsOf(colour, field?.Hints.Keys.Any(static hint => hint.StartsWith("kelvin", StringComparison.Ordinal)) == true),
             (_, JsonArray items) when items.Count > 0 && items.All(IsNumber) => string.Join(", ", items.Select(item => Rounded(item!.GetValue<double>() * shown))) + behind,
             (_, JsonArray items) => $"({items.Count})",
