@@ -12,7 +12,7 @@ namespace Fluxion.Editor.Api;
 /// <summary>On any class of the plugin, or on a card: how a component or script is shown wherever it is met.
 /// <code>[PartLook("SpotLight3D", Icon = "Lightbulb", Rank = 80, Common = "color intensity range angle")]</code>
 /// Its name for people is the text "SpotLight3D.title" of the plugin, those of its fields are "SpotLight3D.angle", and
-/// "field.angle" for a field that is called so in several.</summary>
+/// "field.angle" for a field that is called so in several; those of the values of a choice are "SpotLight3D.choice.soft" and "choice.soft".</summary>
 /// <param name="id">The name a scene has for it.</param>
 [AttributeUsage(AttributeTargets.Class, Inherited = false, AllowMultiple = true)]
 public sealed class PartLookAttribute(string id) : RowAttribute(id)
@@ -275,7 +275,7 @@ public sealed class PartLooks
     public string TitleOf(string part, string key) => (_rows.GetValueOrDefault(part) is { } row ? _words.Find($"{row.Id}.{key}") ?? _words.Find($"{row.PluginId}.field.{key}") : null) ?? FieldRow.TitleOf(key);
 
     /// <summary>The name of one value of a choice.</summary>
-    public string TitleOf(string part, ChoiceDescription choice) => (_rows.GetValueOrDefault(part) is { } row ? _words.Find($"{row.PluginId}.choice.{choice.Name}") : null) ?? FieldRow.TitleOf(choice.Name);
+    public string TitleOf(string part, ChoiceDescription choice) => (_rows.GetValueOrDefault(part) is { } row ? _words.Find($"{row.Id}.choice.{choice.Name}") ?? _words.Find($"{row.PluginId}.choice.{choice.Name}") : null) ?? FieldRow.TitleOf(choice.Name);
 }
 
 /// <summary>Follows the scene that is worked on, whichever it is, for panels that show something of it.</summary>

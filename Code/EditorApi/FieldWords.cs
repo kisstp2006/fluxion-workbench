@@ -31,9 +31,14 @@ public sealed class FieldWords(PartLooks looks, ICode? code = null, IAssets? ass
     /// <summary>A value in words.</summary>
     /// <param name="ui">For what is called by the program's own words, as a colour.</param>
     /// <param name="unit">Whether the unit stands behind a number.</param>
-    public string Of(PanelUi ui, string path, string? json, bool unit = true)
+    public string Of(PanelUi ui, string path, string? json, bool unit = true) => At(path) is var (part, field) ? Of(ui, part, field, json, unit, nameOf) : Nothing;
+
+    /// <summary>The value of a field that is only to be read; nothing where it is another on some of its things.</summary>
+    public string Of(PanelUi ui, FieldRow row) => row.Value.IsMixed ? Nothing
+        : Of(ui, row.Holder.Split('/')[0], row.Field, row.Value.Json, true, thing => (row.Owner as IRunningFields)?.NameOf(thing) ?? row.Scene?.NameOf(thing) ?? nameOf?.Invoke(thing));
+
+    private string Of(PanelUi ui, string part, FieldDescription? field, string? json, bool unit, Func<Guid, string?>? nameOf)
     {
-        var (part, field) = At(path);
         // Where nobody says it, that of the code counts.
         var value = SceneJson.Read(json ?? field?.Default);
         if (value is null) return Nothing;

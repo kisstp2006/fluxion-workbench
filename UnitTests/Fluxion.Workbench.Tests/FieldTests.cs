@@ -334,11 +334,23 @@ static class FieldTests
         Check.True(IsUsed());
         settings.Set(Guid.Empty, "way", "\"blend\"");
         Check.True(!IsUsed());
+
+        // What the code hides is nowhere, what it works out is seen of a running game only, and neither that nor what is only to be read takes a value.
+        FieldRow Row(string hint, string says) => new(settings, [Guid.Empty], "", Field("count", FieldShape.Whole, "1", new() { [hint] = says }));
+        foreach (var isLive in (bool[])[false, true])
+        {
+            settings.IsLive = isLive;
+            Check.True(!Row("browsable", "false").IsUsed([]) && Row("browsable", "true").IsUsed([]));
+            Check.True(Row("result", "true") is { IsReadOnly: true } result && result.IsUsed([]) == isLive && !result.Takes(2));
+            Check.True(Row("readOnly", "true") is { IsReadOnly: true } read && read.IsUsed([]) && !read.Takes(2));
+            Check.True(Row("readOnly", "false") is { IsReadOnly: false } free && free.IsUsed([]) && free.Takes(2));
+        }
     }
 
     /// <summary>Settings of a file that are no scene.</summary>
     internal sealed class Settings_ : IFieldOwner, IFieldEdit
     {
+        public bool IsLive { get; set; }
         private readonly Dictionary<string, string> _own = [];
         public string Path => "";
         public string? Json(Guid key, string path) => _own.GetValueOrDefault(path);

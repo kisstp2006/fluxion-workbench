@@ -92,6 +92,8 @@ public sealed unsafe partial class PanelUi
     public bool Reveal(string scroll, ulong shown) => ShowIn(IdOf(scroll), shown);
     /// <summary>What tells an item of here from all others of the window.</summary>
     public ulong NumberOf(string id) => IdOf(id);
+    /// <summary>The same for the line of a field (<see cref="Field"/>), by its name.</summary>
+    public ulong NumberOfField(string name) => Sub(IdOf(name), FieldLine);
 
     /// <summary>What on a page of the settings is to be looked at, and where a part of the page said that it stands.</summary>
     internal string? Sought

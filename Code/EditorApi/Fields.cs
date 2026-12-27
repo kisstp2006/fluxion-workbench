@@ -300,6 +300,14 @@ public sealed class FieldRow
     public (double Least, double Most)? Usual => Number("usual.minimum") is { } least && Number("usual.maximum") is { } most ? (least, most) : null;
     public bool Has(string hint) => Field.Hints.Keys.Any(name => name == hint || name.StartsWith(hint + ".", StringComparison.Ordinal));
 
+    /// <summary>It is shown and not changed: by .NET's <c>[ReadOnly(true)]</c>, or as what the code works out by itself.</summary>
+    public bool IsReadOnly => IsResult || IsReadOnlyByHint(Field);
+    /// <summary>What the code works out by itself as the game runs (<see cref="Core.Scripting.ResultAttribute"/>).</summary>
+    public bool IsResult => Field.Hints.ContainsKey("result");
+    private static bool IsReadOnlyByHint(FieldDescription field) => field.Hints.GetValueOrDefault("readOnly") == "true";
+    /// <summary>Whether the code wants a field not to be shown, by .NET's <c>[Browsable(false)]</c>.</summary>
+    public static bool IsHidden(FieldDescription field) => field.Hints.GetValueOrDefault("browsable") == "false";
+
     /// <summary>What a shown number is times the kept one: an angle is kept in radians and shown in degrees, and so is how fast one turns. A cone is
     /// kept from its middle to its edge and shown from edge to edge, as it is seen.</summary>
     public double Shown => ShownOf(Field);
@@ -309,10 +317,11 @@ public sealed class FieldRow
     public string Category => Field.Hints.GetValueOrDefault("category") ?? "";
 
     /// <summary>Whether it means something as the others are now (<see cref="Core.Scripting.UsedWhenAttribute"/>, <see cref="Core.Scripting.UsedBesideAttribute"/>):
-    /// one that does nothing is not shown.</summary>
+    /// one that does nothing is not shown, and neither is one that the code hides, nor what it works out where no game runs.</summary>
     /// <param name="others">The rows of what it is a field of.</param>
     public bool IsUsed(IReadOnlyList<FieldRow> others)
     {
+        if (IsHidden(Field) || IsResult && !Owner.IsLive) return false;
         if (Field.Hints.TryGetValue("usedBeside", out var beside) && (Owner as IThingOwner ?? Scene) is { } things && Entities.Any(entity => things.ValueOf(entity, beside) is null)) return false;
         if (!Field.Hints.TryGetValue("usedWhen.field", out var member) || others.FirstOrDefault(other => other.Field.Member == member) is not { Value.IsMixed: false } deciding) return true;
         var value = deciding.Value.Json?.Trim('"').Replace("_", "");
@@ -458,6 +467,7 @@ public sealed class FieldRow
     /// <summary>Whether a value is of the kind that the field holds: what is on the clipboard may be anything.</summary>
     public bool Takes(JsonNode? value)
     {
+        if (IsReadOnly) return false;
         var kind = value?.GetValueKind() ?? JsonValueKind.Null;
         return Field.Shape switch
         {

@@ -159,8 +159,14 @@ static class ShellFaultTests
         }
     }
 
-    /// <summary>What stands in a section that is folded in is brought into sight from outside.</summary>
+    /// <summary>What stands in a section that is folded in is brought into sight from outside: a thing by its id, and a field by its name.</summary>
     private static void Unfolds(Shell shell, MainPanel main)
+    {
+        Unfolds(shell, main, static (ui, sought) => ui.Button(sought, "Sought"), static (ui, sought) => ui.NumberOf(sought));
+        Unfolds(shell, main, static (ui, sought) => ui.Field(sought).Dispose(), static (ui, sought) => ui.NumberOfField(sought));
+    }
+
+    private static void Unfolds(Shell shell, MainPanel main, Action<PanelUi, string> draw, Func<PanelUi, string, ulong> numberOf)
     {
         const string List = "long", Card = "card", Sought = "sought";
         const int Above = 60;
@@ -174,12 +180,11 @@ static class ShellFaultTests
                 using (ui.Scope("inner"))
                 {
                     if (isSought) ui.Unfold(Card);
-                    if (ui.Section(Card, "Card", opens: false).IsOpen)
-                        ui.Button(Sought, "Sought");
+                    if (ui.Section(Card, "Card", opens: false).IsOpen) draw(ui, Sought);
                 }
             }
             ulong number;
-            using (ui.Scope("inner")) number = ui.NumberOf(Sought);
+            using (ui.Scope("inner")) number = numberOf(ui, Sought);
             if (isSought) isShown = ui.Reveal(List, number);
         };
         Frames(shell);
