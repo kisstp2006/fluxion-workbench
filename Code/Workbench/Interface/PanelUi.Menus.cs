@@ -221,7 +221,7 @@ public sealed unsafe partial class PanelUi
                     if (hasIcons) Icon(entry.Ticked ? Icons.Check : entry.Icon, entry.Ticked ? Shades.Accent : entry.Enabled ? Shades.Quiet : Shades.Off);
                     Say(entry.Title, color, PlainFont, TextSize);
                     Spring();
-                    if (entry.Keys is not null) Say("   " + entry.Keys, Shades.Off, PlainFont, SmallTextSize);
+                    if (entry.Keys is not null) Say("   " + entry.Keys, Shades.Off, PlainFont, TextSize);
                     if (entry.Entries.Count > 0) Icon(Icons.ChevronRight, Shades.Quiet, 12);
                 }
                 if (isOpen) (open, owner) = (index, number);

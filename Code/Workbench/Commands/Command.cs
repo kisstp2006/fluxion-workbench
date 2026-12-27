@@ -26,6 +26,8 @@ public sealed class Command(string id, string title, Action run)
     public int Order { get; init; }
     /// <summary>It is not found by searching.</summary>
     public bool Unlisted { get; init; }
+    /// <summary>Its keys are the window's even while all others go to another program within it (<see cref="CommandAttribute.IsKept"/>).</summary>
+    public bool IsKept { get; init; }
     /// <summary>The plugin it is of; empty for the program itself.</summary>
     public string PluginId { get; init; } = "";
 

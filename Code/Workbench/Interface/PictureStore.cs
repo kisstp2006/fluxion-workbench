@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
+using System.Runtime.InteropServices;
 using Fluxion.Core.Graphics;
 using Fluxion.RendererCore.UI;
 using Command = Fluxion.RendererCore.UI.Command;
@@ -9,7 +10,8 @@ namespace Fluxion.Workbench.Interface;
 /// <summary>A picture the interface can show.</summary>
 /// <param name="Number">What it is called by; 0 is no picture.</param>
 /// <param name="Opaque">Drawn without its alpha, as the picture of a scene is.</param>
-public readonly record struct PictureId(int Number, bool Opaque = false)
+/// <param name="IsSharp">With <paramref name="Opaque"/>: made larger its pixels are seen as they are, and not smoothed.</param>
+public readonly record struct PictureId(int Number, bool Opaque = false, bool IsSharp = false)
 {
     public bool IsNone => Number == 0;
 }
@@ -26,7 +28,7 @@ public sealed class PictureStore : IDisposable
     {
         public Texture Texture;
         public int Width, Height;
-        public bool Owned;
+        public bool Owned, IsSharp;
         /// <summary>The pixels of one read from a file, which is often shown much smaller than it is.</summary>
         public byte[]? Pixels;
     }
@@ -39,9 +41,10 @@ public sealed class PictureStore : IDisposable
     private readonly Dictionary<(int Of, int Width), PictureId> _smaller = [];
     private readonly CommandList _commands = new(capacity: 8);
     private Pipeline _pipeline;
-    private Sampler _sampler;
+    private Sampler _sampler, _sharp;
     /// <summary>The interface's renderer does not know the textures there are now yet.</summary>
     private bool _isOld;
+    private readonly List<ulong> _told = [];
 
     internal PictureStore(GraphicsDevice graphics, Batcher batcher) => (_graphics, _batcher) = (graphics, batcher);
 
@@ -103,11 +106,11 @@ public sealed class PictureStore : IDisposable
     public PictureId Add(Texture texture, int width, int height, bool opaque = true) =>
         new(Put(new Entry { Texture = texture, Width = width, Height = height }), opaque);
 
-    /// <summary>Gives a picture another texture, as after a view has another size.</summary>
+    /// <summary>Gives a picture another texture, as after a view has another size, or in each frame.</summary>
     public void Replace(PictureId id, Texture texture, int width, int height)
     {
         LetGo(_entries[id.Number]);
-        _entries[id.Number] = new Entry { Texture = texture, Width = width, Height = height };
+        _entries[id.Number] = new Entry { Texture = texture, Width = width, Height = height, IsSharp = id.IsSharp };
         _isOld = true;
     }
 
@@ -150,7 +153,9 @@ public sealed class PictureStore : IDisposable
     {
         if (!_isOld) return;
         _isOld = false;
-        _batcher.SetTextures([.. _entries.Select(static entry => entry.Texture.Bits)]);
+        _told.Clear();
+        foreach (var entry in _entries) _told.Add(entry.Texture.Bits);
+        _batcher.SetTextures(CollectionsMarshal.AsSpan(_told));
     }
 
     /// <summary>Draws a texture over its box without its alpha.</summary>
@@ -162,6 +167,7 @@ public sealed class PictureStore : IDisposable
         {
             _pipeline = _graphics.CreatePicturePipeline(typeof(PictureStore).Assembly, "Fluxion.Workbench.opaque-picture.fxs", GraphicsDevice.ColorFormat);
             _sampler = _graphics.Device.CreateSampler(new SamplerDesc());
+            _sharp = _graphics.Device.CreateSampler(new SamplerDesc { MinFilter = Filter.Nearest, MagFilter = Filter.Nearest });
         }
         var box = command.Box;
         _commands.Clear();
@@ -170,7 +176,7 @@ public sealed class PictureStore : IDisposable
         if (scissor is { } cut) _commands.SetScissor(cut);
         else _commands.NoScissor();
         _commands.SetPipeline(_pipeline);
-        _commands.SetTexture(0, entry.Texture, _sampler);
+        _commands.SetTexture(0, entry.Texture, entry.IsSharp ? _sharp : _sampler);
         _commands.Draw(CoveringVertices);
         _commands.EndPass();
         _graphics.Device.Submit(_commands);
@@ -182,5 +188,6 @@ public sealed class PictureStore : IDisposable
         if (_pipeline.IsNone) return;
         _graphics.Device.Destroy(_pipeline);
         _graphics.Device.Destroy(_sampler);
+        _graphics.Device.Destroy(_sharp);
     }
 }

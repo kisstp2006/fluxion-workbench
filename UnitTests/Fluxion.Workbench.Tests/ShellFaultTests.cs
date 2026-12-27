@@ -350,6 +350,14 @@ static class ShellFaultTests
         Check.Same(string.Join(' ', taken), "sway", "what Enter took");
     }
 
+    private const float PartSize = 20;
+
+    /// <summary>The upper half of a picture.</summary>
+    private sealed class Half(PictureId picture) : IOwnDrawing
+    {
+        public void Draw(OwnPass pass) => pass.Picture(picture, new() { Width = PartSize, Height = PartSize }, new() { Width = 1, Height = 0.5f });
+    }
+
     private static void Pictures(Shell shell, MainPanel main, string file)
     {
         // A texture of the device is shown without its alpha, in its place and nowhere else.
@@ -367,12 +375,26 @@ static class ShellFaultTests
         Check.Same((At(x, y + 10), At(x, y + 90)), ((255, 0, 0), (0, 255, 0)), "the picture");
         Check.True(At(x + 60, y + 10) is var beside && beside.Item1 < 60 && beside.Item2 < 60, "beside the picture");
 
+        // Given another texture it is that which an own drawing shows a part of, and the older one may go.
+        for (var pixel = 0; pixel < Size * Size; pixel++) (pixels[pixel * 4], pixels[pixel * 4 + 1], pixels[pixel * 4 + 2], pixels[pixel * 4 + 3]) = (0, 0, 255, 255);
+        var next = shell.Graphics.Device.CreateTexture(new TextureDesc { Width = Size, Height = Size, Format = Format.Rgba8Unorm, Usage = Usage.Sampled }, pixels, "a test's next picture");
+        main.Also = ui => { using (ui.Own("part", new Half(main.Picture), PartSize, PartSize)) { } };
+        Frames(shell);
+        shell.Pictures.Replace(main.Picture, next, Size, Size);
+        shell.Graphics.Device.Destroy(texture);
+        Frames(shell);
+        shell.SavePicture(file);
+        shown = Fluxion.Image.Image.Decode(File.ReadAllBytes(file));
+        var part = Box(shell, main, "part");
+        Check.Same(At((int)(part.X + part.Width / 2), (int)(part.Y + part.Height / 2)), (0, 0, 255), "a part of the next picture");
+        main.Also = null;
+
         shell.Pictures.Remove(main.Picture);
         shell.Pictures.Remove(main.Picture);
         var (one, two) = (shell.Pictures.Add(pixels, Size, Size), shell.Pictures.Add(pixels, Size, Size));
         Check.True(one.Number != two.Number, "two pictures have two numbers");
         main.Picture = default;
-        shell.Graphics.Device.Destroy(texture);
+        shell.Graphics.Device.Destroy(next);
         Frames(shell);
 
         (int, int, int) At(int column, int row)

@@ -36,7 +36,7 @@ public sealed unsafe partial class PanelUi : IDisposable
     internal const int IconSize = 16;
     private int TextSize => Shades.TextSize;
     private int SmallTextSize => Shades.SmallTextSize;
-    private const float DragStart = 3;
+    private const float DragStart = 3, BadgeVeil = 0.12f;
     internal const ushort PlainFont = 0, StrongFont = 1, IconFont = 2, CodeFont = 3, SlantedFont = 4;
     private const ulong FirstScope = 0xCBF29CE484222325, HashStep = 0x100000001B3;
 
@@ -532,10 +532,12 @@ public sealed unsafe partial class PanelUi : IDisposable
         });
     }
 
-    /// <summary>A small word with a ground of its own: keys, counts, marks.</summary>
-    public void Badge(string words, Color? color = null, Color? fill = null)
+    /// <summary>A word with a ground of its own among others: keys, counts, marks. It is as large as those, so that all stand on one line.</summary>
+    /// <param name="fill">Its ground; a veil of the text's colour when null, which is seen on whatever it stands on.</param>
+    /// <param name="size">Another size, for one that stands alone.</param>
+    public void Badge(string words, Color? color = null, Color? fill = null, int size = 0)
     {
-        using (Opened(new Declaration { Padding = Padding.Xy(5, 1), CornerRadius = Corners.All(3), BackgroundColor = Of(fill ?? Shades.Raised) })) Say(words, color ?? Shades.Quiet, PlainFont, SmallTextSize);
+        using (Opened(new Declaration { Padding = Padding.Xy(5, 1), CornerRadius = Corners.All(3), BackgroundColor = Of(fill ?? Shades.Text with { A = BadgeVeil }) })) Say(words, color ?? Shades.Quiet, PlainFont, size);
     }
 
     /// <summary>A line between two points of the open part, over what is in it.</summary>
@@ -570,6 +572,16 @@ public sealed unsafe partial class PanelUi : IDisposable
     {
         using (Row(height, 0, 0, Shades.Hover, grow: false, width: width, round: height / 2))
             using (Row(height, 0, 0, Shades.Accent, grow: false, width: Math.Clamp(width * part, height, width), round: height / 2)) { }
+    }
+
+    /// <summary>An edge round a box of the open part, over what is in it, as round what the keys go to.</summary>
+    public void Edge(float x, float y, float width, float height, Color color, int thickness = 2)
+    {
+        var place = new Floating { Attach = Attach.Parent, Offset = new Vector2(x, y), Clip = FloatClip.LikeChildren };
+        Raw.Empty(new Declaration
+        {
+            Floating = &place, Width = Sizing.Fixed(width), Height = Sizing.Fixed(height), Passthrough = true, Border = new Border { Color = Of(color), Width = Padding.All((ushort)thickness) },
+        });
     }
 
     /// <summary>Words on a plate at a place of the open part, as over a view.</summary>

@@ -298,7 +298,7 @@ public sealed partial class Shell : IDisposable
     {
         _platform!.PumpWait(WaitTime());
         while (_platform.Poll(out var happened))
-            try { Take(happened); }
+            try { Answer(happened); }
             catch (Exception fault) { Failed(fault); }
         DoPosted();
         if (Settings.ReadChanges()) _needsFrame = true;
@@ -406,6 +406,7 @@ public sealed partial class Shell : IDisposable
             _needsFrame = false;
             DoPosted();
             Lay();
+            TakeBackIfNeeded();
             Show();
             if (PanelAtFront is var front && front != _toldFront)
             {

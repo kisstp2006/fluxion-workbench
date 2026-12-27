@@ -31,8 +31,10 @@ public sealed partial class Shell
     /// <summary>A key's letter comes after it; that of a key that did something is not to be typed.</summary>
     private bool _dropsLetter;
 
-    private void Take(in Event happened)
+    /// <summary>Answers what the window tells of. Tests and what drives the program from outside make it up.</summary>
+    public void Answer(in Event happened)
     {
+        if (GivesAway(happened)) return;
         switch (happened.Kind)
         {
             case EventKind.Close:
@@ -130,7 +132,7 @@ public sealed partial class Shell
     /// <summary>Whether there are any, which costs next to nothing to ask.</summary>
     public bool HasClipboardFiles => _window is null ? _clipboardFiles.Count > 0 : FilesOnClipboard.AreThere;
 
-    // ---- What the window tells of. Tests and what drives the program from outside make it up. Places are in pixels.
+    // ---- What the window tells of, one by one, for the window itself. Places are in pixels.
 
     public void PointerMoved(float x, float y)
     {
@@ -156,7 +158,9 @@ public sealed partial class Shell
         Redraw();
         if (down && Tell(input))
         {
-            _taken.Add(button);
+            // Another may have been given the mouse by it, and hears of the release itself.
+            if (_taker is null) _taken.Add(button);
+            else _pressedPanel = null;
             return;
         }
         // A button comes up where it went down: with the panel that took it, or with what it was pressed on there.
@@ -386,10 +390,12 @@ public sealed partial class Shell
 
     private void UseCursor(Window window)
     {
+        UsePointerOf(_taker, window);
         var shape = _ui.Raw.Cursor();
         window.CursorShape = _asksNext ? CursorShape.PointingHand : _ui.PointerShape ?? (shape == 0 ? CursorShape.Arrow : (CursorShape)(shape - 1));
-        if (window.TextInput != _ui.IsTyping) window.TextInput = _ui.IsTyping;
-        if (_ui.IsTyping && (_ui.CodeCaretBox is { } its ? its : _ui.Raw.Caret(out var typed) ? typed : (Box?)null) is { } caret)
+        var isTyping = _ui.IsTyping || _taker?.Typing is not null;
+        if (window.TextInput != isTyping) window.TextInput = isTyping;
+        if (isTyping && (_taker?.Typing ?? (_ui.CodeCaretBox is { } its ? its : _ui.Raw.Caret(out var typed) ? typed : (Box?)null)) is { } caret)
             window.SetTextInputArea((int)caret.X, (int)caret.Y, (uint)Math.Max(1, caret.Width), (uint)Math.Max(1, caret.Height));
     }
 }

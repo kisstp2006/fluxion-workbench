@@ -38,8 +38,54 @@ static class FittingTests
         public override void Draw(PanelUi ui) { }
     }
 
+    /// <summary>Capital letters, whose feet stand on the line, plain and as the name of a key.</summary>
+    private sealed class Line : Panel
+    {
+        public const int Room = 40, Height = 28;
+        public override string Title => "Line";
+
+        public override void Draw(PanelUi ui)
+        {
+            using var row = ui.Row(Height, gap: 0);
+            using (ui.Row(width: Room)) ui.Text("HHH", ui.Shades.Text);
+            using (ui.Row(width: Room)) ui.Badge("HHH", ui.Shades.Text);
+        }
+    }
+
+    /// <summary>The name of a key stands on the line of the words around it, at each size of the window.</summary>
+    private static void OneLine(string folder)
+    {
+        foreach (var scale in (float[])[1, 1.25f, 1.5f, 2])
+        {
+            using var shell = new Shell(new ShellOptions { Title = "Test", Offscreen = true, Software = true, Width = 600, Height = 300, Scale = scale, UserFolder = folder });
+            shell.AddPanel(Middle, "Eye", () => new Line());
+            var layout = new DockLayout();
+            layout.Open(Middle, DockHome.Middle);
+            shell.UseLayout(layout);
+            for (var frame = 0; frame < 4; frame++) shell.Frame();
+            var file = Path.Combine(folder, "line.png");
+            shell.SavePicture(file);
+            var shown = Fluxion.Image.Image.Decode(File.ReadAllBytes(file));
+            var panel = shell.Ui.BoxOf("panel." + Middle)!.Value;
+            Check.True(FeetFrom(panel.X) > 0, "the words are seen");
+            Check.Same(FeetFrom(panel.X + Line.Room), FeetFrom(panel.X), $"the line of a key's name at a scale of {scale}");
+
+            // The lowest row in which there is a bright pixel.
+            int FeetFrom(float left)
+            {
+                const int Bright = 150;
+                var feet = 0;
+                for (var y = (int)(panel.Y * scale); y < (int)((panel.Y + Line.Height) * scale); y++)
+                    for (var x = (int)(left * scale); x < (int)((left + Line.Room) * scale); x++)
+                        if (shown.Pixels[(int)(y * shown.Width + x) * 4] > Bright) feet = y;
+                return feet;
+            }
+        }
+    }
+
     public static void Run() => Check.InFolder(folder =>
     {
+        OneLine(folder);
         // The letters that were typed are found in a name as they are matched.
         Check.Same(string.Join(' ', QuickMatch.Places("lam", "Street Lamp")), "7 8 9");
         Check.Same(string.Join(' ', QuickMatch.Places("sl", "Street Lamp")), "0 7");

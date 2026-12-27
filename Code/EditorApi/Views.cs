@@ -3,6 +3,7 @@ using System.Numerics;
 using Fluxion.Platform;
 using Fluxion.Plugins.Kernel;
 using Fluxion.Rhi;
+using Fluxion.Workbench;
 using Fluxion.Workbench.Docking;
 using Fluxion.Workbench.Interface;
 
@@ -52,6 +53,10 @@ public sealed class ViewOverlayAttribute(string id) : RowAttribute(id)
     public bool InBar { get; set; }
 }
 
+/// <summary>On a <see cref="ViewCover"/>: what can stand in a view in the place of the scene that is edited there, as the picture of the running game.
+/// <code>[ViewCover("game")] public sealed class GameCover(GameScreen screen) : ViewCover { … }</code></summary>
+public sealed class ViewCoverAttribute(string id) : RowAttribute(id);
+
 /// <summary>A view of a scene in the window. Points are in pixels from its upper left corner.</summary>
 public interface IView
 {
@@ -83,6 +88,12 @@ public interface IView
     /// <summary>Where a new thing goes: under the pointer while that is over the view, else in the middle of what is seen; on what is
     /// there, or on the ground.</summary>
     Vector3 PlaceHere => default;
+    /// <summary>Has only what covers it draw its picture again after so many seconds, and the window around that shown as it is: see <see cref="ViewCover.DrawPicture"/>.</summary>
+    void WakeCover(double seconds) { }
+    /// <summary>Whether its tab is the one of its stack that is seen.</summary>
+    bool IsInSight => true;
+    /// <summary>Brings it to the front and gives the mouse and the keys to another program that is seen in it: see <see cref="Shell.GiveInput"/>.</summary>
+    void GiveInput(IInputTaker taker) { }
     /// <summary>What the pointer is at in the world, or was as the menu of the view was opened there; null while it is elsewhere, so that
     /// a command from a menu of the window is not taken for one at that place.</summary>
     Vector3? PointedPlace => null;
@@ -99,6 +110,38 @@ public interface IViews
     /// <summary>Has a scene be seen in a look: now, or as soon as its view is there again, as after the engine was made anew.</summary>
     /// <param name="look">The id of a <see cref="ViewLookAttribute"/>'s row.</param>
     void UseLook(ISceneDocument scene, string look);
+}
+
+/// <summary>Stands in a view in the place of its scene, as the picture of the running game does, for as long as it says so. Nothing of the scene is drawn
+/// or worked in there meanwhile, and all is as it was once it goes. One is made for each view.</summary>
+public abstract class ViewCover : IDisposable
+{
+    /// <summary>Whether its bar stands in the place of the view's own, which it may without covering the scene.</summary>
+    public abstract bool HasBar(IView view);
+
+    /// <summary>What stands in that bar, which is open already.</summary>
+    public abstract void DrawBar(IView view, PanelUi ui);
+
+    /// <summary>Whether it covers the scene now. It has the view drawn anew (<see cref="IView.Redraw"/>) when that becomes otherwise.</summary>
+    public abstract bool Covers(IView view);
+
+    /// <summary>Draws it over all that is below the bar.</summary>
+    public abstract void Draw(IView view, PanelUi ui);
+
+    /// <summary>What is said over the scene while a game is played that is not seen there; null for that it runs.</summary>
+    public virtual string? Note(IView view) => null;
+
+    /// <summary>Goes on with its picture alone, as <see cref="Panel.DrawPicture"/>: after <see cref="IView.WakeCover"/>.</summary>
+    public virtual void DrawPicture(IView view) { }
+
+    /// <summary>Told of the pointer and the keys while it covers the scene, as <see cref="Panel.Handle"/>.</summary>
+    /// <returns>Whether that was all it was for.</returns>
+    public virtual bool Handle(IView view, in PanelInput input) => false;
+
+    /// <summary>What the pointer and the keys do now, for the line at the window's foot.</summary>
+    public virtual IReadOnlyList<(string Keys, string Does)> Hints(IView view) => [];
+
+    public virtual void Dispose() { }
 }
 
 /// <summary>Something met at a point of a view.</summary>
@@ -409,4 +452,8 @@ public static class ScreenSizes
 {
     public static readonly IReadOnlyList<(int Width, int Height)> Usual = [(1280, 720), (1920, 1080), (2560, 1440), (3840, 2160), (1280, 800), (2560, 1080), (1024, 768), (390, 844), (844, 390)];
     public static string Written((int Width, int Height) size) => $"{size.Width} × {size.Height}";
+
+    /// <summary>What <see cref="Written"/> wrote; null for a text that is no size.</summary>
+    public static (int Width, int Height)? Read(string text) =>
+        text.Split('×', StringSplitOptions.TrimEntries) is [var width, var height] && int.TryParse(width, out var wide) && int.TryParse(height, out var high) && wide > 0 && high > 0 ? (wide, high) : null;
 }

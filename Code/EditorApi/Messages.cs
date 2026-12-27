@@ -80,6 +80,20 @@ public sealed class SteeredPartAttribute(string id, string component) : RowAttri
     public string Component { get; } = component;
 }
 
+/// <summary>Where a played game is seen, if not in a window of its own. Service; there is none where no plugin shows games.</summary>
+public interface IGameScreen
+{
+    /// <summary>Asked as a game is started: the graphics card it is to draw on, by its LUID, so that its picture can be shown here from its first frame on.
+    /// Its own window does not come up then. Null for a game that is to have that.</summary>
+    ulong? CardForGame();
+
+    /// <summary>Whether it is told beside a game how that fares, and need not be told elsewhere.</summary>
+    bool TellsFigures => false;
+
+    /// <summary>What the mouse and the keys do in the game's picture now, for the foot of the window.</summary>
+    IReadOnlyList<(string Keys, string Does)> Hints => [];
+}
+
 /// <summary>The game in its own process and window. Service.</summary>
 public interface IPlay
 {
