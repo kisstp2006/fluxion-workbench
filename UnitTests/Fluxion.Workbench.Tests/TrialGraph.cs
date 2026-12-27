@@ -76,6 +76,7 @@ sealed class TrialGraph(Shell shell) : Panel, IGraphHost, IShowsGraph
                 var wired = add.Wire is not { } end ? null
                     : end.IsOutput ? made.Inputs.Select(input => new GraphWire(end, new(made.Key, input.Name, false))).FirstOrDefault(wire => Fits(wire.From, wire.To) == GraphFit.Yes) is { From.Node: not null } to ? to : (GraphWire?)null
                     : new(new(made.Key, made.Outputs[0].Name, true), end);
+                if (add.Onto is { } onto) Graph = Graph with { Wires = [.. Graph.Wires.Where(each => each.To != onto), new(new(made.Key, made.Outputs[0].Name, true), onto)] };
                 return wired is { } wire ? Graph with { Wires = [.. Graph.Wires.Where(each => each.To != wire.To), wire] } : Graph;
             case GraphChange.Bend bend:
                 var type = TypeOf(bend.Wire.From);
@@ -98,7 +99,7 @@ sealed class TrialGraph(Shell shell) : Panel, IGraphHost, IShowsGraph
     public string? Copy(IReadOnlyCollection<string> nodes, IReadOnlyCollection<string> groups) => CopyMark + JsonSerializer.Serialize(nodes.ToArray());
     public bool IsCopy(string text) => text.StartsWith(CopyMark, StringComparison.Ordinal);
 
-    public IReadOnlyList<GraphOffer> Offers(GraphEnd? wire) => [.. Kinds.Where(kind => wire is not { } end || FitsAny(kind, end))
+    public IReadOnlyList<GraphOffer> Offers(GraphEnd? wire, GraphEnd? onto = null) => [.. Kinds.Where(kind => wire is not { } end || FitsAny(kind, end))
         .Select(static kind => new GraphOffer(kind.Key, kind.Title) { Group = kind.Family, Family = kind.Family, Icon = kind.Icon, IsEveryday = kind.Key is "mix" or "picture", OtherNames = kind.Key == "mix" ? ["Lerp", "Blend"] : [], Help = kind.Help, Of = kind })];
 
     private bool FitsAny(GraphNode kind, GraphEnd end) => end.IsOutput

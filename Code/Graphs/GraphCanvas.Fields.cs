@@ -201,10 +201,11 @@ public sealed partial class GraphCanvas
 
     // ---- The search
 
-    private sealed class Asked(Vector2 at, GraphEnd? wire, IReadOnlyList<GraphOffer> offers, bool isForNodes)
+    private sealed class Asked(Vector2 at, GraphEnd? wire, GraphEnd? onto, IReadOnlyList<GraphOffer> offers, bool isForNodes)
     {
         public Vector2 At { get; } = at;
         public GraphEnd? Wire { get; } = wire;
+        public GraphEnd? Onto { get; } = onto;
         public IReadOnlyList<GraphOffer> Offers { get; } = offers;
         /// <summary>It looks for a node that is there already.</summary>
         public bool IsForNodes { get; } = isForNodes;
@@ -217,16 +218,17 @@ public sealed partial class GraphCanvas
 
     /// <summary>Opens the search for a node at a place of the sheet.</summary>
     /// <param name="wire">The end that it is to be joined with; only what fits is offered then.</param>
-    public void Ask(Vector2 at, GraphEnd? wire = null)
+    /// <param name="onto">An input that is to take what the new one gives.</param>
+    public void Ask(Vector2 at, GraphEnd? wire = null, GraphEnd? onto = null)
     {
-        _asked = new(at, wire, Host.Offers(wire), false);
+        _asked = new(at, wire, onto, Host.Offers(wire, onto), false);
         shell.Redraw();
     }
 
     /// <summary>Opens the search for a node that is there, to go to it.</summary>
     public void AskWhere()
     {
-        _asked = new(IsOverSheet ? _pointer : (Sight.At + SeenEnd) / 2, null,
+        _asked = new(PlaceForNew, null, null,
             [.. _sheet.Nodes.Where(static box => !box.Node.IsBend).Select(static box => new GraphOffer(box.Node.Key, box.Node.Title) { Icon = box.Node.Icon, Family = box.Node.Family, IsEveryday = true })], true);
         shell.Redraw();
     }
@@ -277,7 +279,7 @@ public sealed partial class GraphCanvas
         ui.ClosePopup();
         _asked = null;
         if (asked.IsForNodes) Show(taken.Id);
-        else Take(taken, asked.At, asked.Wire);
+        else Take(taken, asked.At, asked.Wire, asked.Onto);
     }
     private int _markedBefore = -1;
     /// <summary>A family's colour is one for light words to stand on: as a mark on a dark ground it is so much lighter.</summary>
@@ -301,11 +303,12 @@ public sealed partial class GraphCanvas
     }
 
     /// <summary>Puts what was offered on the sheet, as what was found or what was dropped there.</summary>
-    public void Take(GraphOffer offer, Vector2 at, GraphEnd? wire = null)
+    public void Take(GraphOffer offer, Vector2 at, GraphEnd? wire = null, GraphEnd? onto = null)
     {
         Sight.Took(offer.Id);
-        // What goes on from an output stands to its right, and what comes to an input to its left.
-        if (wire is { IsOutput: false }) at -= new Vector2(GraphLook.LeastWidth, 0);
-        Do(new GraphChange.Add(offer, GraphArrange.OnGrid(at), wire));
+        // What goes on from an output stands to its right, what comes to an input to its left, and what is put into a wire on it.
+        if (onto is not null) at -= new Vector2(GraphLook.LeastWidth, GraphLook.Header) / 2;
+        else if (wire is { IsOutput: false }) at -= new Vector2(GraphLook.LeastWidth, 0);
+        Do(new GraphChange.Add(offer, GraphArrange.OnGrid(at), wire, onto));
     }
 }

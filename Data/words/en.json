@@ -158,6 +158,7 @@
   "shell.joined.redo-first": "This step was done in {document} as well. Do “{step}” there again first.",
   "shell.joined.gone": "This step was done in {document} as well, which has gone on since. It cannot be done again.",
   "shell.one-file": "Only one file fits here.",
+  "shell.not-here": "{name} does not fit here. It is among the project’s files now.",
   "graph.more": "More ({count})",
   "graph.less": "Less",
   "graph.search": "Find a node...",

@@ -195,7 +195,7 @@ public sealed unsafe partial class PanelUi
             {
                 var entry = entries[index];
                 var number = Sub(own, 32 + (uint)index);
-                if (entry.StartsGroup)
+                if (entry.StartsGroup && index > 0)
                     using (Inset(8, 4, 8, 4)) Rule();
                 var isOpen = _menuPath.Count > depth && _menuPath[depth] == index;
                 if (IsOver(number) && !isOpen && !_menuByKeys)

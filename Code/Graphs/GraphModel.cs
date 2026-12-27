@@ -149,7 +149,8 @@ public abstract record GraphChange
     /// <param name="Joins">What came to each and what went on from it is joined, where it fits.</param>
     public sealed record Remove(IReadOnlyList<string> Nodes, IReadOnlyList<string> Groups, bool Joins = false) : GraphChange;
     /// <param name="Wire">Joined with the first of its sockets that fits.</param>
-    public sealed record Add(GraphOffer Offer, Vector2 At, GraphEnd? Wire = null) : GraphChange;
+    /// <param name="Onto">An input that takes what the new one makes of it, where that fits.</param>
+    public sealed record Add(GraphOffer Offer, Vector2 At, GraphEnd? Wire = null, GraphEnd? Onto = null) : GraphChange;
     public sealed record Paste(string Copy, Vector2 At, bool KeepsWires = false) : GraphChange;
     public sealed record Bend(GraphWire Wire, Vector2 At) : GraphChange;
     public sealed record Name(string Node, string Title) : GraphChange;
@@ -173,7 +174,8 @@ public interface IGraphHost
     void EndStep() { }
 
     /// <summary>What can be put on the sheet, or of that what fits a wire's end. Those that fit best come first.</summary>
-    IReadOnlyList<GraphOffer> Offers(GraphEnd? wire);
+    /// <param name="onto">An input that is to take what the new one gives: only what can stand between the two is offered then.</param>
+    IReadOnlyList<GraphOffer> Offers(GraphEnd? wire, GraphEnd? onto = null);
 
     /// <summary>What words that were typed stand for beside the names of the offers, as a number for one that is just that.</summary>
     IReadOnlyList<GraphOffer> OffersOf(string typed, GraphEnd? wire) => [];

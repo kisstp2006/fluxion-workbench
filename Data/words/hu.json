@@ -160,6 +160,7 @@
   "shell.joined.redo-first": "Ez a lépés itt is megtörtént: {document}. Előbb ott ismételd meg ezt: „{step}”.",
   "shell.joined.gone": "Ez a lépés itt is megtörtént: {document}, de ott azóta más történt. Már nem ismételhető meg.",
   "shell.one-file": "Ide csak egy fájl fér.",
+  "shell.not-here": "Ide nem illik: {name}. A projekt fájljai közé bekerült.",
   "graph.more": "Még ({count})",
   "graph.less": "Kevesebb",
   "graph.search": "Csomópont keresése...",

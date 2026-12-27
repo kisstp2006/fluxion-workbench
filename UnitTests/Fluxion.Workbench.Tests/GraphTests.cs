@@ -356,6 +356,27 @@ static class GraphTests
         hand.Drag(hand.Canvas.Laid.Nodes[^1].At + new Vector2(6), place + new Vector2(0, 90));
         hand.Picture("graph-bend");
 
+        // Its menu is about the place that was clicked, wherever the pointer went on to: a point, or a node found by its name.
+        Anew(trial, hand);
+        wire = hand.Canvas.Laid.Wires.First(each => each.Wire.From.Node == "mixed");
+        place = wire.Curve.At(0.5f);
+        hand.Click(place, button: MouseButton.Right);
+        Check.Same(trial.Canvas.PickedWire, wire.Wire);
+        hand.Shell.PointerMoved(4, 4);
+        Check.True(Vector2.Distance(hand.Canvas.PlaceForNew, place) < 1, $"{hand.Canvas.PlaceForNew} for {place}");
+        hand.Key(Key.Escape);
+        hand.Click(place, button: MouseButton.Right);
+        hand.Canvas.Bend();
+        hand.Frames();
+        Check.True(trial.Graph.Nodes[^1] is { IsBend: true, At: var bent } && Vector2.Distance(bent, place) < GraphLook.GridStep, "a point stands in it");
+        Anew(trial, hand);
+        hand.Click(place, button: MouseButton.Right);
+        hand.Canvas.AskBetween();
+        hand.Frames();
+        hand.Type("mix");
+        hand.Key(Key.Enter);
+        Check.True(trial.Graph.Nodes[^1] is { Title: "Mix", Key: var stands } && Has(trial, "mixed", "out", stands, "bg") && Has(trial, stands, "out", "end", "colour") && !Has(trial, "mixed", "out", "end", "colour"), string.Join(" | ", trial.Asked));
+
         // A node without wires that is dropped on one goes between.
         Anew(trial, hand);
         trial.Graph = trial.Graph with { Nodes = [.. trial.Graph.Nodes, TrialGraph.Of("mix", "between", 624, 500)] };

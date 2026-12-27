@@ -13,10 +13,24 @@ public sealed partial class GraphCanvas
     /// <summary>The menus of what is right-clicked: whoever has a command for one says so in its row.</summary>
     public const string GroundMenu = Commands + "ground", NodeMenu = Commands + "node", WireMenu = Commands + "wire", GroupMenu = Commands + "group";
 
-    /// <summary>Where something new goes: to the pointer, or to the middle where that is elsewhere.</summary>
-    public Vector2 PlaceForNew => IsOverSheet ? _pointer : (Sight.At + SeenEnd) / 2;
+    /// <summary>Where something new goes: to the pointer or where the menu was opened, or to the middle where that is elsewhere.</summary>
+    public Vector2 PlaceForNew => _menuAt ?? (IsOverSheet ? _pointer : (Sight.At + SeenEnd) / 2);
+    /// <summary>Where the sheet's menu was opened, as long as it is open.</summary>
+    private Vector2? _menuAt;
 
     public void AskNew() => Ask(PlaceForNew);
+
+    /// <summary>Opens the search for a node to stand in the picked wire.</summary>
+    public void AskBetween()
+    {
+        if (PickedWire is { } wire) Ask(PlaceForNew, wire.From, wire.To);
+    }
+
+    /// <summary>Puts a point on the picked wire by which it can be led round something.</summary>
+    public void Bend()
+    {
+        if (PickedWire is { } wire) Do(new GraphChange.Bend(wire, GraphArrange.OnGrid(PlaceForNew)));
+    }
 
     private IReadOnlyList<MenuItem> MenuAt(in Pointed on) => on.Part switch
     {

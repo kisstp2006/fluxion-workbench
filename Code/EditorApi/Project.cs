@@ -141,11 +141,33 @@ public static class AssetDrops
     /// <summary>The files that are carried, however many they are; none where it is something else.</summary>
     public static IReadOnlyList<AssetEntry> In(object? payload) => payload switch { AssetEntry one => [one], DraggedAssets several => several.Assets, _ => [] };
 
-    /// <summary>Takes one file that is dropped on what was just drawn, as on a field. Who drops several is told why none is taken.</summary>
-    public static bool DropsAsset(this PanelUi ui, Shell shell, string id, out AssetEntry dropped, Func<AssetEntry, bool>? takes = null)
+    /// <summary>Takes the files that are dropped on what was just drawn, be they carried within the window or dropped from outside: those are copied into
+    /// the project first.</summary>
+    /// <param name="files">Null where none come from outside.</param>
+    /// <param name="fits">Which of them are taken.</param>
+    /// <param name="take">Gets those that fit. For files from outside it is called later, when what was there may be gone.</param>
+    public static void TakesAssets(this PanelUi ui, Shell shell, string id, IFiles? files, Func<AssetEntry, bool> fits, Action<IReadOnlyList<AssetEntry>> take)
     {
-        if (ui.Drops<DraggedAssets>(id, out _)) shell.Notify(shell.Words["fluxion.shell.one-file"]);
-        return ui.Drops(id, out dropped, takes);
+        if (ui.Drag.Payload is null || !ui.IsPointedAt(id)) return;
+        if (files is not null && ui.Drops<FilesDropped>(id, out var outside)) _ = CopyAndTake(shell, files, outside.Files, fits, take);
+        else if (In(ui.Drag.Payload).Where(fits).ToArray() is { Length: > 0 } taken && ui.Drops<object>(id, out _)) take(taken);
+    }
+
+    /// <summary>The same for what takes one file alone, as a field. Who drops several is told why none is taken.</summary>
+    public static void TakesAsset(this PanelUi ui, Shell shell, string id, IFiles? files, Func<AssetEntry, bool> fits, Action<AssetEntry> take)
+    {
+        if (ui.Drag.Payload is DraggedAssets or FilesDropped { Files.Count: > 1 })
+        {
+            if (ui.Drops<object>(id, out _)) shell.Notify(shell.Words["fluxion.shell.one-file"]);
+        }
+        else ui.TakesAssets(shell, id, files, fits, taken => take(taken[0]));
+    }
+
+    private static async Task CopyAndTake(Shell shell, IFiles files, IReadOnlyList<string> outside, Func<AssetEntry, bool> fits, Action<IReadOnlyList<AssetEntry>> take)
+    {
+        var came = await files.CopyIn(outside);
+        if (came.Where(fits).ToArray() is { Length: > 0 } taken) take(taken);
+        else if (came.Count > 0) shell.Notify(shell.Words.Say("fluxion.shell.not-here", ("name", string.Join(", ", came.Select(static asset => asset.Name)))));
     }
 }
 

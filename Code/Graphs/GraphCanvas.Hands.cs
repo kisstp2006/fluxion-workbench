@@ -35,6 +35,7 @@ public sealed partial class GraphCanvas
     {
         if (_box.Width == 0 || _lastUi is null) return false;
         (_inWindow, _held, _pointer) = (input.Pointer, input.Held, PlaceAt(input.Pointer));
+        if (!_lastUi.IsMenuOpen) _menuAt = null;
         switch (input.Kind)
         {
             case PanelInputKind.Moved when _press is { } press:
@@ -198,6 +199,7 @@ public sealed partial class GraphCanvas
                 PickedWire = wire;
                 HasPicked();
             }
+            _menuAt = _pointer;
             _lastUi!.ShowMenu(MenuAt(press.On));
             return;
         }
