@@ -25,11 +25,10 @@ public sealed partial class Shell
     /// <summary>What gives the parts of the line at the foot, by their rows; null for one that failed.</summary>
     private readonly Dictionary<string, Func<StatusWord?>?> _status = [];
     private readonly Dictionary<string, Func<StatusHints?>?> _hints = [];
+    private readonly Dictionary<string, Action<PanelUi>?> _titleParts = [];
 
     /// <summary>The program's sign at the left of the title; its name where there is none.</summary>
     public PictureId Logo { get; set; }
-    /// <summary>Drawn in the title between the menus' buttons and the field to search in, for more than commands.</summary>
-    public Action<PanelUi>? DrawInTitle { get; set; }
 
     /// <summary>All of the window.</summary>
     private void Draw(PanelUi ui)
@@ -93,11 +92,7 @@ public sealed partial class Shell
                     DrawTitleTool(ui, tool, isFirst);
                     isFirst = false;
                 }
-                if (DrawInTitle is { } drawn && !Asked(() =>
-                {
-                    drawn(ui);
-                    return true;
-                })) DrawInTitle = null;
+                foreach (var row in Editor.Rows<TitlePartAttribute>()) DrawTitlePart(ui, row);
             }
         }
         ui.Space(SearchBeside);
@@ -108,6 +103,23 @@ public sealed partial class Shell
             if (Subtitle is { } subtitle) ui.Fitting(subtitle, ui.Shades.Quiet, right: true);
             ui.Space(14);
             DrawWindowButtons(ui);
+        }
+    }
+
+    private void DrawTitlePart(PanelUi ui, PluginRow row)
+    {
+        if (!_titleParts.TryGetValue(row.Id, out var part)) _titleParts[row.Id] = part = Editor.Make<Action<PanelUi>>(row);
+        var (depth, scope) = (ui.Depth, ui.ScopeNow);
+        try
+        {
+            part?.Invoke(ui);
+        }
+        catch (Exception fault)
+        {
+            // One that fails is drawn no more, and what it had opened is closed.
+            ui.CloseTo(depth, scope);
+            _titleParts[row.Id] = null;
+            Failed(fault);
         }
     }
 

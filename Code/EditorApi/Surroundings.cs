@@ -1,6 +1,4 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-using Fluxion.Core.Assets;
-
 namespace Fluxion.Editor.Api;
 
 /// <summary>What a scene is seen in that is no whole world itself, as a prefab: in another scene's light, or in all of another scene, in the place of an
@@ -20,23 +18,4 @@ public interface ISceneLight
     /// <param name="light">What makes up the light, as <see cref="ViewLookAttribute.Light"/> says it.</param>
     /// <returns>Null for a scene that cannot be read.</returns>
     Task<byte[]?> Of(string scene, string light);
-}
-
-/// <summary>Which scene a project begins with.</summary>
-public static class FirstScenes
-{
-    private const string Root = "res://";
-
-    extension(IProject project)
-    {
-        /// <summary>The whole path of the scene that the game begins with; null where the project names none, or one that nobody knows.</summary>
-        /// <param name="assets">Those of the open project.</param>
-        public string? FirstScene(AssetDatabase? assets)
-        {
-            if (!project.IsOpen || project.File.MainScene is not { } scene || assets is null) return null;
-            if (assets.TryParse(scene, out var id)) return assets.FileSystemPathOf(id);
-            // An older project names it by its path, and the file may have no UUID yet.
-            return Path.GetFullPath(Path.Combine(project.Folder, scene.StartsWith(Root, StringComparison.Ordinal) ? scene[Root.Length..] : scene));
-        }
-    }
 }

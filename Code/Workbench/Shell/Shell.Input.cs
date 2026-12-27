@@ -184,6 +184,7 @@ public sealed partial class Shell
     {
         using var timed = Times.Of(TimedKind.Window, WindowTimes.Events);
         Redraw();
+        if (_ui.TurnWheel(y)) return;
         if (Tell(new(PanelInputKind.Wheel, _pointer / Scale, held, Wheel: new(x, y)))) return;
         var notch = WheelRows * _ui.Shades.RowHeight * Scale;
         if (held.HasFlag(Mods.Shift) && x == 0) (x, y) = (-y, 0);

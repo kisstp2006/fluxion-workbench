@@ -34,6 +34,8 @@ public readonly record struct TreeLook
     public Color? Color { get; init; }
     /// <summary>It is there but not seen, as what is hidden.</summary>
     public bool IsDim { get; init; }
+    /// <summary>Its name stands in slanted letters, as that of something of another origin than those beside it.</summary>
+    public bool IsSlanted { get; init; }
 }
 
 /// <summary>A row that is open for more at its end, and what was done with it.</summary>
@@ -239,7 +241,7 @@ public sealed unsafe partial class PanelUi
             using (Opened(new Declaration { Id = Name(Sub(number, 1)), Capture = true })) Icon(look.IsOpen ? Icons.ChevronDown : Icons.ChevronRight, Shades.Off, 12);
         else Space(12);
         if (look.Icon is not null) Icon(look.Icon, look.IsDim ? Shades.Off : look.IconColor);
-        Fitting(name, look.IsDim ? Shades.Off : look.Color ?? Shades.Text);
+        Fitting(name, look.IsDim ? Shades.Off : look.Color ?? Shades.Text, slanted: look.IsSlanted);
         return row;
     }
 

@@ -122,7 +122,7 @@ public sealed partial class Shell
     }
 
     /// <summary>The words of what stands at the window's foot now.</summary>
-    internal IEnumerable<string> Notices => _notices.Select(each => each.Words);
+    public IEnumerable<string> Notices => _notices.Select(each => each.Words);
 
     /// <summary>Opens the list that finds anything by its name.</summary>
     public void OpenQuickList(string typed = "")

@@ -161,6 +161,10 @@ public sealed class StatusAttribute(string id) : RowAttribute(id)
     public string? Command { get; set; }
 }
 
+/// <summary>On a method that takes a <see cref="Interface.PanelUi"/>: draws more than a command among the tools of the window's title, behind them; nothing
+/// while it has nothing to show there.</summary>
+public sealed class TitlePartAttribute(string id) : RowAttribute(id);
+
 /// <summary>On a method that gives <see cref="StatusHints"/>: what the keys do while something goes on. Null while it does not.</summary>
 public sealed class HintsAttribute(string id) : RowAttribute(id);
 

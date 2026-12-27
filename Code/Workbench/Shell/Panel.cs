@@ -25,6 +25,8 @@ public abstract class Panel : IDisposable
     public virtual bool IsChanged => false;
     /// <summary>How far what it shows is with being opened, from 0 to 1: a small bar in its tab shows it. Null when all is there.</summary>
     public virtual float? Progress => null;
+    /// <summary>What stands in its tab's own menu beside closing it, as what else it can show.</summary>
+    public virtual IReadOnlyList<MenuItem> TabEntries => [];
     /// <summary>Where its keys are looked up now, the nearest first; the place its row names where it is empty.</summary>
     public virtual IReadOnlyList<string> KeyPlaces => [];
 

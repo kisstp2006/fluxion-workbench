@@ -123,6 +123,29 @@ public sealed unsafe partial class PanelUi
         return true;
     }
 
+    private readonly List<ulong> _wheeled = [];
+    private (ulong Id, float Notches) _turned;
+
+    /// <summary>Has the wheel turn a thing in place of the list that it is in: how far it was turned up over it since the last frame, in notches.</summary>
+    public float WheelOver(string id)
+    {
+        var number = IdOf(id);
+        _wheeled.Add(number);
+        return _turned.Id == number ? _turned.Notches : 0;
+    }
+
+    /// <summary>Turns what takes the wheel for itself. True where such a thing is under the pointer.</summary>
+    internal bool TurnWheel(float notches)
+    {
+        foreach (var id in _wheeled)
+            if (Raw.IsPointerWithin(_text[id]))
+            {
+                _turned = (id, _turned.Id == id ? _turned.Notches + notches : notches);
+                return true;
+            }
+        return false;
+    }
+
     /// <summary>Scrolls what is under the pointer. True where something could move.</summary>
     internal bool Wheel(Vector2 pixels)
     {

@@ -405,7 +405,8 @@ public sealed partial class Shell
 
     private IReadOnlyList<MenuItem> TabMenu(DockTab tab) =>
     [
-        new(Words["fluxion.shell.close"], () => CloseTab(tab)) { Icon = Icons.Cross },
+        .. EntriesOf(tab),
+        new(Words["fluxion.shell.close"], () => CloseTab(tab)) { Icon = Icons.Cross, StartsGroup = true },
         new(Words["fluxion.shell.close-others"], () =>
         {
             foreach (var other in tab.Stack.Tabs.Where(each => each != tab).ToArray()) CloseTab(other);
@@ -414,6 +415,13 @@ public sealed partial class Shell
         .. Editor.FindRow(tab.Panel)?.Yes("several") == true
             ? (ReadOnlySpan<MenuItem>)[new(Words["fluxion.shell.another"], () => Open(tab.Panel, another: true)) { StartsGroup = true, Icon = Icons.Plus }] : [],
     ];
+
+    private IReadOnlyList<MenuItem> EntriesOf(DockTab tab)
+    {
+        IReadOnlyList<MenuItem> own = [];
+        if (_panels.TryGetValue(tab, out var open)) Guarded(open.Panel, panel => (own = panel.TabEntries).Count > 0);
+        return own;
+    }
 
     /// <summary>Where a dragged tab would go, and that it goes there.</summary>
     private void DrawTabTarget(PanelUi ui, DockArrangement arrangement)

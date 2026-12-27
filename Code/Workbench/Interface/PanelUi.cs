@@ -37,7 +37,7 @@ public sealed unsafe partial class PanelUi : IDisposable
     private int TextSize => Shades.TextSize;
     private int SmallTextSize => Shades.SmallTextSize;
     private const float DragStart = 3;
-    internal const ushort PlainFont = 0, StrongFont = 1, IconFont = 2, CodeFont = 3;
+    internal const ushort PlainFont = 0, StrongFont = 1, IconFont = 2, CodeFont = 3, SlantedFont = 4;
     private const ulong FirstScope = 0xCBF29CE484222325, HashStep = 0x100000001B3;
 
     private readonly TextCache _text = new();
@@ -168,6 +168,7 @@ public sealed unsafe partial class PanelUi : IDisposable
         _asked.Clear();
         (_scope, _depth) = (FirstScope, 0);
         _scrolls.Clear();
+        _wheeled.Clear();
         _lists.Clear();
         _owners.Clear();
         OwnDrawings.Clear();
@@ -196,6 +197,7 @@ public sealed unsafe partial class PanelUi : IDisposable
             (_held, _pulled) = (0, false);
         }
         _last = _input.Pointer;
+        _turned = default;
         return _again;
     }
 
@@ -479,14 +481,14 @@ public sealed unsafe partial class PanelUi : IDisposable
 
     /// <summary>Words that give way: they take the room there is, and what does not fit is cut off.</summary>
     /// <param name="grows">It takes more room than its words need, so that what follows stands at the far end.</param>
-    public void Fitting(string words, Color? color = null, bool strong = false, bool centred = false, int size = 0, bool right = false, bool grows = true)
+    public void Fitting(string words, Color? color = null, bool strong = false, bool centred = false, int size = 0, bool right = false, bool grows = true, bool slanted = false)
     {
         var width = Sizing.Grow();
         // So many letters fill any window, and need not be measured.
         const int MostMeasured = 1000;
         if (!grows && words.Length < MostMeasured && WidthOf(words, strong) is > 0 and var needed) width.Max = needed + 1;
         Open(new Declaration { Width = width, AlignX = (byte)(centred ? AlignX.CenterX : right ? AlignX.Right : AlignX.Left), Clip = new Clip { Horizontal = true, NoDragScroll = true } });
-        Say(words, color ?? Shades.Text, strong ? StrongFont : PlainFont, size);
+        Say(words, color ?? Shades.Text, strong ? StrongFont : slanted ? SlantedFont : PlainFont, size);
         Close();
     }
 

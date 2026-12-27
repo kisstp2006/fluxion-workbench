@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 using Fluxion.Plugins.Kernel;
 using Fluxion.Workbench.Interface;
+using Fluxion.Play;
 
 namespace Fluxion.Editor.Api;
 
@@ -41,11 +42,16 @@ public interface IProblems
 public sealed record OutputLine(DateTime Time, Severity Severity, string From, string Text)
 {
     public TextPlace? Place { get; init; }
+    /// <summary>What it is about, as a thing of the game: its name stands behind the words and leads there.</summary>
+    public OutputLink? About { get; init; }
     /// <summary>What belongs to it and is shown when it is opened, as where it was called from.</summary>
     public string? More { get; init; }
     /// <summary>How many groups of its speaker's lines it stands in: those of a group come in one row of the output, under its first.</summary>
     public int Depth { get; init; }
 }
+
+/// <param name="Open">Goes to what it leads to, on the window's thread.</param>
+public sealed record OutputLink(string Title, Action Open);
 
 /// <summary>What is said while something runs, in order. Service; it may be used on any thread.</summary>
 public interface IOutput
@@ -62,7 +68,8 @@ public enum PlayPhase { Stopped, Building, Running, Paused }
 /// <summary>What is played.</summary>
 /// <param name="Scene">A scene in place of the project's first one.</param>
 /// <param name="From">Where the player begins: on what they stand, and which way they look. Null for where the scene has them.</param>
-public sealed record PlayRequest(string? Scene = null, ViewPlace? From = null);
+/// <param name="IsHeld">It stands still once its first frame is drawn.</param>
+public sealed record PlayRequest(string? Scene = null, ViewPlace? From = null, bool IsHeld = false);
 
 /// <summary>On any class of a plugin: a component that only what a person steers has. Where nothing of a scene is said to be the player, the one
 /// thing with such a component is taken for it when the game is played from a place in the view.
@@ -85,5 +92,11 @@ public interface IPlay
     bool CanPause { get; }
     void Pause(bool on);
     void OneFrame();
+    /// <summary>How many times as fast as it is made to go, above nought; 1 for each game that is begun. The game itself notices nothing of it.</summary>
+    double Speed { get => 1; set { } }
+    /// <summary>The games that run now, first the one that is steered here. What lives in one is seen and changed by its <see cref="IPlayedGame.Live"/>, whose
+    /// events come from another thread.</summary>
+    IReadOnlyList<IPlayedGame> Games => [];
+    /// <summary>It is played, held, or ended; another game came or left; or one says otherwise how it stands (<see cref="LiveGame.State"/>).</summary>
     event Action? Changed;
 }

@@ -192,10 +192,18 @@ public sealed class PartLooks
             foreach (var (group, icon) in _ofGroups)
                 if (groups.Contains(group, StringComparison.Ordinal)) return icon;
         if (isInstance || text is null) return Icons.Cube;
+        return MostTelling(text.Parts) is { } most ? IconNames.Letter(IconBy(most, text)) : otherwise;
+    }
+
+    /// <summary>The same for a thing of which no more is known than what it is made of.</summary>
+    public string IconOf(IEnumerable<string> parts, bool isInstance, string otherwise = Icons.Midpoint) => isInstance ? Icons.Cube : MostTelling(parts) is { } most ? IconNames.Letter(most.Icon) : otherwise;
+
+    private PartLook? MostTelling(IEnumerable<string> parts)
+    {
         PartLook? most = null;
-        foreach (var part in text.Parts)
+        foreach (var part in parts)
             if (Knows(part) && Of(part) is { Rank: > 0 } look && look.Rank > (most?.Rank ?? 0)) most = look;
-        return most is null ? otherwise : IconNames.Letter(IconBy(most, text));
+        return most;
     }
 
     /// <summary>The icon of a part of a thing, which may go by one of its fields, as that of a shape.</summary>
@@ -208,6 +216,9 @@ public sealed class PartLooks
 
     /// <summary>Whether a row tells of it: it is then one that the engine or a plugin knows, rather than the game's own.</summary>
     public bool Knows(string part) => _rows.ContainsKey(part);
+
+    /// <summary>The parts whose names for people have some words in them.</summary>
+    public IReadOnlyList<string> Called(string words) => [.. _rows.Keys.Where(part => Of(part).Title.Contains(words, StringComparison.CurrentCultureIgnoreCase))];
 
     public PartLook Of(string part, bool isScript = false)
     {
