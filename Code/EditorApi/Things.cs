@@ -263,8 +263,9 @@ public sealed class PartLooks
     }
 
     /// <summary>A field's name for people.</summary>
-    public string TitleOf(string part, FieldRow field) => _rows.GetValueOrDefault(part) is { } row
-        && (_words.Find($"{row.Id}.{field.Field.Key}") ?? _words.Find($"{row.PluginId}.field.{field.Field.Key}")) is { } title ? title : field.Title;
+    public string TitleOf(string part, FieldRow field) => TitleOf(part, field.Field);
+    public string TitleOf(string part, FieldDescription field) => _rows.GetValueOrDefault(part) is { } row
+        && (_words.Find($"{row.Id}.{field.Key}") ?? _words.Find($"{row.PluginId}.field.{field.Key}")) is { } title ? title : FieldRow.TitleOf(field);
 
     /// <summary>What a group of fields is called (<see cref="FieldRow.Category"/>).</summary>
     public string GroupTitleOf(string part, string category) =>

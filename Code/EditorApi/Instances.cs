@@ -82,30 +82,41 @@ public static class AnyThing
 {
     private const string Enabled = "enabled", On = "true", Off = "false";
 
-    extension(ISceneDocument scene)
+    extension(IThingOwner owner)
     {
         /// <summary>What a thing has at a path, whether the scene says it or the file of the instance it is of; null where neither does.</summary>
-        public string? ValueOf(Guid thing, string path) => scene.TextOf(thing) is { } text && PartOf.PathIn(text, path) is { } at ? text.Json(at) : null;
+        public string? ValueOf(Guid thing, string path) => owner.TextOf(thing) is { } text && PartOf.PathIn(text, path) is { } at ? text.Json(at) : null;
 
+        /// <summary>Whether a thing is on by itself, whatever it hangs from is.</summary>
+        public bool IsOn(Guid thing) => (owner.Json(thing, Enabled) ?? owner.Below(thing, Enabled)) != Off;
+    }
+
+    extension(ISceneDocument scene)
+    {
         /// <summary>What a thing is called in the scene; one inside an instance as its file calls it, where the scene does not.</summary>
         public string? NameOf(Guid thing) => scene.File.Find(thing) is { } text && (text.Name is not null || text.Instance is null) ? text.Name
             : scene.InWorld(thing) is { IsAlive: true } there ? there.Name : null;
-
-        /// <summary>Whether a thing is on by itself, whatever it hangs from is.</summary>
-        public bool IsOn(Guid thing) => (scene.Json(thing, Enabled) ?? scene.Below(thing, Enabled)) != Off;
 
         /// <summary>Whether a thing comes from the file of an instance, rather than from the scene's own text.</summary>
         public bool IsInside(Guid thing) => scene.InstanceAround(thing) is not null;
     }
 
-    extension(ISceneEdit edit)
+    extension(IFieldEdit edit)
     {
         /// <summary>Switches a thing on or off. The state it has by itself is not written.</summary>
-        public void Switch(ISceneDocument scene, Guid thing, bool on)
+        public void Switch(IThingOwner owner, Guid thing, bool on)
         {
             var wanted = on ? On : Off;
-            if ((scene.Below(thing, Enabled) ?? On) != wanted) edit.Set(thing, Enabled, wanted);
-            else if (scene.Json(thing, Enabled) is not null) edit.Remove(thing, Enabled);
+            if ((owner.Below(thing, Enabled) ?? On) != wanted) edit.Set(thing, Enabled, wanted);
+            else if (owner.Json(thing, Enabled) is not null) edit.Remove(thing, Enabled);
+        }
+
+        /// <summary>Takes a component or a script off a thing. The last script of a list takes the list with it.</summary>
+        /// <param name="part">Its path, as <see cref="PartOf.Path"/>.</param>
+        public void TakeOff(IThingOwner owner, Guid thing, string part)
+        {
+            var isScript = part.StartsWith(PartOf.Scripts + "/", StringComparison.Ordinal);
+            edit.Remove(thing, isScript && owner.HasScriptPlaces(thing) && owner.PartsOf(thing).Count(static each => each.IsScript) == 1 ? PartOf.Scripts : part);
         }
     }
 }

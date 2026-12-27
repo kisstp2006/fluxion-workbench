@@ -35,7 +35,8 @@ public sealed partial class DockLayout
 
     /// <summary>Shows a panel: the tab it has, brought to the front, or a new one where it last stood, or else at its home.</summary>
     /// <param name="another">Opens it once more though it is open.</param>
-    public DockTab Open(string panel, DockHome home = DockHome.Middle, bool another = false)
+    /// <param name="below">The panel under which it first stands, in a stack of its own; its home counts where that one is not open.</param>
+    public DockTab Open(string panel, DockHome home = DockHome.Middle, bool another = false, string? below = null)
     {
         if (!another && Of(panel).FirstOrDefault() is { } there)
         {
@@ -50,6 +51,7 @@ public sealed partial class DockLayout
             var beside = Tabs.Where(other => last.Beside.Contains(other.Key)).ToArray();
             if (beside.Length > 0) return last.Side == DockSide.Into ? AddTo(beside[0].Stack, tab, last.Index) : AddBeside(Around(beside), last.Side, tab, last.Share, last.Home, ofRow: true);
         }
+        if (below is not null && Of(below).FirstOrDefault() is { } above) return AddBeside(above.Stack, DockSide.Below, tab, BottomShare, DockHome.None);
         if (Stacks.FirstOrDefault(stack => stack.Home == home) is { } stack) return AddTo(stack, tab);
         var middle = Stacks.FirstOrDefault(stack => stack.Home == DockHome.Middle);
         return home switch

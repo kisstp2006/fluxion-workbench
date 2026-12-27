@@ -23,6 +23,7 @@ internal sealed class AssetAndMore(FieldRow whole) : IFieldOwner
 
     public string Path => _whole.Owner.Path;
     public ISceneDocument? Scene => _whole.Scene;
+    public bool IsLive => _whole.Owner.IsLive;
     public string? Json(Guid key, string path) => PartOf(_whole.Owner.Json(key, _at), path);
     public string? Below(Guid key, string path) => PartOf(_whole.Owner.Below(key, _at), path);
     public IFieldEdit Edit(string name) => new Halves(this, _whole.Owner.Edit(name));

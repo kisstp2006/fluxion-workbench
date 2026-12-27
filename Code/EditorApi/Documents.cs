@@ -213,7 +213,8 @@ public sealed class StepsTogether(Func<IEnumerable<ISteps>> all) : ISteps
 /// <summary>On a panel with steps of its own that are of no document, as what is done with files: with the panel in front, undo and redo go to these.</summary>
 public interface IHasSteps
 {
-    ISteps Steps { get; }
+    /// <summary>Null while they go to the document that is worked on, as with any other panel.</summary>
+    ISteps? Steps { get; }
 }
 
 /// <summary>On a panel that shows a document and changes it, in a tab of the document or beside it as the tree does: with the panel in front, that document
@@ -249,7 +250,7 @@ public abstract class DocumentPanel(IDocuments documents) : Workbench.Panel, ISh
 
 /// <summary>A scene that is open: its file's text, which is the truth and what is saved, and a world made from it to look at,
 /// in which nothing of the game runs. Entities go by their UUIDs, which outlive undoing, deleting and loading again.</summary>
-public interface ISceneDocument : IDocument, IFieldOwner
+public interface ISceneDocument : IDocument, IThingOwner
 {
     new string Path { get; }
 
@@ -302,13 +303,11 @@ public interface ISceneDocument : IDocument, IFieldOwner
     string? IFieldOwner.Json(Guid entity, string path) => File.Find(entity)?.Json(path);
     IReadOnlyList<UnsavedFile> IDocument.Unsaved => IsChanged ? [new(Path, File.ToBytes())] : [];
 
-    /// <summary>The components and scripts of a thing, in the order of the file: for an instance and what is inside one also those that
-    /// its own file gives.</summary>
-    IReadOnlyList<PartOf> PartsOf(Guid entity) => PartOf.In(File.Find(entity));
+    /// <summary>What the scene's text itself says is in <see cref="File"/>.</summary>
+    SceneEntity? IThingOwner.TextOf(Guid thing) => File.Find(thing);
 
-    /// <summary>The whole of a thing, as if the scene had all of it written: of an instance and of what is inside one also what its own file gives,
-    /// with the scene's changes done in it. Null where the thing is not there. What the scene's text itself says is in <see cref="File"/>.</summary>
-    SceneEntity? TextOf(Guid thing) => File.Find(thing);
+    /// <summary>What a scene says of an instance and of what is inside one goes by the scripts' types: their places are those of another file.</summary>
+    bool IThingOwner.HasScriptPlaces(Guid thing) => File.Find(thing) is { Instance: null };
 
     /// <summary>The instance a thing is inside of, the outermost, which the scene's text has; null for what the text has itself.</summary>
     Guid? InstanceAround(Guid thing) => null;

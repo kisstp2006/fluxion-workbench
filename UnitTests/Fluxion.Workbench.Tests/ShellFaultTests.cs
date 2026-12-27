@@ -72,6 +72,8 @@ static class ShellFaultTests
             TypingCounts(shell, main);
             Check.Same(main.Changes, 0, "a number that is none does not change by being drawn");
             FaultsAreTold(shell, main);
+            KeysFollowTheTab(shell, main);
+            Unfolds(shell, main);
             ButtonsAndKeys(shell, main);
             FieldMenu(shell, main);
             SearchEntered(shell, main);
@@ -128,6 +130,66 @@ static class ShellFaultTests
         }
         File.SetAttributes(layoutFile, FileAttributes.Normal);
     });
+
+    /// <summary>A tab that is clicked has the keys, also one whose panel was never seen; one that opens by itself has them not.</summary>
+    private static void KeysFollowTheTab(Shell shell, MainPanel main)
+    {
+        var before = shell.Layout;
+        Begin();
+        Click(shell, main, "name");
+        shell.Open(Side, goesThere: false);
+        Frames(shell);
+        Check.True(shell.Layout.Find(Side) is { IsActive: true } && shell.PanelAtFront == main, "it is seen, and the keys stay where they were");
+
+        Begin();
+        var tab = shell.Ui.BoxOf("tab." + Side)!.Value;
+        shell.PointerMoved(tab.X + tab.Width / 2, tab.Y + tab.Height / 2);
+        Press(shell);
+        shell.Frame();
+        Check.True(shell.PanelAtFront is SidePanel, $"{shell.PanelAtFront} has the keys");
+        shell.UseLayout(before);
+        Frames(shell);
+
+        void Begin()
+        {
+            var layout = With(Main, Side);
+            layout.Add(Bottom, layout.Find(Side)!.Stack);
+            shell.UseLayout(layout);
+            Frames(shell);
+        }
+    }
+
+    /// <summary>What stands in a section that is folded in is brought into sight from outside.</summary>
+    private static void Unfolds(Shell shell, MainPanel main)
+    {
+        const string List = "long", Card = "card", Sought = "sought";
+        const int Above = 60;
+        var (isSought, isShown) = (false, false);
+        main.Also = ui =>
+        {
+            using (ui.Column(width: 200, height: 100))
+            using (ui.Scroll(List))
+            {
+                for (var row = 0; row < Above; row++) ui.Text("above");
+                using (ui.Scope("inner"))
+                {
+                    if (isSought) ui.Unfold(Card);
+                    if (ui.Section(Card, "Card", opens: false).IsOpen)
+                        ui.Button(Sought, "Sought");
+                }
+            }
+            ulong number;
+            using (ui.Scope("inner")) number = ui.NumberOf(Sought);
+            if (isSought) isShown = ui.Reveal(List, number);
+        };
+        Frames(shell);
+        isSought = true;
+        Frames(shell);
+        Frames(shell);
+        Check.True(isShown, "it is open, and within what is seen of the list");
+        main.Also = null;
+        Frames(shell);
+    }
 
     private static void TypingCounts(Shell shell, MainPanel main)
     {

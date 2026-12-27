@@ -11,6 +11,8 @@ public sealed class PanelAttribute(string id) : RowAttribute(id)
 {
     /// <summary>Where it first stands.</summary>
     public DockHome Home { get; set; } = DockHome.Middle;
+    /// <summary>The whole id of the panel under which it first stands, for one that belongs to it. Where that one is not open, <see cref="Home"/> counts.</summary>
+    public string? Below { get; set; }
     /// <summary>It may be open more than once.</summary>
     public bool Several { get; set; }
     /// <summary>The place its keys are looked up in, as <c>view</c>; its own id where none is given.</summary>

@@ -230,20 +230,20 @@ public sealed class SceneDrops(IEditorContext editor)
 
     /// <summary>Adds a component or a script to a thing, and before it those it does nothing without.</summary>
     /// <param name="json">Its fields; the standard ones where they are left out.</param>
-    public void Add(ISceneEdit edit, ISceneDocument scene, Guid thing, string part, bool isScript, string? json = null)
+    public void Add(IFieldEdit edit, IThingOwner owner, Guid thing, string part, bool isScript, string? json = null)
     {
         if (isScript)
         {
             json ??= $"{{ \"{PartOf.ScriptType}\": {SceneJson.Text(part)} }}";
-            var scripts = scene.PartsOf(thing).Where(each => each is { IsScript: true, IsTakenOff: false }).ToList();
+            var scripts = owner.PartsOf(thing).Where(each => each is { IsScript: true, IsTakenOff: false }).ToList();
             // What a scene says of an instance goes by the scripts' types, and what a thing of its own has is a list.
-            if (scene.File.Find(thing) is not { Instance: null }) edit.Set(thing, PartOf.ByType(part, scripts.Count(each => each.Name == part)), json);
+            if (!owner.HasScriptPlaces(thing)) edit.Set(thing, PartOf.ByType(part, scripts.Count(each => each.Name == part)), json);
             else if (scripts.Count > 0) edit.Set(thing, $"{PartOf.Scripts}/{scripts.Count}", json);
             else edit.Set(thing, PartOf.Scripts, $"[{json}]");
             return;
         }
-        if (scene.ValueOf(thing, part) is not null) return;
-        foreach (var needed in Looks.NeededBy(part, has => scene.ValueOf(thing, has) is not null)) edit.Set(thing, needed, "{}");
+        if (owner.ValueOf(thing, part) is not null) return;
+        foreach (var needed in Looks.NeededBy(part, has => owner.ValueOf(thing, has) is not null)) edit.Set(thing, needed, "{}");
         edit.Set(thing, part, json ?? "{}");
     }
 }

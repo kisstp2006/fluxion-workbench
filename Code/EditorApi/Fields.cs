@@ -66,6 +66,9 @@ public interface IFieldOwner
     /// <summary>The scene its fields are of, in which things are pointed at and dropped from; null for what is of no scene.</summary>
     ISceneDocument? Scene => this as ISceneDocument;
 
+    /// <summary>Whether its values are those of a game that runs, which stand in no file.</summary>
+    bool IsLive => false;
+
     /// <summary>What it says itself at a path such as <c>SpotLight3D/intensity</c>; null where it says nothing.</summary>
     string? Json(Guid key, string path);
 
@@ -78,7 +81,17 @@ public interface IFieldOwner
 
     /// <summary>What else can be done with a field, for its menu: beside putting it back, copying and pasting it.</summary>
     IReadOnlyList<Workbench.Interface.MenuItem> MenuOf(FieldRow row) => [];
+
+    /// <summary>What stands at the end of a field's line to have its value kept, as one of the running game is in its scene; null where there is nothing to keep. It is asked
+    /// in every frame.</summary>
+    FieldPin? PinOf(FieldRow row) => null;
 }
+
+/// <summary>The pin at the end of a field's line.</summary>
+/// <param name="IsOn">The value is kept.</param>
+/// <param name="Tip">What it does, or why it does nothing.</param>
+/// <param name="Press">Keeps the value, or keeps it no more; null where that cannot be done.</param>
+public readonly record struct FieldPin(bool IsOn, string Tip, Action? Press);
 
 /// <summary>An open change of fields, seen at once. Let go of without a commit it leaves nothing.</summary>
 public interface IFieldEdit : IDisposable
@@ -272,9 +285,11 @@ public sealed class FieldRow
     public FieldValue Value { get; }
 
     /// <summary>The name for people, made of the one in code: <c>MaxSpeed</c> is "Max speed".</summary>
-    public string Title => Field.Hints.GetValueOrDefault("displayName") ?? TitleOf(Field.Member.Length > 0 ? Field.Member : Field.Key);
+    public string Title => TitleOf(Field);
+    public static string TitleOf(FieldDescription field) => field.Hints.GetValueOrDefault("displayName") ?? TitleOf(field.Member.Length > 0 ? field.Member : field.Key);
     public string? Tip => Field.Doc;
-    public string? Unit => Field.Hints.GetValueOrDefault("unit");
+    public string? Unit => UnitOf(Field);
+    public static string? UnitOf(FieldDescription field) => field.Hints.GetValueOrDefault("unit");
     /// <summary>The words that stand in a number as long as nobody says one, as "none" for a limit; null where the standard value stands there.</summary>
     public string? Unsaid => Value.IsWritten ? null : Field.Hints.GetValueOrDefault(UnsaidHint);
     public const string UnsaidHint = "unsaid";
@@ -287,7 +302,8 @@ public sealed class FieldRow
 
     /// <summary>What a shown number is times the kept one: an angle is kept in radians and shown in degrees, and so is how fast one turns. A cone is
     /// kept from its middle to its edge and shown from edge to edge, as it is seen.</summary>
-    public double Shown => Unit is "°" or "°/s" ? HalfTurn / Math.PI * (Field.Hints.GetValueOrDefault("handle") == "Cone" ? 2 : 1) : 1;
+    public double Shown => ShownOf(Field);
+    public static double ShownOf(FieldDescription field) => UnitOf(field) is "°" or "°/s" ? HalfTurn / Math.PI * (field.Hints.GetValueOrDefault("handle") == "Cone" ? 2 : 1) : 1;
 
     /// <summary>What the code puts it under, by .NET's <c>[Category]</c>; empty where it says none.</summary>
     public string Category => Field.Hints.GetValueOrDefault("category") ?? "";
@@ -297,7 +313,7 @@ public sealed class FieldRow
     /// <param name="others">The rows of what it is a field of.</param>
     public bool IsUsed(IReadOnlyList<FieldRow> others)
     {
-        if (Field.Hints.TryGetValue("usedBeside", out var beside) && Scene is { } scene && Entities.Any(entity => scene.ValueOf(entity, beside) is null)) return false;
+        if (Field.Hints.TryGetValue("usedBeside", out var beside) && (Owner as IThingOwner ?? Scene) is { } things && Entities.Any(entity => things.ValueOf(entity, beside) is null)) return false;
         if (!Field.Hints.TryGetValue("usedWhen.field", out var member) || others.FirstOrDefault(other => other.Field.Member == member) is not { Value.IsMixed: false } deciding) return true;
         var value = deciding.Value.Json?.Trim('"').Replace("_", "");
         return Field.Hints["usedWhen.values"].Split(',').Contains(value, StringComparer.OrdinalIgnoreCase);

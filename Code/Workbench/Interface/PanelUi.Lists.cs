@@ -88,7 +88,10 @@ public sealed unsafe partial class PanelUi
     /// <returns>Whether both are there already.</returns>
     public bool Reveal(string scroll, string id) => ShowIn(IdOf(scroll), IdOf(id));
 
-    internal bool Reveal(string scroll, ulong shown) => ShowIn(IdOf(scroll), shown);
+    /// <param name="shown">Its number (<see cref="NumberOf"/>), where it stands in another scope.</param>
+    public bool Reveal(string scroll, ulong shown) => ShowIn(IdOf(scroll), shown);
+    /// <summary>What tells an item of here from all others of the window.</summary>
+    public ulong NumberOf(string id) => IdOf(id);
 
     /// <summary>What on a page of the settings is to be looked at, and where a part of the page said that it stands.</summary>
     internal string? Sought

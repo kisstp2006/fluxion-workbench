@@ -49,6 +49,8 @@ public sealed unsafe partial class PanelUi
 
     internal string OnWord { get; set; } = "on";
     internal string OffWord { get; set; } = "off";
+    /// <summary>What a switch says.</summary>
+    public string WordOf(bool on) => on ? OnWord : OffWord;
 
     /// <summary>A switch, as for a part that can be off.</summary>
     public bool Switch(string id, ref bool on, bool mixed = false, bool enabled = true) => Switch(IdOf(id), ref on, mixed, enabled);
@@ -189,7 +191,7 @@ public sealed unsafe partial class PanelUi
     }
 
     /// <summary>A colour in words: the heat of a light, the name of a plain one, and else its code.</summary>
-    private string WordsOf(Color color, bool isLight)
+    public string WordsOf(Color color, bool isLight = false)
     {
         if (color.ToHex() is var code && ColorNames.TryGetValue(code, out var name)) return name;
         return isLight && LightColors.KelvinOf(color) is { } kelvin ? $"{kelvin:0}\u00A0{Kelvin}" : code.ToUpperInvariant();

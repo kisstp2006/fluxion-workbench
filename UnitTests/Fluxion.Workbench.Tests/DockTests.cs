@@ -10,6 +10,7 @@ static class DockTests
     public static void Run()
     {
         OpensAtHome();
+        OpensBelow();
         ComesBackWhereItWas();
         MovesTabs();
         KeepsWhatIsNotKnown();
@@ -46,6 +47,23 @@ static class DockTests
         Check.Same(Short(layout.Root), "[tree (scene files*,output) inspector]");
         Check.Same(layout.Open("scene", another: true).Key, "scene#2");
         Check.Same(Short(layout.Root), "[tree (scene,scene#2* files*,output) inspector]");
+    }
+
+    /// <summary>Some panels first stand under another one, in a stack of their own.</summary>
+    private static void OpensBelow()
+    {
+        var layout = Usual();
+        var opened = layout.Open("changed", DockHome.Right, below: "inspector");
+        Check.Same(Short(layout.Root), "[tree (scene files,output*) (inspector changed)]");
+        // Where it was put later it comes back.
+        layout.Move(opened, layout.Find("files")!.Stack);
+        layout.Close(layout.Find("changed")!);
+        layout.Open("changed", DockHome.Right, below: "inspector");
+        Check.Same(Short(layout.Root), "[tree (scene files,output,changed*) inspector]");
+        // Without the other one it has its home.
+        layout = Usual();
+        layout.Open("changed", DockHome.Right, below: "nowhere");
+        Check.Same(Short(layout.Root), "[tree (scene files,output*) inspector,changed*]");
     }
 
     private static void ComesBackWhereItWas()

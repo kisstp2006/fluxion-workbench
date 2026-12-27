@@ -56,16 +56,17 @@ public sealed partial class Shell
     /// <param name="panel">The whole id of its row.</param>
     /// <param name="another">Opens one more of a kind that may be open more than once.</param>
     /// <param name="state">What it is to show, kept as <see cref="DockTab.State"/>.</param>
+    /// <param name="goesThere">Whether the keys are the panel's from now on; else the one that is worked in keeps them.</param>
     /// <returns>The panel; null where nobody gives it or it could not be made.</returns>
-    public Panel? Open(string panel, bool another = false, string? state = null)
+    public Panel? Open(string panel, bool another = false, string? state = null, bool goesThere = true)
     {
         var row = Editor.FindRow(panel);
-        var tab = Layout.Open(PanelPlace(panel), row?.Choice("home", DockHome.Middle) ?? DockHome.Middle, another && row?.Yes("several") == true);
+        var tab = Layout.Open(PanelPlace(panel), row?.Choice("home", DockHome.Middle) ?? DockHome.Middle, another && row?.Yes("several") == true, row?.Text("below") is { } below ? PanelPlace(below) : null);
         if (state is not null) tab.State = state;
         _besideOthers.Remove(tab);
         MakeSeen(tab);
         var made = PanelOf(tab).Panel;
-        _focused = made ?? _focused;
+        if (goesThere) _focused = made ?? _focused;
         Redraw();
         return made;
     }
@@ -354,7 +355,7 @@ public sealed partial class Shell
                 Layout.Activate(tab);
                 ui.Again();
             }
-            if (tab.IsActive && ui.PointerPressed && ui.IsWithin(number)) _focused = panel ?? _focused;
+            if (tab.IsActive && ui.PointerPressed && ui.IsWithin(number)) _focused = PanelOf(tab).Panel ?? _focused;
             if (ui.RightClicked(id)) ui.ShowMenu(TabMenu(tab));
             ui.Drags(id, () => tab, title, icon);
             using (ui.Opened(new Declaration

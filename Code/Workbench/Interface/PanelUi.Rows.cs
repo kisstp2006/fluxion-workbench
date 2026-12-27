@@ -180,6 +180,9 @@ public sealed unsafe partial class PanelUi
         return new(outer, isOpen, switched, wantsMenu);
     }
 
+    /// <summary>Has a <see cref="Section(string, string, string?, bool, bool, string?)"/> or a <see cref="Fold(string, string, bool)"/> of here be open, so that something in it can be seen.</summary>
+    public void Unfold(string id) => _folds[IdOf(id)] = true;
+
     /// <summary>A line that folds what is under it, as "More (7)". True while that is open.</summary>
     public bool Fold(string id, string words, bool opens = false) => Fold(id, words, default, opens);
 
