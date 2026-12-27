@@ -157,6 +157,9 @@ public sealed unsafe partial class PanelUi : IDisposable
     /// <summary>Who took the time of the frame.</summary>
     internal Timing.WindowTimes? Times { get; init; }
 
+    /// <summary>Looks for things with the same id; null where nobody is told of them.</summary>
+    internal SharedIds? SharedIds { get; init; }
+
     /// <summary>Has the window drawn after so many seconds, for what changes by itself.</summary>
     public void Wake(double seconds) => WakeAt = Math.Min(WakeAt, Now + seconds);
 
@@ -166,6 +169,7 @@ public sealed unsafe partial class PanelUi : IDisposable
         _input = input;
         (_again, WakeAt, PointerShape, _placeCounts) = (false, double.PositiveInfinity, null, false);
         _asked.Clear();
+        SharedIds?.Begin();
         (_scope, _depth) = (FirstScope, 0);
         _scrolls.Clear();
         _wheeled.Clear();
@@ -268,6 +272,7 @@ public sealed unsafe partial class PanelUi : IDisposable
 
     private void Open(in Declaration declaration)
     {
+        SharedIds?.Look(declaration);
         Raw.Open(declaration);
         _depth++;
     }

@@ -26,6 +26,8 @@ public sealed record ShellOptions
     public IReadOnlyList<Backend> Backends { get; init; } = [Backend.D3D12, Backend.D3D11];
     /// <summary>With <see cref="Offscreen"/>: draws on the processor, alike on all machines.</summary>
     public bool Software { get; init; }
+    /// <summary>Is told of each place in the code that draws things of the same id, which are one to the pointer. For tests: looking for them takes time.</summary>
+    public Action<string>? TellsSharedIds { get; init; }
     /// <summary>With <see cref="Offscreen"/>: no thing glides or fades, and time stands still.</summary>
     internal double? Clock { get; init; }
 }

@@ -117,7 +117,7 @@ public sealed partial class Shell : IDisposable
                 var device = backend == options.Backends[0] ? firstDevice!.GetAwaiter().GetResult() : GraphicsDevice.OpenDevice(backend);
                 return GraphicsDevice.ForWindow(device, (nint)(_window?.NativeHandle ?? 0), _width, _height, capture: _window is null);
             });
-        using (Times.Of(TimedKind.Window, WindowTimes.InterfaceDrawing)) _surface = new(Graphics, _fonts, Drag, Times);
+        using (Times.Of(TimedKind.Window, WindowTimes.InterfaceDrawing)) _surface = new(Graphics, _fonts, Drag, Times, options.TellsSharedIds);
         _ui = _surface.Panel;
         (_ui.SquareName, _ui.WheelName, _ui.DecimalSign) = (Words["fluxion.shell.square"], Words["fluxion.shell.wheel"], Words["fluxion.shell.decimal"]);
         _ui.ColorNames = PlainColors.ToDictionary(color => color.Code, color => Words["fluxion.shell.color." + color.Name]);

@@ -28,7 +28,7 @@ internal sealed unsafe class InterfaceSurface : IDisposable
     private UiCommand* _commands;
     private int _count;
 
-    public InterfaceSurface(GraphicsDevice graphics, InterfaceFonts fonts, DragDrop drag, WindowTimes times)
+    public InterfaceSurface(GraphicsDevice graphics, InterfaceFonts fonts, DragDrop drag, WindowTimes times, Action<string>? tellsSharedIds)
     {
         (_graphics, _times) = (graphics, times);
         _faces = GCHandle.Alloc(fonts.Faces);
@@ -39,7 +39,7 @@ internal sealed unsafe class InterfaceSurface : IDisposable
         // A letter one face lacks is drawn from that of the words, and an icon in the midst of words from the icons'.
         _renderer.Batcher.SetFallbacks([PanelUi.PlainFont, PanelUi.IconFont]);
         var pictures = new PictureStore(graphics, _renderer.Batcher);
-        Panel = new PanelUi(_ui, pictures, drag, fonts.Faces) { Times = times };
+        Panel = new PanelUi(_ui, pictures, drag, fonts.Faces) { Times = times, SharedIds = tellsSharedIds is null ? null : new(tellsSharedIds) };
         _renderer.DrawCustom = (in UiCommand command, Rhi.Rect? cut, in RenderTarget target) =>
         {
             if (command.As.Custom.Data >= OwnPass.FirstCustom) Panel.OwnPass.Draw(_graphics, command, cut, target);
