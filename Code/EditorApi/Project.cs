@@ -253,6 +253,10 @@ public interface IAssets
     /// <summary>Raised before <see cref="Changed"/> for files without an id, which that cannot name: their paths from the project's folder.</summary>
     event Action<IReadOnlyCollection<string>>? NamelessChanged { add { } remove { } }
 
+    /// <summary>Files are on the disk with other contents, or are brought in in another way, or are there now or at another place: their paths from the project's
+    /// folder. For who has them read again, as a running game does; of those that went it is not told.</summary>
+    event Action<IReadOnlyCollection<string>>? Written { add { } remove { } }
+
     /// <summary>The engine knows by now of files that came, went or moved: their whole paths, as they were and as they are.</summary>
     event Action<IReadOnlyCollection<string>>? EngineKnows { add { } remove { } }
 }
