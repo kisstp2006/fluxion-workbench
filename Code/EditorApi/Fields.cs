@@ -275,6 +275,9 @@ public sealed class FieldRow
     public string Title => Field.Hints.GetValueOrDefault("displayName") ?? TitleOf(Field.Member.Length > 0 ? Field.Member : Field.Key);
     public string? Tip => Field.Doc;
     public string? Unit => Field.Hints.GetValueOrDefault("unit");
+    /// <summary>The words that stand in a number as long as nobody says one, as "none" for a limit; null where the standard value stands there.</summary>
+    public string? Unsaid => Value.IsWritten ? null : Field.Hints.GetValueOrDefault(UnsaidHint);
+    public const string UnsaidHint = "unsaid";
     public double? Least => Number("range.minimum");
     public double? Most => Number("range.maximum");
     public double? Step => Number("range.step") is > 0 and var step ? step : null;

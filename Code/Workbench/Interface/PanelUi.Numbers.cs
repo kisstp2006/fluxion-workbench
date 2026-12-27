@@ -21,6 +21,10 @@ public readonly record struct NumberLook
     /// <summary>The things it is of have different numbers: it shows a dash. Dragging moves each by the same, which
     /// <see cref="PanelUi.MovedBy"/> says.</summary>
     public bool Mixed { get; init; }
+    /// <summary>What stands there as long as nobody says a number, as "none"; dragging begins at the value.</summary>
+    public string? Unsaid { get; init; }
+    /// <summary>The words that stand there in place of the number.</summary>
+    internal string? Instead => Mixed ? PanelUi.MixedMark : Unsaid;
     public bool ReadOnly { get; init; }
     /// <summary>Its width; 0 takes the room there is.</summary>
     public float Width { get; init; }
@@ -81,7 +85,7 @@ public sealed unsafe partial class PanelUi
         {
             if (_input.Pressed && IsOver(id)) (_held, _dragged) = (id, double.IsFinite(value) ? value : 0);
             if (IsHeld(id) && _pulled) DragNumber(ref value, look);
-            else if (WantsTyping(id)) isTyping = StartTyping(id, look.Mixed ? "" : TextOf(value, look, plain: true));
+            else if (WantsTyping(id)) isTyping = StartTyping(id, look.Instead is not null ? "" : TextOf(value, look, plain: true));
         }
         using (FieldBox(id, isTyping || IsHeld(id) && _pulled, look.Width, FieldHeight, look.ReadOnly, false, look.ReadOnly ? (byte)Cursor.Arrow : (byte)Cursor.ResizeEw, tight: letter is not null, bare: letter is ""))
         {
@@ -90,8 +94,8 @@ public sealed unsafe partial class PanelUi
             {
                 var typed = Type(id, null, false, false, out var ended);
                 // One that was only gone through keeps the digits that are not shown.
-                if (ended && (look.Mixed || typed != TextOf(before, look, plain: true)) && TypedNumber.Read(typed) is { } number) (value, MovedBy) = (look.Held(number), null);
-                if (ended && look.Mixed && typed.Length > 0 && value == before) return true;
+                if (ended && (look.Instead is not null || typed != TextOf(before, look, plain: true)) && TypedNumber.Read(typed) is { } number) (value, MovedBy) = (look.Held(number), null);
+                if (ended && look.Instead is not null && typed.Length > 0 && value == before) return true;
             }
             else SayNumber(id, value, look, letter is null ? null : Behind(look.Unit));
             if (look.Unit is not null && letter is null) Say(look.Unit, Shades.Off, PlainFont, TextSize);
@@ -110,14 +114,14 @@ public sealed unsafe partial class PanelUi
     private void SayNumber(ulong id, double value, in NumberLook look, string? unit)
     {
         var place = Sub(id, NumberWords);
-        var whole = look.Mixed ? MixedMark : TextOf(value, look) + unit;
+        var whole = look.Instead ?? TextOf(value, look) + unit;
         var room = BoxOf(place)?.Width ?? float.PositiveInfinity;
         var toPlaces = look with { Places = null };
         // Digits say more than a unit does, which stands beside others of its kind and is told when it is pointed at.
-        var behind = look.Mixed || HasRoom(whole, room) || unit is { Length: 1 } ? unit : null;
-        var words = look.Mixed ? whole : Rounded(behind == unit ? whole : TextOf(value, look), value, number => TextOf(number, toPlaces) + behind, shorter => HasRoom(shorter, room));
+        var behind = look.Instead is not null || HasRoom(whole, room) || unit is { Length: 1 } ? unit : null;
+        var words = look.Instead is not null ? whole : Rounded(behind == unit ? whole : TextOf(value, look), value, number => TextOf(number, toPlaces) + behind, shorter => HasRoom(shorter, room));
         using (Opened(new Declaration { Id = Name(place), Width = Sizing.Grow(), Clip = new Clip { Horizontal = true, NoDragScroll = true }, Passthrough = true }))
-            Say(words, look.ReadOnly || look.Mixed ? Shades.Quiet : Shades.Text, PlainFont, TextSize);
+            Say(words, look.ReadOnly || look.Instead is not null ? Shades.Quiet : Shades.Text, PlainFont, TextSize);
         if (IsOver(id) && (words != whole || !HasRoom(whole, room))) TipOf(id, unit is null && look.Unit is not null ? $"{whole} {look.Unit}" : whole);
     }
 

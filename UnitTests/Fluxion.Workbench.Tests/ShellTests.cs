@@ -39,6 +39,8 @@ static class ShellTests
         public int Chosen, Clicks, Taken, Drawn;
         public bool Throws;
         /// <summary>How wide it found itself when it was drawn last.</summary>
+        public double Limit;
+        public bool IsLimitSaid;
         public float WidthSeen;
         public string Dropped = "", Files = "";
 
@@ -52,6 +54,7 @@ static class ShellTests
                 if (ui.Button("press", "Press")) Clicks++;
                 using (ui.Row(width: 200)) ui.TextField("words", ref Words);
                 using (ui.Row(width: 200)) ui.Number("number", ref Number);
+                using (ui.Row(width: 200)) IsLimitSaid |= ui.Number("limit", ref Limit, new() { Unsaid = IsLimitSaid ? null : "none" });
                 ui.Tick("on", ref On);
                 using (ui.Row(width: 200)) ui.Choice("choice", ref Chosen, ["One", "Two", "Three"]);
                 using (ui.TreeRow("thing", "Thing")) { }
@@ -118,6 +121,14 @@ static class ShellTests
         Check.Same(panel.Number, 7);
         Drag(panel.Middle(shell.Ui, "number"), new(60, 0));
         Check.True(panel.Number > 7);
+        // One that nobody has said begins empty; to go through it says nothing, and what stood there without being said can be said.
+        Click("limit");
+        Key(Fluxion.Platform.Key.Enter);
+        Check.True(!panel.IsLimitSaid);
+        Click("limit");
+        Type("0");
+        Key(Fluxion.Platform.Key.Enter);
+        Check.True(panel is { IsLimitSaid: true, Limit: 0 });
 
         Click("on");
         Check.True(panel.On);

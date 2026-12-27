@@ -62,9 +62,10 @@ public abstract class KnownFiles<TKnown> : IDisposable where TKnown : class
     /// <summary>What was read, and what is kept of what was known until now.</summary>
     protected virtual TKnown Joined(TKnown read, TKnown? before) => read;
 
-    /// <summary>Whether a file is another because others are.</summary>
+    /// <summary>Whether a file is another because others are. A part of a file, as a graph's shader, is another with it.</summary>
     /// <param name="others">Their paths from the project's folder, and their ids.</param>
-    protected virtual bool IsTouched(string path, TKnown? known, IReadOnlySet<string> others) => others.Contains(path);
+    protected virtual bool IsTouched(string path, TKnown? known, IReadOnlySet<string> others) =>
+        others.Contains(path) || path.LastIndexOf(AssetDatabase.PartSeparator) is > 0 and var end && others.Contains(path[..end]);
 
     /// <summary>What stands in a file by now: as the engine has it, which knows what others changed and did not save, and else as on the disk. Any thread asks.</summary>
     protected static byte[]? BytesOf(GameFiles? files, string folder, string path)
@@ -123,18 +124,26 @@ public abstract class KnownFiles<TKnown> : IDisposable where TKnown : class
     private void FollowReloaded(IReadOnlyCollection<string> paths) =>
         ReadAgain(SetOf(paths.Where(static path => path.StartsWith(GameFiles.ProjectScheme, StringComparison.Ordinal)).Select(static path => path[GameFiles.ProjectScheme.Length..])));
 
+    /// <summary>Somebody holds another text of a file, which is not saved. The engine tells of it only where it has something of that file.</summary>
+    private void FollowLaid(string path) => FollowReloaded([path]);
+
     private async void FollowEngine()
     {
         if (await _engine!.ReadyAsync() is not { } application || application == _followed || _isGone) return;
         LeaveEngine();
         _followed = application;
         application.Resources.Reloaded += FollowReloaded;
+        application.Files.Laid += FollowLaid;
         ReadAgain((IReadOnlySet<string>?)null);
     }
 
     private void LeaveEngine()
     {
-        if (_followed is not null) _followed.Resources.Reloaded -= FollowReloaded;
+        if (_followed is not null)
+        {
+            _followed.Resources.Reloaded -= FollowReloaded;
+            _followed.Files.Laid -= FollowLaid;
+        }
         _followed = null;
     }
 
