@@ -305,17 +305,19 @@ public sealed class SceneWatch : IDisposable
     private readonly IDocuments _documents;
     private readonly Action<SceneChange?> _changed;
     private readonly Action _picked;
+    private readonly Action? _posed;
 
     /// <param name="changed">The scene changed; with null it is another one, or none. The one there is at first is not told of.</param>
     /// <param name="picked">Something else is picked in it.</param>
-    public SceneWatch(IDocuments documents, Action<SceneChange?> changed, Action picked)
+    /// <param name="posed">It is seen otherwise with its text as it was (<see cref="ISceneDocument.Posed"/>), which may be so in every frame: for whom that is something.</param>
+    public SceneWatch(IDocuments documents, Action<SceneChange?> changed, Action picked, Action? posed = null)
     {
-        (_documents, _changed, _picked) = (documents, changed, picked);
+        (_documents, _changed, _picked, _posed) = (documents, changed, picked, posed);
         documents.ActiveChanged += Follow;
         documents.Changed += Follow;
         documents.SelectionChanged += picked;
         Scene = documents.LastScene;
-        if (Scene is not null) Scene.SceneChanged += changed;
+        if (Scene is not null) Listen(Scene);
     }
 
     /// <summary>That of <see cref="IDocuments.LastScene"/>.</summary>
@@ -326,17 +328,29 @@ public sealed class SceneWatch : IDisposable
         _documents.ActiveChanged -= Follow;
         _documents.Changed -= Follow;
         _documents.SelectionChanged -= _picked;
-        if (Scene is not null) Scene.SceneChanged -= _changed;
+        if (Scene is not null) Leave(Scene);
         Scene = null;
+    }
+
+    private void Listen(ISceneDocument scene)
+    {
+        scene.SceneChanged += _changed;
+        scene.Posed += _posed;
+    }
+
+    private void Leave(ISceneDocument scene)
+    {
+        scene.SceneChanged -= _changed;
+        scene.Posed -= _posed;
     }
 
     private void Follow()
     {
         var scene = _documents.LastScene;
         if (scene == Scene) return;
-        if (Scene is not null) Scene.SceneChanged -= _changed;
+        if (Scene is not null) Leave(Scene);
         Scene = scene;
-        if (scene is not null) scene.SceneChanged += _changed;
+        if (scene is not null) Listen(scene);
         _changed(null);
     }
 }

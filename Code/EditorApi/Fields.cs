@@ -76,6 +76,13 @@ public interface IFieldOwner
     /// settings that these are based on. Null where there is none.</summary>
     string? Below(Guid key, string path) => null;
 
+    /// <summary>What is seen in place of what it says, as at a time of an animation; null where that is what is seen. Rows show it, and what is changed in them begins with it.</summary>
+    /// <param name="path">Of a field; or of a whole part, for an object of those of its fields that are seen otherwise.</param>
+    string? Shown(Guid key, string path) => null;
+
+    /// <summary>What a person is told who would change a field that has its value from something else for now; null where it can be changed.</summary>
+    string? WhyItStays(Guid key, string path) => null;
+
     /// <summary>Begins a change, one step to undo however much is done in it.</summary>
     IFieldEdit Edit(string name);
 
@@ -203,6 +210,28 @@ public interface IInspectorSection
     void Draw(PanelUi ui, ISceneDocument scene, IReadOnlyList<Guid> picked);
 }
 
+/// <summary>On an <see cref="IFieldMark"/>: a small button at the end of the lines of fields, as the key of an animation.
+/// <code>[FieldMark("key", Order = 1)]</code></summary>
+public sealed class FieldMarkAttribute(string id) : RowAttribute(id);
+
+/// <summary>Gives the fields of a scene a small button behind their value. It is made once and let go of with its plugin. The settings of files, what lives in a game,
+/// lists, groups and what cannot be changed have none.</summary>
+public interface IFieldMark
+{
+    /// <summary>Null for a field that has none. It is asked for each line in every frame, of all that is picked: keep what was found out.</summary>
+    FieldMark? Of(FieldRow row);
+
+    /// <summary>What a right click on it offers, and what stands at the end of the field's own menu.</summary>
+    IReadOnlyList<MenuItem> MenuOf(FieldRow row) => [];
+}
+
+/// <summary>A small button at the end of a field's line.</summary>
+/// <param name="Icon">Its name, as in <see cref="Icons"/>.</param>
+/// <param name="Ink">A colour of the theme by its name; null for a quiet one.</param>
+/// <param name="IsOn">It stands on a ground, as a key that is right here.</param>
+/// <param name="Press">Null for one that only shows something.</param>
+public readonly record struct FieldMark(string Icon, string? Ink, bool IsOn, string Tip, Action? Press);
+
 /// <summary>On an <see cref="InspectorPage"/>: what the inspector shows while a panel is worked in that picks something else than things
 /// of a scene, as the settings of files.
 /// <code>[InspectorPage("files", "fluxion.files.files")]</code></summary>
@@ -241,8 +270,8 @@ public readonly record struct FieldValue(string? Json, bool IsMixed, bool IsWrit
 /// <summary>A field of one part of the picked entities, to be shown and changed: the one kind of row for components, scripts and the
 /// settings of files. What is written is JSON, as in a scene. A value under a name the field had before is read too, and stands
 /// under the one it has now as soon as it is changed.</summary>
-/// <remarks>Its <see cref="Value"/> is worked out when it is made: make the rows again after <see cref="IDocument.Changed"/> or
-/// <see cref="ISceneDocument.SceneChanged"/>.</remarks>
+/// <remarks>Its <see cref="Value"/> is worked out when it is made: make the rows again after <see cref="IDocument.Changed"/>,
+/// <see cref="ISceneDocument.SceneChanged"/> or <see cref="ISceneDocument.Posed"/>.</remarks>
 public sealed class FieldRow
 {
     /// <summary>Between the names of a vector that a scene has under a name for each number, <c>x, y</c>.</summary>
@@ -263,17 +292,18 @@ public sealed class FieldRow
     /// <param name="part">What the entities have in the holder, where the rows of a whole part are made of many of them: they are gone over once for all rows.</param>
     public FieldRow(IFieldOwner owner, IReadOnlyList<Guid> entities, string holder, FieldDescription field, PartOnMany part) : this(owner, entities, holder, field, null, part.Unlike, part) { }
 
-    /// <summary>The two places a value may be in, made once: each is asked for thousands of things.</summary>
-    private readonly Func<Guid, string, string?> _json, _below;
+    /// <summary>The places a value may be in, made once: each is asked for thousands of things.</summary>
+    private readonly Func<Guid, string, string?> _json, _below, _shown;
 
     private FieldRow(IFieldOwner owner, IReadOnlyList<Guid> entities, string holder, FieldDescription field, FieldRow? within, IReadOnlyList<Guid> unlike, PartOnMany? part = null)
     {
         (Owner, Entities, Holder, Field, _within, _unlike) = (owner, entities, holder, field, within, unlike);
-        (_json, _below) = (owner.Json, owner.Below);
+        (_json, _below, _shown) = (owner.Json, owner.Below, owner.Shown);
         _keys = field.Key.Split(BetweenKeys);
         // A component whose keys are written small had its former ones so too.
         _formerKeys = _keys.Length > 1 ? [] : field.Key == field.Member ? [.. field.FormerNames] : [.. field.FormerNames.Select(SmallKeyOf)];
-        Value = part is not null && _keys.Length == 1 && part.HasAny(_formerKeys) == false && part.ValueOf(field.Key, field.Default) is { } known ? known : Read();
+        Value = part is not null && _keys.Length == 1 && part.HasAny(_formerKeys) == false && part.ValueOf(field.Key, field.Default) is { } known ? known : Read(ValueOf);
+        if (part?.IsSeenOtherwise(_keys) == false) _isSeenOtherwise = false;
     }
 
     public IFieldOwner Owner { get; }
@@ -282,7 +312,21 @@ public sealed class FieldRow
     public IReadOnlyList<Guid> Entities { get; }
     public string Holder { get; }
     public FieldDescription Field { get; }
+    /// <summary>What is seen: what the document says, or what is seen in the place of that for now (<see cref="IFieldOwner.Shown"/>).</summary>
     public FieldValue Value { get; }
+
+    /// <summary>What the document says, whatever is seen.</summary>
+    public FieldValue Said => _said ??= IsSeenOtherwise ? Read(SaidOn) : Value;
+    private FieldValue? _said;
+
+    /// <summary>Something else than what the document says is seen on one of the entities.</summary>
+    public bool IsSeenOtherwise => _isSeenOtherwise ??= _within?.IsSeenOtherwise == true || _unlike.Any(entity => _keys.Any(key => Owner.Shown(entity, PathOf(key)) is not null));
+    private bool? _isSeenOtherwise;
+
+    /// <summary>What a person is told who would change it while something else says what it is; null where it can be changed.</summary>
+    public string? WhyItStays => IsSeenOtherwise ? (_whyItStays ??= new(_unlike.SelectMany(entity => _keys.Select(key => Owner.WhyItStays(entity, PathOf(key)))).FirstOrDefault(static why => why is not null) ?? _within?.WhyItStays)).Value : null;
+    /// <summary>What was found out: it is asked in each frame, and where nothing stays each of the entities was asked.</summary>
+    private System.Runtime.CompilerServices.StrongBox<string?>? _whyItStays;
 
     /// <summary>The name for people, made of the one in code: <c>MaxSpeed</c> is "Max speed".</summary>
     public string Title => TitleOf(Field);
@@ -291,7 +335,7 @@ public sealed class FieldRow
     public string? Unit => UnitOf(Field);
     public static string? UnitOf(FieldDescription field) => field.Hints.GetValueOrDefault("unit");
     /// <summary>The words that stand in a number as long as nobody says one, as "none" for a limit; null where the standard value stands there.</summary>
-    public string? Unsaid => Value.IsWritten ? null : Field.Hints.GetValueOrDefault(UnsaidHint);
+    public string? Unsaid => Value.IsWritten || IsSeenOtherwise ? null : Field.Hints.GetValueOrDefault(UnsaidHint);
     public const string UnsaidHint = "unsaid";
     public double? Least => Number("range.minimum");
     public double? Most => Number("range.maximum");
@@ -356,10 +400,18 @@ public sealed class FieldRow
     public FieldOrigin Origin => _origin ??= Value.IsWritten ? FieldOrigin.Own : _unlike.Any(entity => At(entity, _below) is not null) ? FieldOrigin.Below : FieldOrigin.Code;
     private FieldOrigin? _origin;
 
-    /// <summary>The value on one of the entities; where the document says nothing it is <see cref="StandardOn"/>.</summary>
+    /// <summary>The value on one of the entities, as it is seen; where the document says nothing it is <see cref="StandardOn"/>.</summary>
     public string? ValueOn(Guid entity) => ValueOf(entity, WrittenOn(entity));
 
-    private string? ValueOf(Guid entity, string? written) => written is null ? StandardOn(entity) : _keys.Length > 1 ? Filled(written, StandardOn(entity)) : written;
+    private string? ValueOf(Guid entity, string? written) => SeenOn(entity) is not { } seen ? SaidOn(entity, written) : _keys.Length > 1 ? Filled(seen, SaidOn(entity, written)) : seen;
+
+    /// <summary>What is seen in the place of what is said; of several keys an object of those of which something is.</summary>
+    private string? SeenOn(Guid entity) => At(entity, _shown) ?? (_within?.SeenOn(entity) is not null ? _within.PartOn(entity, _keys) : null);
+
+    /// <summary>What the document says on one of the entities, whatever is seen.</summary>
+    public string? SaidOn(Guid entity) => SaidOn(entity, WrittenOn(entity));
+
+    private string? SaidOn(Guid entity, string? written) => written is null ? StandardOn(entity) : _keys.Length > 1 ? Filled(written, StandardOn(entity)) : written;
 
     /// <summary>What the value is on one of the entities when it is put back: that of below, or the code's own.</summary>
     public string? StandardOn(Guid entity) => At(entity, _below) is not { } below ? _within?.PartOn(entity, _keys) ?? Field.Default : _keys.Length > 1 ? Filled(below, Field.Default) : below;
@@ -634,7 +686,8 @@ public sealed class FieldRow
         _ => "null",
     };
 
-    private FieldValue Read()
+    /// <param name="valueOf">What it is on an entity that has this written.</param>
+    private FieldValue Read(Func<Guid, string?, string?> valueOf)
     {
         if (Entities.Count == 0) return default;
         string? first = null;
@@ -644,7 +697,7 @@ public sealed class FieldRow
             var written = WrittenOn(_unlike[index]);
             isWritten |= written is not null;
             if (isMixed) continue;
-            var value = ValueOf(_unlike[index], written);
+            var value = valueOf(_unlike[index], written);
             if (index == 0) first = value;
             else isMixed = !Same(first, value);
         }
@@ -653,6 +706,9 @@ public sealed class FieldRow
 
     /// <summary>Whether the document itself has the value for one of the entities, under any name the field ever had.</summary>
     public bool IsWrittenOn(Guid entity) => WrittenOn(entity) is not null;
+
+    /// <summary>Where its value stands in a thing: one path, <c>SpotLight3D/intensity</c>, or one for each number that has a key of its own.</summary>
+    public IEnumerable<string> Paths => _keys.Select(PathOf);
 
     /// <summary>All that its value may stand under: its keys now, and those it had.</summary>
     public IEnumerable<string> KeysEver => _keys.Concat(_formerKeys);

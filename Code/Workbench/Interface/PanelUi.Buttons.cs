@@ -32,7 +32,8 @@ public sealed unsafe partial class PanelUi
     /// <summary>A button of a bar: an icon, words, or both.</summary>
     /// <param name="on">It is chosen, as the tool in use.</param>
     /// <param name="raised">It has a ground of its own while it is not chosen.</param>
-    public bool Tool(string id, string? icon, string? words = null, bool on = false, bool raised = false, bool enabled = true, string? tip = null, bool main = false)
+    /// <param name="ink">The colour of its icon, where that says something: on or off, it has this one.</param>
+    public bool Tool(string id, string? icon, string? words = null, bool on = false, bool raised = false, bool enabled = true, string? tip = null, bool main = false, Color? ink = null)
     {
         var number = IdOf(id);
         var clicked = enabled && Clicks(number);
@@ -40,7 +41,7 @@ public sealed unsafe partial class PanelUi
         var color = main ? Shades.OnAccent : !enabled ? Shades.Off : on ? Shades.Accent : raised ? Shades.Text : Shades.Quiet;
         using (Pressable(number, enabled, fill, Shades.RowHeight, words is null ? 4 : main ? 12 : 9, 6, words is null ? Sizing.Fit(Shades.RowHeight) : Sizing.Fit()))
         {
-            if (icon is not null) Icon(icon, main || on || !enabled ? color : Shades.Quiet);
+            if (icon is not null) Icon(icon, ink ?? (main || on || !enabled ? color : Shades.Quiet));
             if (words is not null) Say(words, color, main ? StrongFont : PlainFont, TextSize);
         }
         TipOf(number, tip, words);
