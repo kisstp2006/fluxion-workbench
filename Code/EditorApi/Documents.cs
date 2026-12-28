@@ -30,6 +30,10 @@ public interface ISteps
     DateTime? UndoAt => null;
     /// <summary>When the step that is done again next was done at first.</summary>
     DateTime? RedoAt => null;
+    /// <summary>The same for each of <see cref="Done"/>; empty where it says no more than that.</summary>
+    IReadOnlyList<DateTime> DoneAt => [];
+    /// <summary>The same for each of <see cref="Undone"/>.</summary>
+    IReadOnlyList<DateTime> UndoneAt => [];
 
     /// <returns>False where nothing was taken back: there is no step, or something must be undone elsewhere first, which the
     /// person is then told.</returns>
@@ -97,8 +101,10 @@ public interface IDocuments
     ISceneDocument? ActiveScene => Active as ISceneDocument;
     /// <summary>The scene worked on last: it stays while another kind of document is in front, as what the tree and the inspector show. Null only while no scene is open.</summary>
     ISceneDocument? LastScene => ActiveScene ?? Open.OfType<ISceneDocument>().LastOrDefault();
-    /// <summary>The steps of all that is open without a tab, as those of the settings of files, in the order they were done in whichever it was; null while
-    /// something with a tab is worked on.</summary>
+    /// <summary>All that is worked on as one now, what is active among it: what is open without a tab, as the settings of files; or a scene and what is seen below it that moves
+    /// things of it (<see cref="IDocument.KeepsScene"/>). It is saved together, and its steps are taken back in one row.</summary>
+    IReadOnlyList<IDocument> Together => Active is { } active ? [active] : [];
+    /// <summary>The steps of all that in the order they were done, in whichever it was; null where they are those of the active one alone.</summary>
     ISteps? Beside => Active is { HasTab: false } active ? active : null;
 
     /// <summary>Opens a file of the project with the plugin that knows its kind, or shows it where it is open.</summary>
@@ -211,6 +217,25 @@ public sealed class StepsTogether(Func<IEnumerable<ISteps>> all) : ISteps
 
     public string? NextUndo => LastDone?.NextUndo;
     public string? NextRedo => LastUndone?.NextRedo;
+    public IReadOnlyList<string> Done => [.. DoneInRow().Select(static step => step.Name)];
+    public IReadOnlyList<string> Undone => [.. UndoneInRow().Select(static step => step.Name)];
+    public IReadOnlyList<DateTime> DoneAt => [.. DoneInRow().Select(static step => step.At)];
+    public IReadOnlyList<DateTime> UndoneAt => [.. UndoneInRow().Select(static step => step.At)];
+
+    private IEnumerable<(string Name, DateTime At)> DoneInRow() =>
+        InRow([.. all().Select(static steps => WithTimes([.. steps.Done.Reverse()], [.. steps.DoneAt.Reverse()], steps.UndoAt))], isNewestFirst: true).Reverse();
+    private IEnumerable<(string Name, DateTime At)> UndoneInRow() => InRow([.. all().Select(static steps => WithTimes(steps.Undone, steps.UndoneAt, steps.RedoAt))], isNewestFirst: false);
+
+    /// <param name="next">The time of the first, where the others have none.</param>
+    private static Queue<(string Name, DateTime At)> WithTimes(IReadOnlyList<string> names, IReadOnlyList<DateTime> times, DateTime? next) =>
+        new(names.Select((name, index) => (name, index < times.Count ? times[index] : index == 0 ? next ?? default : default)));
+
+    /// <summary>The steps of all as they would be taken one after the other, of those that come next in each always the newest, or the oldest.</summary>
+    private static IEnumerable<(string Name, DateTime At)> InRow(IReadOnlyList<Queue<(string Name, DateTime At)>> each, bool isNewestFirst)
+    {
+        while (each.Where(static steps => steps.Count > 0) is var left && (isNewestFirst ? left.MaxBy(static steps => steps.Peek().At) : left.MinBy(static steps => steps.Peek().At)) is { } next) yield return next.Dequeue();
+    }
+
     public object? StepToUndo => LastDone?.StepToUndo;
     public object? StepToRedo => LastUndone?.StepToRedo;
     public DateTime? UndoAt => LastDone?.UndoAt;
@@ -298,7 +323,7 @@ public interface ISceneDocument : IDocument, IThingOwner
     T AtRest<T>(Func<T> read) => read();
 
     /// <summary>Has what is changed in it from now on be given to somebody else, until what is given here is let go of. One can do so at a time.</summary>
-    /// <returns>Null where another one is given it.</returns>
+    /// <returns>Null where another one is given it, while the scene is still being opened, and in the midst of a change.</returns>
     IDisposable? TakeEdits(ISceneEditTaker taker) => null;
     /// <summary>Whether what is changed in it goes to somebody else.</summary>
     bool IsTaken => false;

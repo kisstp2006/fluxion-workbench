@@ -169,6 +169,8 @@ public abstract partial class TextDocument<TText> : IDocument, IGoesBack, IDispo
     public DateTime? RedoAt => _undone.LastOrDefault()?.At;
     public IReadOnlyList<string> Done => [.. _done.Select(step => step.Name)];
     public IReadOnlyList<string> Undone => [.. Enumerable.Reverse(_undone).Select(step => step.Name)];
+    public IReadOnlyList<DateTime> DoneAt => [.. _done.Select(step => step.At)];
+    public IReadOnlyList<DateTime> UndoneAt => [.. Enumerable.Reverse(_undone).Select(step => step.At)];
     public event Action? Changed;
 
     /// <summary>What a file that is to go is read as meanwhile: there is no way yet to say that one is away.</summary>

@@ -88,11 +88,34 @@ static class PlainTextTests
         }
         string Now() => $"{one.Text}|{two.Text}";
         Check.Same(together.NextUndo, "Writes ac");
+        string Rows() => $"{string.Join(", ", together.Done.Select(ShortOf))} | {string.Join(", ", together.Undone.Select(ShortOf))}";
+        static string ShortOf(string name) => name["Writes ".Length..];
+        Check.Same(Rows(), "a, b, ac | ", "all the steps in the order they were done");
+        together.Undo();
+        together.Undo();
+        Check.Same(Rows(), "a | b, ac", "what is done again first stands first");
+        Check.True(together.DoneAt.Count == 1 && together.UndoneAt is [var first, var second] && first < second);
+        while (together.Redo()) { }
+        // One that has no times but of the step that comes next.
+        Check.Same(string.Join(", ", new StepsTogether(() => [one, new Timeless(two)]).Done.Select(ShortOf)), "a, b, ac");
         List<string> seen = [];
         while (together.Undo()) seen.Add(Now());
         while (together.Redo()) seen.Add(Now());
         Check.Same(string.Join(' ', seen), "a|b a| | a| a|b ac|b", "the newest first, and done again in the order they were done");
     });
+
+    /// <summary>Steps of a plugin that says no more than it has to.</summary>
+    private sealed class Timeless(ISteps steps) : ISteps
+    {
+        public string? NextUndo => steps.NextUndo;
+        public string? NextRedo => steps.NextRedo;
+        public IReadOnlyList<string> Done => steps.Done;
+        public IReadOnlyList<string> Undone => steps.Undone;
+        public DateTime? UndoAt => steps.UndoAt;
+        public DateTime? RedoAt => steps.RedoAt;
+        public bool Undo() => steps.Undo();
+        public bool Redo() => steps.Redo();
+    }
 
     private static void InFolder(Action<string> run)
     {

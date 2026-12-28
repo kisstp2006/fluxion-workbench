@@ -10,7 +10,8 @@ public interface IScenePoser
     /// <param name="isOther">Things may have come, gone or been made anew since the last time: they are found by their UUIDs again. Else those that were there still are.</param>
     void Put(ISceneDocument scene, bool isOther);
 
-    /// <summary>Gives the world back exactly what the last <see cref="Put"/> found there. It is asked once for each of those, also as the world goes.</summary>
+    /// <summary>Gives the world back exactly what the last <see cref="Put"/> found there. It is asked once for each of those, also as the world goes. A part's text
+    /// says nothing of what holds its default (<see cref="Fluxion.Core.Scenes.SceneParts.Get"/>): who keeps that puts the defaults back too.</summary>
     void PutBack(ISceneDocument scene);
 
     /// <summary>What a field is in the pose, as a scene has it; null for one that the pose leaves alone. It is asked for thousands of things at once.</summary>
