@@ -67,7 +67,7 @@ static class PluginWaysTests
     private static RowCard Room(string id) => new("panel", id, typeof(ToyRoom).FullName!, new Dictionary<string, string> { ["title"] = "Room", ["icon"] = "cube" }, null, null);
 
     /// <summary>Puts this very DLL into a folder as a plugin that has what its card says and nothing else.</summary>
-    private static void Add(string plugins, PluginCard card)
+    internal static void Add(string plugins, PluginCard card)
     {
         var (dll, plugin) = (typeof(ToySteps).Assembly.Location, Directory.CreateDirectory(Path.Combine(plugins, card.Id)).FullName);
         File.Copy(dll, Path.Combine(plugin, Path.GetFileName(dll)));

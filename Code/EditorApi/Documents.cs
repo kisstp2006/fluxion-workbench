@@ -70,6 +70,10 @@ public interface IDocument : ISteps
     /// and is saved, undone and asked about like the others.</summary>
     bool HasTab => true;
 
+    /// <summary>Whether the scene in front is still the one that is worked on while this is: so it is for a line of time below the scene that it
+    /// moves things of.</summary>
+    bool KeepsScene => false;
+
     /// <summary>A person opens its file: one that had no tab as long as only a value of it was changed elsewhere gets one from here on.</summary>
     void Opened() { }
 

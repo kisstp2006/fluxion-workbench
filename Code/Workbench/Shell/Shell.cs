@@ -566,25 +566,33 @@ public sealed partial class Shell : IDisposable
     }
 
     /// <summary>Arranges the panels as a layout says. What is open and shows something of its own, as a scene, stays open and
-    /// goes to its middle.</summary>
+    /// goes to where its kind is at home, and what of it was seen there is seen again.</summary>
     public void Arrange(DockLayout layout)
     {
         Fitting(layout);
         KeepStates();
-        DockTab? front = null;
-        foreach (var tab in Layout.Tabs.Where(ShowsItsOwn).ToArray())
+        var own = Layout.Tabs.Where(ShowsItsOwn).Where(tab => !layout.Tabs.Any(other => other.Panel == tab.Panel && other.State == tab.State)).ToArray();
+        foreach (var there in own.GroupBy(HomeOf))
         {
-            if (layout.Tabs.Any(other => other.Panel == tab.Panel && other.State == tab.State)) continue;
-            var moved = layout.Open(tab.Panel, DockHome.Middle, another: true);
-            moved.State = tab.State;
-            if (tab.IsActive && (front is null || tab.Stack.Home == DockHome.Middle)) front = moved;
+            // The middle is for what is worked on; elsewhere the layout's own panel is seen where none of these was.
+            var front = there.Key == DockHome.Middle ? null : layout.Stacks.FirstOrDefault(stack => stack.Home == there.Key)?.Active;
+            var isFound = false;
+            foreach (var tab in there)
+            {
+                var moved = layout.Open(tab.Panel, there.Key, another: true);
+                moved.State = tab.State;
+                if (!tab.IsActive || isFound && tab.Stack.Home != there.Key) continue;
+                (front, isFound) = (moved, true);
+            }
+            if (front is not null) layout.Activate(front);
         }
-        if (front is not null) layout.Activate(front);
         UseLayout(layout);
     }
 
     /// <summary>Whether a tab is of a kind that is open once for each thing it shows, as one for each scene.</summary>
-    private bool ShowsItsOwn(DockTab tab) => tab.State is not null && (Editor.FindRow(tab.Panel) is { } row ? row.Yes("several") && row.Choice("home", DockHome.Middle) == DockHome.Middle : tab.Stack.Home == DockHome.Middle);
+    private bool ShowsItsOwn(DockTab tab) => tab.State is not null && (Editor.FindRow(tab.Panel) is { } row ? row.Yes("several") : tab.Stack.Home == DockHome.Middle);
+
+    private DockHome HomeOf(DockTab tab) => Editor.FindRow(tab.Panel)?.Choice("home", DockHome.Middle) ?? DockHome.Middle;
 
     /// <summary>The arrangement alone, to be kept under a name: without what was open in it and what was closed.</summary>
     public string ArrangementText()
