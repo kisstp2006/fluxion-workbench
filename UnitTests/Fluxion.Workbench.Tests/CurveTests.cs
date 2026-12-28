@@ -42,6 +42,15 @@ static class CurveTests
 
         public override IReadOnlyList<string> KeyPlaces => [CurveView.KeyPlace];
 
+        /// <summary>The time runs on by itself.</summary>
+        public void Play() => WakePicture(0);
+
+        public override void DrawPicture()
+        {
+            Now += 1;
+            DrawOwnAgain();
+        }
+
         public override void Draw(PanelUi ui)
         {
             if (!IsSmall)
@@ -458,6 +467,13 @@ static class CurveTests
         hand.Turn(true);
         hand.Turn(false);
         Check.True(Near(trial.Now!.Value, 93 / 30d, 1e-5), trial.Now.ToString()!);
+        // The time runs, and the line at it goes along though nothing is laid out.
+        Anew(trial, hand);
+        trial.Play();
+        hand.Shell.Turn();
+        var picture = Picture.Of(hand.Shell, "curves-running");
+        var (was, isNow, accent) = (PixelOf(trial, 4.2, 85, 1), PixelOf(trial, 5.2, 85, 1), trial.View.Look!.Now);
+        Check.True(Vector3.Distance(picture[isNow.X, isNow.Y], new(accent.R, accent.G, accent.B)) < 0.1f && Vector3.Distance(picture[was.X, was.Y], new(accent.R, accent.G, accent.B)) > 0.3f, "the line is where the time is");
         // Nothing is drawn while nothing happens.
         hand.Frames(4);
         Check.True(!hand.Shell.Turn(), "it is still");

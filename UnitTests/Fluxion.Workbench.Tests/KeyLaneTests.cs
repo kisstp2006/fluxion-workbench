@@ -34,6 +34,10 @@ static class KeyLaneTests
         public TimeLook Look => _look!;
         public double Down { get; set; }
         public Vector2 Corner { get; private set; }
+        /// <summary>The time that is shown.</summary>
+        public double Now { get; private set; } = 4.3;
+        public int LaidOut { get; private set; }
+        private int _framesLeft;
         /// <summary>Icons to look at, large.</summary>
         public string[] Icons { get; set; } = [];
 
@@ -54,8 +58,23 @@ static class KeyLaneTests
 
         public void Changed() => _isOld = true;
 
+        /// <summary>Lets the time run for so many frames.</summary>
+        public void Play(int frames)
+        {
+            _framesLeft = frames;
+            WakePicture(0);
+        }
+
+        public override void DrawPicture()
+        {
+            Now += 1 / 60d;
+            DrawOwnAgain();
+            if (--_framesLeft > 0) WakePicture(0);
+        }
+
         public override void Draw(PanelUi ui)
         {
+            LaidOut++;
             if (_look?.Shades != ui.Shades) (_look, _isOld) = (new(ui.Shades), true);
             using (ui.Own(Part, this))
                 if (ui.BoxOf(Part) is { } box) Corner = new(box.X, box.Y);
@@ -79,7 +98,7 @@ static class KeyLaneTests
             pass.Shade(Marks);
             for (var icon = 0; icon < Icons.Length; icon++) pass.Icon(Icons[icon], new(700 + icon * 120, 300), look.Usual, 96);
             _ruler.Draw(pass, all with { Height = TimeRuler.Height }, look);
-            _ruler.DrawNow(pass, all, 4.3, look);
+            _ruler.DrawNow(pass, all, Now, look);
         }
 
         private void DrawBlock(OwnPass pass, TimeLook look, Block block, float top)
@@ -165,9 +184,21 @@ static class KeyLaneTests
         });
         var zoomed = Middle(round => trial.Time.Zoom(round % 20 < 10 ? 0.4f : -0.4f, 500));
         var changed = Middle(_ => trial.Changed());
+        // While the time runs, nothing about it is laid out.
+        Frames(shell);
+        var (laidOut, from, times) = (trial.LaidOut, trial.Now, new double[Rounds]);
+        trial.Play(Rounds);
+        for (var frame = 0; frame < Rounds; frame++)
+        {
+            shell.Turn();
+            times[frame] = CurveTests.OwnTimeOf(shell);
+        }
+        Array.Sort(times);
+        var played = times[Rounds / 2];
+        Check.True(trial.LaidOut == laidOut && Math.Abs(trial.Now - from - Rounds / 60d) < 1e-6, $"laid out {trial.LaidOut - laidOut} times, and it is {trial.Now}");
         Picture.Of(shell, "lanes-many-zoomed");
-        Console.WriteLine($"  {Keys} keys in {Lanes} rows, ms of the drawing: still {still:0.00}, scrolled {scrolled:0.00}, zoomed {zoomed:0.00}, all keys told anew {changed:0.00}");
-        Check.True(still < 2 && scrolled < 2 && zoomed < 2 && changed < 2, $"still {still:0.00} ms, scrolled {scrolled:0.00} ms, zoomed {zoomed:0.00} ms, told anew {changed:0.00} ms");
+        Console.WriteLine($"  {Keys} keys in {Lanes} rows, ms of the drawing: still {still:0.00}, scrolled {scrolled:0.00}, zoomed {zoomed:0.00}, all keys told anew {changed:0.00}, with the time running {played:0.00}");
+        Check.True(still < 2 && scrolled < 2 && zoomed < 2 && changed < 2 && played < 2, $"still {still:0.00} ms, scrolled {scrolled:0.00} ms, zoomed {zoomed:0.00} ms, told anew {changed:0.00} ms, running {played:0.00} ms");
         Frames(shell);
         Check.True(!shell.Turn(), "nothing is drawn while nothing happens");
     }
