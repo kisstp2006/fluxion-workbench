@@ -109,6 +109,13 @@ public interface IViews
     IReadOnlyList<IView> All { get; }
     /// <summary>The one worked in last.</summary>
     IView? Active { get; }
+
+    /// <summary>The views in which something can stand in the place of a scene: those of <see cref="All"/>, and in a project whose scenes no look can show those
+    /// that have none. These have no <see cref="IView.Look"/> to ask.</summary>
+    IReadOnlyList<IView> Places => All;
+    /// <summary>The one of <see cref="Places"/> worked in last.</summary>
+    IView? ActivePlace => Active;
+
     event Action? Changed;
 
     /// <summary>Has a scene be seen in a look: now, or as soon as its view is there again, as after the engine was made anew.</summary>
