@@ -61,6 +61,14 @@ public sealed record KeySet(string? Base, IReadOnlyList<KeySetEntry> Entries)
 
     /// <summary>The set without a word about a command, whose keys are then those of the base.</summary>
     public KeySet Without(string command) => this with { Entries = [.. Entries.Where(entry => entry.Command != command)] };
+
+    /// <summary>The set with each command under the id it has now. What was said of it under its former one counts where nothing is said under that of now.</summary>
+    internal KeySet WithIdsOfNow(IEnumerable<Command> commands)
+    {
+        var said = Entries.Select(static entry => entry.Command).ToHashSet();
+        var now = commands.Where(command => command.Formerly is { } former && said.Contains(former)).DistinctBy(static command => command.Formerly).ToDictionary(static command => command.Formerly!, static command => command.Id);
+        return now.Count == 0 ? this : this with { Entries = [.. Entries.Where(entry => !now.TryGetValue(entry.Command, out var id) || !said.Contains(id)).Select(entry => entry with { Command = now.GetValueOrDefault(entry.Command, entry.Command) })] };
+    }
 }
 
 /// <param name="Chords">None takes away the keys the command had.</param>

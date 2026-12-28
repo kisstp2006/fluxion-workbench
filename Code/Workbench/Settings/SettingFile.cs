@@ -62,6 +62,12 @@ public sealed class SettingFile
         return true;
     }
 
+    /// <summary>Has what stands under a former id stand under another one, unless that has a value of its own. The file is written with the next change.</summary>
+    internal void Rename(string former, string id)
+    {
+        if (_values.Remove(former, out var value)) _values.TryAdd(id, value);
+    }
+
     /// <summary>Gives a value, or takes it away with null, and writes the file. Where that fails the value counts until the
     /// file is read again, and <see cref="Fault"/> says why.</summary>
     internal void Set(string id, JsonNode? value)

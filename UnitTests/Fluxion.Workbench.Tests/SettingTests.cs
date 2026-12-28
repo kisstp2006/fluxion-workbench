@@ -15,6 +15,7 @@ static class SettingTests
         Check.InFolder(LivesWithBrokenFiles);
         Check.InFolder(LosesNothingToAnotherWindow);
         Check.InFolder(FollowsItsRow);
+        Check.InFolder(HadAnotherId);
     }
 
     private static void NearestWins(string folder)
@@ -131,6 +132,24 @@ static class SettingTests
         Read("Girth", 40);
         Check.True(store.Of<int>("acme.size") is { Title: "Girth", Value: 40 });
         Check.True(ReferenceEquals(on, store.Find("acme.on")));
+    }
+
+    /// <summary>A setting that moved to another plugin keeps what was chosen for it, which is written under its new id with the next change.</summary>
+    private static void HadAnotherId(string folder)
+    {
+        var user = Path.Combine(folder, "user.json");
+        File.WriteAllText(user, """{ "old.size": 5, "old.rows": 6, "new.rows": 7 }""");
+        var before = File.ReadAllText(user);
+        var plugin = Directory.CreateDirectory(Path.Combine(folder, "plugins", "new")).FullName;
+        File.WriteAllText(Path.Combine(plugin, PluginCard.FileName), """{ "id": "new", "rows": [{ "kind": "setting", "id": "size", "of": "Whole", "default": "3", "formerly": "old.size" }, { "kind": "setting", "id": "rows", "of": "Whole", "default": "3", "formerly": "old.rows" }] }""");
+        using var host = PluginHost.Start(new() { Folders = [new(Path.Combine(folder, "plugins"), FromSource: false, Ours: true)] });
+        using var store = new SettingStore(user);
+        store.Refresh(host.Context, new RowFiles(host), host.Words);
+        Check.Same(store.Of<int>("new.size").Value, 5, "what was chosen under the old id counts");
+        Check.Same(store.Of<int>("new.rows").Value, 7, "what was chosen under the new one goes before it");
+        Check.Same(File.ReadAllText(user), before, "nothing is written for that alone");
+        store.Of<int>("new.size").Set(8);
+        Check.Same(SettingText(user), """{"new.rows":7,"new.size":8}""");
     }
 
     private static string SettingText(string file) => File.ReadAllText(file).Replace("\n", "").Replace(" ", "");

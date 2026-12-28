@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 using Fluxion.Platform;
+using Fluxion.Plugins.Kernel;
 using Fluxion.Workbench.Commands;
 using Fluxion.Workbench.Interface;
+using Fluxion.Workbench.Settings;
 
 namespace Fluxion.Workbench.Tests;
 
@@ -49,6 +51,7 @@ static class KeyTests
         Check.Same(new KeyMap(commands, KeySet.Parse(users.ToJson())).Find(Chord.Parse("F4")), "other");
         foreach (var text in (string[])["", "[]", """{ "keys": { "view": { "a": "Ctrl+Nix" } } }""", """{ "keys": { "view": 3 } }"""]) Check.Throws<FormatException>(() => KeySet.Parse(text));
         SameActs();
+        FormerIds();
         Hints();
         Walks();
         Letters();
@@ -76,6 +79,23 @@ static class KeyTests
         Check.Same(map.Find(Chord.Parse("X"), "files"), null);
         Check.Same(map.Find(Chord.Parse("F8"), "files"), "files.delete");
     }
+
+    /// <summary>The keys that a person gave a command go along with it to another plugin.</summary>
+    private static void FormerIds() => Check.InFolder(folder =>
+    {
+        var user = Path.Combine(folder, "keys.json");
+        File.WriteAllText(user, """{ "keys": { "everywhere": { "old.open": "Ctrl+J", "old.close": "Ctrl+K", "new.close": "Ctrl+L" } } }""");
+        var plugin = Directory.CreateDirectory(Path.Combine(folder, "plugins", "new")).FullName;
+        File.WriteAllText(Path.Combine(plugin, PluginCard.FileName), """{ "id": "new", "rows": [{ "kind": "command", "id": "open", "formerly": "old.open" }, { "kind": "command", "id": "close", "formerly": "old.close" }] }""");
+        using var host = PluginHost.Start(new() { Folders = [new(Path.Combine(folder, "plugins"), FromSource: false, Ours: true)] });
+        var keys = new Keys(host.Context, new RowFiles(host), new CommandTable(host.Context, () => host.Words), new SettingStore(null), user);
+        Check.Same(keys.Map.Find(Chord.Parse("Ctrl+J")), "new.open", "what was given under the old id counts");
+        Check.True(keys.Map.Find(Chord.Parse("Ctrl+K")) is null && keys.Map.Find(Chord.Parse("Ctrl+L")) == "new.close", "what was given under the new one goes before it");
+        keys.Give("new.close", KeyMap.Everywhere, Chord.Parse("Ctrl+M"));
+        Check.Same(string.Join(", ", KeySet.Parse(File.ReadAllText(user)).Entries.Select(static entry => $"{entry.Command} {entry.Chords[0]}")), "new.close Ctrl+M, new.open Ctrl+J", "what the file has after the next change");
+        keys.PutBack("new.open");
+        Check.Same(keys.Map.Find(Chord.Parse("Ctrl+J")), null, "it can be taken back as others");
+    });
 
     private static void Hints()
     {

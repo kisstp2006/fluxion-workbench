@@ -42,6 +42,8 @@ public sealed class CommandAttribute(string id) : RowAttribute(id)
     public string? Group { get; set; }
     /// <summary>It is not found by searching, as one that needs something under the pointer.</summary>
     public bool Unlisted { get; set; }
+    /// <summary>The whole id it had before, as of the plugin it was moved from: the keys that a person gave it under that go on counting.</summary>
+    public string? Formerly { get; set; }
     /// <summary>Its keys are the window's even while all others go to another program that is worked in within a panel, as a game that is played there:
     /// for the few that hold such a one, end it or leave it.</summary>
     public bool IsKept { get; set; }
@@ -92,6 +94,8 @@ public sealed class SettingAttribute(string id) : RowAttribute(id)
     public string? Choices { get; set; }
     /// <summary>It counts only after the program is started again.</summary>
     public bool AfterRestart { get; set; }
+    /// <summary>The whole id it had before, as of the plugin it was moved from: what a person chose under that goes on counting.</summary>
+    public string? Formerly { get; set; }
 }
 
 /// <summary>On any class of the plugin: a page of the settings, in the list at their left.</summary>

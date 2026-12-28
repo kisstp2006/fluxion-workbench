@@ -74,7 +74,7 @@ public sealed class SettingStore : IDisposable
     {
         if (!_settings.TryAdd(setting.Id, setting)) throw new ArgumentException($"there is a setting {setting.Id} already", nameof(setting));
         setting.Store = this;
-        setting.Take(ValueWithout(setting, null));
+        Take(setting);
         return new Undoing(() =>
         {
             setting.Store = null;
@@ -184,6 +184,8 @@ public sealed class SettingStore : IDisposable
 
     private void Take(Setting setting)
     {
+        if (setting.Formerly.Length > 0)
+            foreach (var file in Files) file.Rename(setting.Formerly, setting.Id);
         var changed = false;
         void Note() => changed = true;
         setting.Changed += Note;
@@ -197,6 +199,7 @@ public sealed class SettingStore : IDisposable
         var file = FileOf(place);
         // What another window wrote in the meantime is kept.
         var isChanged = file.Read();
+        if (setting.Formerly.Length > 0) file.Rename(setting.Formerly, setting.Id);
         file.Set(setting.Id, value());
         if (!_watched.ContainsKey(place)) Watch(place, file);
         if (isChanged) TakeAll();
@@ -244,7 +247,7 @@ public sealed class SettingStore : IDisposable
             Page = pages.FirstOrDefault() ?? "", AlsoOn = [.. pages.Skip(1)], Group = row.Text("group") ?? "", Order = row.Order, Title = row.Title(words), Tip = row.Tip(words),
             Range = (row.Number("least", double.NegativeInfinity), row.Number("most", double.PositiveInfinity)), Step = row.Number("step", 0), Unit = row.Text("unit"),
             Choices = [.. RowValues.Several(row.Text("choices")).Select(name => new SettingChoice(name, words.Find($"{row.Id}.{name}") ?? RowValues.FromId(name)))],
-            AfterRestart = row.Yes("afterRestart"), PluginId = row.PluginId,
+            AfterRestart = row.Yes("afterRestart"), Formerly = row.Text("formerly") ?? "", PluginId = row.PluginId,
         };
     }
 }

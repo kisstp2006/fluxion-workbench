@@ -31,6 +31,8 @@ public abstract class Setting
     public string? Unit { get; init; }
     public IReadOnlyList<SettingChoice> Choices { get; init; } = [];
     public bool AfterRestart { get; init; }
+    /// <summary>The id it had before; empty for none.</summary>
+    public string Formerly { get; init; } = "";
     /// <summary>The plugin that gives it; empty for the program itself.</summary>
     public string PluginId { get; init; } = "";
 
@@ -51,7 +53,7 @@ public abstract class Setting
     /// <summary>Whether all that is said of it is the same as of another.</summary>
     internal bool IsAs(Setting other) =>
         (GetType(), Id, Page, Group, Order, Title, Tip) == (other.GetType(), other.Id, other.Page, other.Group, other.Order, other.Title, other.Tip)
-        && (Shape, Range, Step, Unit, AfterRestart, PluginId) == (other.Shape, other.Range, other.Step, other.Unit, other.AfterRestart, other.PluginId)
+        && (Shape, Range, Step, Unit, AfterRestart, Formerly, PluginId) == (other.Shape, other.Range, other.Step, other.Unit, other.AfterRestart, other.Formerly, other.PluginId)
         && Choices.SequenceEqual(other.Choices) && AlsoOn.SequenceEqual(other.AlsoOn) && JsonNode.DeepEquals(Standard, other.Standard);
 
     private protected void Raise() => Changed.Tell();

@@ -132,7 +132,7 @@ public sealed class Keys
 
     private KeySet? Read(string file)
     {
-        try { return KeySet.Parse(WholeFile.Read(file)); }
+        try { return KeySet.Parse(WholeFile.Read(file)).WithIdsOfNow(_commands.All); }
         catch (Exception error) when (error is FormatException or IOException or UnauthorizedAccessException)
         {
             _problems.Add($"{file}: {error.Message}");

@@ -172,7 +172,7 @@ public sealed class CommandTable
         Func<CommandState>? asked = null;
         return new(row.Id, row.Title(words), () => (run ??= _editor.Make<Action>(row) ?? throw new InvalidOperationException(NotMade(row)))())
         {
-            Tip = row.Tip(words), Icon = row.Icon, Order = row.Order, PluginId = row.PluginId, Unlisted = row.Yes("unlisted"), IsKept = row.Yes("isKept"),
+            Tip = row.Tip(words), Icon = row.Icon, Order = row.Order, PluginId = row.PluginId, Unlisted = row.Yes("unlisted"), Formerly = row.Text("formerly"), IsKept = row.Yes("isKept"),
             Keys = [.. RowValues.Several(row.Text("keys")).Select(text => Chord.TryParse(text, out var chord) ? chord : (Chord?)null).OfType<Chord>()],
             In = row.Text("in") ?? KeyMap.Everywhere, SameAs = row.Text("sameAs"), Menus = [.. RowValues.Several(row.Text("menu")).Select(menu => Whole(row, menu))], Group = row.Text("group") ?? "",
             Asked = state is null ? null : () => (asked ??= _editor.Make<Func<CommandState>>(state))?.Invoke() ?? CommandState.CannotRun,
