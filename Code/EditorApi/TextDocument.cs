@@ -15,6 +15,7 @@ public sealed record TextHome(string OwnFolder)
         Versions = new(project.OwnFolder, shell.Settings);
         AskOfOther = (name, isSaving) => ChangedOutside.Ask(shell, name, isSaving);
         OthersStep = shell.Words["fluxion.shell.changed-outside.step"];
+        KeptStep = shell.Words["fluxion.shell.kept.step"];
         Refused = fault => shell.Notify(fault.In(shell.Words), Workbench.NoticeKind.Warning);
         CannotRead = (name, why) => shell.Notify(shell.Words.Say("fluxion.shell.changed-outside.not-read", ("name", name), ("why", why)), Workbench.NoticeKind.Fault);
     }
@@ -28,6 +29,8 @@ public sealed record TextHome(string OwnFolder)
     public Func<string, bool, Task<OtherChange>> AskOfOther { get; init; } = static (_, _) => Task.FromResult(OtherChange.NotNow);
     /// <summary>What the step is called by which a document took what another program wrote.</summary>
     public string OthersStep { get; init; } = "The file was changed";
+    /// <summary>What the step is called by which work that was not saved comes back.</summary>
+    public string KeptStep { get; init; } = "Unsaved changes";
     /// <summary>Says that what another program wrote cannot be read, and why, by the name of its document.</summary>
     public Action<string, string> CannotRead { get; init; } = static (_, _) => { };
     /// <summary>Says why a step that was done in several documents at once cannot be taken back, or done again, from one of them.</summary>
@@ -122,17 +125,23 @@ public abstract partial class TextDocument<TText> : IDocument, IGoesBack, IDispo
     private Part PartNow(Guid part)
     {
         if (_parts.TryGetValue(part, out var known)) return known;
-        var read = FromDisk(part);
+        var read = FirstTextOf(part);
         return _parts[part] = new(read, read);
     }
+
+    /// <summary>What a part is when it is asked for the first time. Who goes on without a file that cannot be read gives null for it.</summary>
+    protected virtual TText? FirstTextOf(Guid part) => FromDisk(part);
 
     /// <summary>Those whose text was asked for, or changed.</summary>
     protected IReadOnlyCollection<Guid> KnownParts => _parts.Keys;
     protected bool IsKnown(Guid part) => _parts.ContainsKey(part);
 
-    /// <summary>Takes a text that was read elsewhere, as beside the window, where none is known yet.</summary>
+    /// <summary>Takes a text that was read elsewhere, as beside the window, where none is known yet or there was none.</summary>
     /// <param name="isSaved">False for one that is in no file yet.</param>
-    protected void Take(Guid part, TText? text, bool isSaved = true) => _parts.TryAdd(part, new(isSaved ? text : null, text));
+    protected void Take(Guid part, TText? text, bool isSaved = true)
+    {
+        if (_parts.GetValueOrDefault(part) == default) _parts[part] = new(isSaved ? text : null, text);
+    }
 
     /// <summary>Reads the text of a part as the disk has it; null where there is no file. It may be asked beside the window.</summary>
     protected TText? FromDisk(Guid part) => FileOf(part) is { } file && File.Exists(file) ? ReadText(part, File.ReadAllBytes(file), file) : null;
@@ -541,7 +550,7 @@ public abstract partial class TextDocument<TText> : IDocument, IGoesBack, IDispo
 
     /// <summary>Gives back what was not saved when the program or the plugin ended, as a step that can be taken back.</summary>
     /// <returns>How many files are others by it; none where it could not be, and then it lies there as before.</returns>
-    public int TakeKept(KeptWork work, bool withoutLast, string stepName)
+    public int TakeKept(KeptWork work, bool withoutLast)
     {
         var texts = new List<(Guid Part, TText? Text)>();
         var files = KeptStore.FilesOf(work);
@@ -556,7 +565,7 @@ public abstract partial class TextDocument<TText> : IDocument, IGoesBack, IDispo
         }
         if (files.Count == 0 || !_kept.GoOnWith(work)) return 0;
         var others = texts.Count(text => !IsSame(TextOf(text.Part), text.Text));
-        Change(stepName, draft =>
+        Change(Home.KeptStep, draft =>
         {
             foreach (var (part, text) in texts) draft[part] = text;
         });

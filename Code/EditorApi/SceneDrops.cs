@@ -83,17 +83,14 @@ public sealed class SceneDrops(IEditorContext editor)
 
     /// <summary>Has the game use the plugins that files are read with which were just put into a scene. It is done last, as the scene is made anew by the
     /// engine that has them. Where one cannot be, the step is taken back.</summary>
-    public async Task TurnOnFor(ISceneDocument scene, IReadOnlyList<AssetEntry> assets)
+    /// <param name="before">What stood to be taken back before that step (<see cref="UnfinishedSteps.FinishStep"/>).</param>
+    public Task TurnOnFor(ISceneDocument scene, object? before, IReadOnlyList<AssetEntry> assets) => scene.FinishStep(before, async () =>
     {
-        if (editor.FindService<IProject>() is not { IsOpen: true } project) return;
-        var step = scene.StepToUndo;
+        if (editor.FindService<IProject>() is not { IsOpen: true } project) return true;
         foreach (var needed in assets.Select(asset => ReaderOf(editor, asset.Path)).OfType<string>().Distinct())
-        {
-            if (await project.TurnOn(needed)) continue;
-            if (!scene.IsGone && Equals(scene.StepToUndo, step)) scene.Undo();
-            return;
-        }
-    }
+            if (!await project.TurnOn(needed)) return false;
+        return true;
+    });
 
     /// <summary>The files without the scenes that no instance can be made of, as they are not one thing. The person is told, and offered to have them be one.</summary>
     public async Task<IReadOnlyList<AssetEntry>> WhatCanStand(IReadOnlyList<AssetEntry> assets)
@@ -212,8 +209,9 @@ public sealed class SceneDrops(IEditorContext editor)
         if (under is null && scene.Root is { } root) (under, behind) = (root, SceneActions.LastChild(scene.File, root));
         using var read = await ReadAhead(scene, assets.Where(asset => IsThing(asset) && !IsItself(scene, asset)).Select(asset => MadeOf(asset, LookFor(scene, asset))!), Say("reading"));
         if (read is null || scene.IsGone || editor.FindService<IDocuments>()?.Open.Contains(scene) == false || new[] { onto, under, behind }.Any(thing => thing is { } key && !scene.IsThere(key))) return [];
+        var before = scene.StepToUndo;
         var things = SceneActions.PutFiles(scene, this, Say("step"), assets, onto, under, behind);
-        if (things.Count > 0) await TurnOnFor(scene, assets);
+        if (things.Count > 0) await TurnOnFor(scene, before, assets);
         // Why a scene did not take one that would be a thing of its own was said by the scene.
         if (things.Count == 0 && assets.Any(asset => IsItself(scene, asset))) shell.Notify(shell.Words.Say("fluxion.thing.not-into-itself", ("name", assets[0].Name)));
         else if (things.Count == 0 && !assets.Any(IsThing)) shell.Notify(shell.Words.Say("fluxion.thing.cannot-have", ("name", assets[0].Name)));

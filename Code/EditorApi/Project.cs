@@ -355,11 +355,31 @@ public sealed class NewFileAttribute(string id, string file) : RowAttribute(id)
     public bool MakesScript { get; set; }
     /// <summary>The id of the <see cref="Workbench.MenuAttribute"/> it stands in; the menu of the files itself where it is left out.</summary>
     public string? Menu { get; set; }
-    /// <summary>The engine's plugin that reads such files: the kind is not offered in a project that has it not.</summary>
+    /// <summary>The engine's plugins that read such files: the kind is not offered in a project that has them not. See <see cref="RowNeeds"/>.</summary>
     public string? Needs { get; set; }
     /// <summary>The endings of the files that such a one is made of, with a space between each, as a material of a shader: <c>{{Asset}}</c> in the text is then
     /// that file's id, and it is offered for such a file alone, and where one is dropped that has no place there itself.</summary>
     public string? From { get; set; }
+}
+
+/// <summary>What a row's <c>Needs</c> asks of the open project: the engine's plugins that it does nothing without, with a space between those that it needs all and a
+/// <c>|</c> between those of which one will do, <c>"UI Renderer2D|Renderer3D"</c>.</summary>
+public static class RowNeeds
+{
+    /// <summary>Whether the project has all that the row needs, or can have it at once. Without a project anything goes.</summary>
+    public static bool Offers(this IProject? project, PluginRow row) => project is null || Of(row).All(ways => ways.Any(project.Offers));
+
+    /// <summary>Has the game use what the row needs: of several that will do the one it has, or the first.</summary>
+    /// <returns>False where it could not be, which the person was told.</returns>
+    public static async Task<bool> TurnOnFor(this IProject? project, PluginRow row)
+    {
+        if (project is not { IsOpen: true }) return true;
+        foreach (var ways in Of(row))
+            if (!ways.Any(way => project.UseOf(way) is PluginUse.FromStart or PluginUse.LaterOn) && !await project.TurnOn(ways[0])) return false;
+        return true;
+    }
+
+    private static IEnumerable<string[]> Of(PluginRow row) => (row.Text("needs") ?? "").Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(static need => need.Split('|'));
 }
 
 /// <summary>Makes files from the texts that rows of <see cref="NewFileAttribute"/> name.</summary>
@@ -436,6 +456,8 @@ public sealed class AssetKindAttribute(string id, string endings) : RowAttribute
     public string? Needs { get; set; }
     /// <summary>The kind that it is listed with, by its own name, as the materials of flat things are with all others.</summary>
     public string? Under { get; set; }
+    /// <summary>Its files are text that a person can read: where no page of the editor opens them, the person's own editor for code does.</summary>
+    public bool IsText { get; set; }
 }
 
 /// <summary>On a class that is an <see cref="IThumbnail"/>: makes the small pictures of a kind of asset.

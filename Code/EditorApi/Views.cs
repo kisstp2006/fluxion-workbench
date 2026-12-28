@@ -32,7 +32,8 @@ public sealed class ViewToolAttribute(string id) : RowAttribute(id)
     public string? Looks { get; set; }
     /// <summary>Where its keys are looked up while it is in hand, before those of the view, as <c>view.tiles</c>.</summary>
     public string? KeyPlace { get; set; }
-    /// <summary>The component a picked thing needs for it, as <c>TileMap</c>; offered always where it is left out.</summary>
+    /// <summary>The component a picked thing needs for it in the scene's own file, as <c>TileMap</c>: what is inside an instance is worked on in the scene that
+    /// the instance is of. Offered always where it is left out.</summary>
     public string? Component { get; set; }
 }
 

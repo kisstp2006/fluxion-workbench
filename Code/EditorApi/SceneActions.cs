@@ -221,7 +221,7 @@ public static class SceneActions
     /// <param name="at">The point of the world it stands at; null for where its components say.</param>
     public static Guid Add(ISceneDocument scene, PlaceParts places, string stepName, string name, string json, Guid? parent, Vector3? at = null)
     {
-        var things = JsonNode.Parse(json) is JsonArray several ? several.Select(each => (JsonObject)each!).ToArray() : [(JsonObject)JsonNode.Parse(json)!];
+        var things = ThingsIn(json);
         var first = things[0];
         first.Insert(0, "name", name);
         if (at is { } point) places.Put(scene, first, parent, point);
@@ -239,6 +239,13 @@ public static class SceneActions
         edit.Commit();
         scene.Selection.Set(added);
         return added;
+    }
+
+    /// <summary>The things that a text has: one by its components alone, or a list of several.</summary>
+    public static IReadOnlyList<JsonObject> ThingsIn(string json)
+    {
+        var read = JsonNode.Parse(json)!;
+        return read is JsonArray several ? [.. several.OfType<JsonObject>()] : [read.AsObject()];
     }
 
     /// <summary>An entity as scenes are written: a line for each component.</summary>

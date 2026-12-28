@@ -47,8 +47,6 @@ public abstract class OpenTexts<TText, TDocument> : IDisposable where TText : cl
     protected abstract TDocument Made(TextHome home, string path, TText? text);
     /// <summary>Reads a file's text, beside the window.</summary>
     protected abstract TText Read(byte[] bytes, string path);
-    /// <summary>What the step is called by which work that was not saved comes back.</summary>
-    protected abstract string GivenBack { get; }
     /// <summary>So long nothing is changed before the engine is given it. Nought gives it with the next frame.</summary>
     protected virtual TimeSpan LeftAlone => TimeSpan.Zero;
     /// <summary>The engine is given a file from when it is opened on, and not only what is not saved: it makes something else of one that is being worked on.</summary>
@@ -94,7 +92,7 @@ public abstract class OpenTexts<TText, TDocument> : IDisposable where TText : cl
         var text = await Task.Run(() => File.Exists(work.Path) ? Read(File.ReadAllBytes(work.Path), work.Path) : null);
         if (!Project.IsOpen || Project.Folder != folder) return null;
         var document = Document(work.Path, text);
-        document.TakeKept(work, withoutLast, GivenBack);
+        document.TakeKept(work, withoutLast);
         if (_documents?.Open.Contains(document) == false) _documents.Take(_kind, document);
         return document;
     }

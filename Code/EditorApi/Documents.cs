@@ -6,6 +6,8 @@ using Fluxion.Core.World;
 using Fluxion.Ecs;
 using Fluxion.SceneText;
 using Fluxion.Workbench;
+using Fluxion.Workbench.Commands;
+using Fluxion.Workbench.Interface;
 
 namespace Fluxion.Editor.Api;
 
@@ -238,6 +240,13 @@ public abstract class DocumentPanel(IDocuments documents) : Workbench.Panel, ISh
     public IDocument? Document => Documents.Open.FirstOrDefault(document => document.Path == Tab.State);
     public override string? Title => Document?.Title;
     public override bool IsChanged => Document?.IsChanged ?? false;
+
+    /// <summary>The ways back and forth again, which stand first in the bar of a page.</summary>
+    protected void DrawSteps(PanelUi ui)
+    {
+        foreach (var id in (ReadOnlySpan<string>)["fluxion.documents.undo", "fluxion.documents.redo"])
+            if (Shell.Commands.Find(id) is { } command && ui.Tool(id, command.Icon, enabled: Shell.Commands.StateOf(command).HasFlag(CommandState.CanRun), tip: Shell.TipOf(command))) Shell.Commands.Run(id);
+    }
 
     public override bool MayClose()
     {

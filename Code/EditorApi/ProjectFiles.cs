@@ -15,4 +15,15 @@ public static class ProjectFiles
     /// <param name="ending">With its point, <c>.cs</c>.</param>
     public static IEnumerable<string> With(string ending, string projectFolder) =>
         Directory.EnumerateFiles(projectFolder, "*" + ending, Everywhere).Where(path => IsOwn(Path.GetRelativePath(projectFolder, path)));
+
+    /// <summary>The ending of a scene that is made new.</summary>
+    public const string NewScene = ".json";
+    /// <summary>The endings that a scene may have, with a space between each. What other data ends so too is told by what is in the file.</summary>
+    public const string SceneEndings = ".json .scene";
+
+    /// <summary>Whether a file may be a scene, by its ending.</summary>
+    public static bool IsScene(string path) => SceneEndings.Split(' ').Any(ending => path.EndsWith(ending, StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>All files that may be scenes, whole.</summary>
+    public static IEnumerable<string> Scenes(string projectFolder) => SceneEndings.Split(' ').SelectMany(ending => With(ending, projectFolder));
 }

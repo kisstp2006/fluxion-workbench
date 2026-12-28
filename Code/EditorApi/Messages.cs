@@ -24,7 +24,7 @@ public sealed record Problem(Severity Severity, string Message)
     public Func<IReadOnlyList<MenuItem>>? Repairs { get; init; }
 }
 
-/// <summary>All that is wrong now, whoever found it. Service; it may be used on any thread.</summary>
+/// <summary>All that is wrong now, whoever found it. Service; it may be used on any thread. A plugin that finds problems says them by a <see cref="ProblemTeller"/>.</summary>
 public interface IProblems
 {
     IReadOnlyList<Problem> All { get; }

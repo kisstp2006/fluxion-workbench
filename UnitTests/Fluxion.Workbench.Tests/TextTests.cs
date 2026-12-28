@@ -28,30 +28,49 @@ static class TextTests
             Change(step ?? path, draft => draft[part] = JsonTexts.With(draft[part], [new(path, json)], ""), goesOnWith);
     }
 
+    /// <summary>Those of the test that runs. What one keeps beside it is written a moment later, and may not come once the folder is taken away.</summary>
+    private static readonly List<Paper> Opened = [];
+
     private static Paper Open(string folder, int versions = 10, string? text = First, Func<bool, OtherChange>? ask = null)
     {
         if (text is not null) File.WriteAllText(Path.Combine(folder, "paper.json"), text);
         var own = Path.Combine(folder, "own");
-        return new(folder, new(own) { Versions = new(own, () => versions), KeepsAfter = TimeSpan.FromMilliseconds(20), AskOfOther = (_, isSaving) => Task.FromResult(ask?.Invoke(isSaving) ?? OtherChange.NotNow) });
+        return Noted(new(folder, new(own) { Versions = new(own, () => versions), KeepsAfter = TimeSpan.FromMilliseconds(20), AskOfOther = (_, isSaving) => Task.FromResult(ask?.Invoke(isSaving) ?? OtherChange.NotNow) }));
     }
+
+    private static Paper Noted(Paper paper)
+    {
+        Opened.Add(paper);
+        return paper;
+    }
+
+    private static void InFolder(Action<string> test) => Check.InFolder(folder =>
+    {
+        try { test(folder); }
+        finally
+        {
+            foreach (var paper in Opened) paper.Dispose();
+            Opened.Clear();
+        }
+    });
 
     private static string Disk(string folder, string file = "paper.json") => File.ReadAllText(Path.Combine(folder, file));
 
     public static void Run()
     {
-        Check.InFolder(Names);
-        Check.InFolder(Steps);
-        Check.InFolder(Drags);
-        Check.InFolder(Joined);
-        Check.InFolder(SavedTogether);
-        Check.InFolder(OwnGone);
-        Check.InFolder(Versions);
-        Check.InFolder(Followed);
-        Check.InFolder(Kept);
-        Check.InFolder(KeptApart);
-        Check.InFolder(PartGone);
-        Check.InFolder(KeptWhileMoved);
-        Check.InFolder(OthersFirst);
+        InFolder(Names);
+        InFolder(Steps);
+        InFolder(Drags);
+        InFolder(Joined);
+        InFolder(SavedTogether);
+        InFolder(OwnGone);
+        InFolder(Versions);
+        InFolder(Followed);
+        InFolder(Kept);
+        InFolder(KeptApart);
+        InFolder(PartGone);
+        InFolder(KeptWhileMoved);
+        InFolder(OthersFirst);
     }
 
     private static void Names(string folder)
@@ -121,7 +140,7 @@ static class TextTests
             var own = Path.Combine(folder, name);
             Directory.CreateDirectory(own);
             File.WriteAllText(Path.Combine(own, "paper.json"), First);
-            return new(own, new(own) { KeepsAfter = TimeSpan.FromMilliseconds(20), Refused = refused.Add });
+            return Noted(new(own, new(own) { KeepsAfter = TimeSpan.FromMilliseconds(20), Refused = refused.Add }));
         }
 
         Paper[] papers = [Named("one"), Named("two"), Named("three")];
@@ -167,7 +186,7 @@ static class TextTests
             var own = Path.Combine(folder, name);
             Directory.CreateDirectory(own);
             File.WriteAllText(Path.Combine(own, "paper.json"), First);
-            return new(own, new(own) { KeepsAfter = TimeSpan.FromMilliseconds(20) });
+            return Noted(new(own, new(own) { KeepsAfter = TimeSpan.FromMilliseconds(20) }));
         }
 
         var (from, to, other) = (Named("from"), Named("to"), Named("other"));
@@ -196,7 +215,7 @@ static class TextTests
     private static void OwnGone(string folder)
     {
         File.WriteAllText(Path.Combine(folder, "paper.json"), First);
-        var paper = new Paper(folder, new(Path.Combine(folder, "own")) { KeepsAfter = TimeSpan.FromMilliseconds(20) }) { MergesAll = true };
+        var paper = Noted(new(folder, new(Path.Combine(folder, "own")) { KeepsAfter = TimeSpan.FromMilliseconds(20) }) { MergesAll = true });
         paper.Give("speed", "9");
         File.WriteAllText(Path.Combine(folder, "paper.json"), First.Replace("{", "{ \"more\": 1,", StringComparison.Ordinal));
         Check.True(!paper.FollowDisk() && paper[TextDocument<JsonText>.Own]!.Contains("more") && paper[TextDocument<JsonText>.Own]!.Contains("9"), "both changes are in it");
@@ -401,18 +420,18 @@ static class TextTests
         Check.True(work.Path == paper.Path && work.Steps == 2 && KeptStore.Find(own, "another.kind").Count == 0);
 
         var again = Open(folder, text: null);
-        Check.Same(again.TakeKept(work, withoutLast: false, "Unsaved"), 2);
-        Check.True(again.NextUndo == "Unsaved" && again[Beside]!.Contains("4") && again[TextDocument<JsonText>.Own]!.Contains("9") && Disk(folder) == First);
+        Check.Same(again.TakeKept(work, withoutLast: false), 2);
+        Check.True(again.NextUndo == "Unsaved changes" && again[Beside]!.Contains("4") && again[TextDocument<JsonText>.Own]!.Contains("9") && Disk(folder) == First);
         Check.True(KeptStore.Find(own, Kind).Count == 0, "it is worked on again");
         again.Leave();
         var third = Open(folder, text: null);
-        Check.Same(third.TakeKept(Only(folder), withoutLast: true, "Unsaved"), 0, "all of it was the last step by then");
+        Check.Same(third.TakeKept(Only(folder), withoutLast: true), 0, "all of it was the last step by then");
         Check.True(!third.IsChanged && Directory.GetFiles(Path.Combine(own, "unsaved"), "*.json").Length == 0);
         third.Give("speed", "9");
         third.Give("speed", "10");
         third.Leave();
         var fourth = Open(folder, text: null);
-        Check.True(fourth.TakeKept(Only(folder), withoutLast: true, "Unsaved") == 1 && fourth[TextDocument<JsonText>.Own]!.Contains("9"));
+        Check.True(fourth.TakeKept(Only(folder), withoutLast: true) == 1 && fourth[TextDocument<JsonText>.Own]!.Contains("9"));
         fourth.Save();
         Check.True(KeptStore.Find(own, Kind).Count == 0 && Directory.GetFiles(Path.Combine(own, "unsaved"), "*.json").Length == 0, "what is saved is kept no more");
         // Closed by the person, who gave it up.
@@ -437,7 +456,7 @@ static class TextTests
         next.Leave();
         Check.Same(KeptStore.Find(own, Kind).Count, 2, "neither is written over the other");
         var again = Open(folder, text: null);
-        again.TakeKept(work, withoutLast: false, "Unsaved");
+        again.TakeKept(work, withoutLast: false);
         Check.True(again[TextDocument<JsonText>.Own] == "{ \"speed\": 2 }" && again.IsChanged);
         var bytes = File.ReadAllBytes(work.Kept);
         again.Leave();

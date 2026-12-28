@@ -48,7 +48,7 @@ public sealed class PartLookAttribute(string id) : RowAttribute(id)
 public sealed class PartSectionAttribute(string id) : RowAttribute(id);
 
 /// <summary>On any class of the plugin, or on a card: something that can be added to a scene.
-/// <code>[Addable("box", """{ "PrimitiveMesh3D": {} }""", Icon = "Cube", Menu = "shapes", Looks = "3d", Needs = "Renderer3D")]</code></summary>
+/// <code>[Addable("box", """{ "PrimitiveMesh3D": {} }""", Icon = "Cube", Menu = "shapes", Look = "3d", Needs = "Renderer3D")]</code></summary>
 /// <param name="json">The components of the new thing, or a list of things as a scene has them, where the first is the one the
 /// others hang from.</param>
 [AttributeUsage(AttributeTargets.Class, Inherited = false, AllowMultiple = true)]

@@ -169,16 +169,16 @@ public abstract class FileProblems<TKnown> : IDisposable where TKnown : class
     private readonly string _finder;
     private readonly IProject _project;
     private readonly IAssets _assets;
-    private readonly IProblems _problems;
+    private readonly ProblemTeller _problems;
     private readonly KnownFiles<TKnown> _files;
     /// <summary>The files that something was said of.</summary>
     private readonly HashSet<string> _told = new(StringComparer.OrdinalIgnoreCase);
     private bool _isGone;
 
-    /// <param name="plugin">The id of the plugin that tells them.</param>
-    protected FileProblems(string plugin, Shell shell, IProject project, IAssets assets, IProblems problems, KnownFiles<TKnown> files)
+    /// <param name="editor">That of the plugin that tells them.</param>
+    protected FileProblems(IEditorContext editor, Shell shell, IProject project, IAssets assets, KnownFiles<TKnown> files)
     {
-        (_finder, Shell, _project, _assets, _problems, _files) = (plugin + "/", shell, project, assets, problems, files);
+        (_finder, Shell, _project, _assets, _problems, _files) = (editor.PluginId + "/", shell, project, assets, new(editor, shell), files);
         files.WasRead += Tell;
         assets.Changed += LookForMore;
         assets.NamelessChanged += LookForMore;
