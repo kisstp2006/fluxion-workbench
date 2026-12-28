@@ -55,6 +55,7 @@ public sealed class FieldWords(PartLooks looks, ICode? code = null, IAssets? ass
             (FieldShape.Whole, JsonValue) when layers is not null && IsNumber(value) && LayerWords.KindOf(field) is { } kind => layers.Of(part, kind, unchecked((uint)(long)value.GetValue<double>())),
             (_, JsonObject members) when ColourIn(members) is { } colour => ui.WordsOf(colour, field?.Hints.Keys.Any(static hint => hint.StartsWith("kelvin", StringComparison.Ordinal)) == true),
             (_, JsonArray items) when items.Count > 0 && items.All(IsNumber) => string.Join(", ", items.Select(item => Rounded(item!.GetValue<double>() * shown))) + behind,
+            (_, JsonObject members) when members.Count > 0 && members.All(static member => IsNumber(member.Value)) => string.Join(", ", members.Select(member => Rounded(member.Value!.GetValue<double>() * shown))) + behind,
             (_, JsonArray items) => $"({items.Count})",
             (_, JsonValue) when IsNumber(value) => Rounded(value.GetValue<double>() * shown) + behind,
             (_, JsonValue) => $"“{value}”",
