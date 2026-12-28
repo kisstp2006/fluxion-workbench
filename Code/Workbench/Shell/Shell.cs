@@ -117,7 +117,7 @@ public sealed partial class Shell : IDisposable
                 var device = backend == options.Backends[0] ? firstDevice!.GetAwaiter().GetResult() : GraphicsDevice.OpenDevice(backend);
                 return GraphicsDevice.ForWindow(device, (nint)(_window?.NativeHandle ?? 0), _width, _height, capture: _window is null);
             });
-        using (Times.Of(TimedKind.Window, WindowTimes.InterfaceDrawing)) _surface = new(Graphics, _fonts, Drag, Times, options.TellsSharedIds);
+        using (Times.Of(TimedKind.Window, WindowTimes.InterfaceDrawing)) _surface = new(Graphics, _fonts, Drag, Times, options.TellsSharedIds, FailedToDraw);
         _ui = _surface.Panel;
         (_ui.SquareName, _ui.WheelName, _ui.DecimalSign) = (Words["fluxion.shell.square"], Words["fluxion.shell.wheel"], Words["fluxion.shell.decimal"]);
         _ui.ColorNames = PlainColors.ToDictionary(color => color.Code, color => Words["fluxion.shell.color." + color.Name]);
@@ -335,7 +335,7 @@ public sealed partial class Shell : IDisposable
     {
         get
         {
-            var first = double.PositiveInfinity;
+            var first = _drawsOwn.Count > 0 ? 0 : double.PositiveInfinity;
             foreach (var at in _pictures.Values) first = Math.Min(first, at);
             return first;
         }
@@ -344,6 +344,11 @@ public sealed partial class Shell : IDisposable
     private double WakeAt => Math.Min(_ui.WakeAt, PicturesAt);
 
     internal void WakePicture(Panel panel, double seconds) => _pictures[panel] = Math.Min(_pictures.GetValueOrDefault(panel, double.PositiveInfinity), Now + seconds);
+
+    /// <summary>The panels whose own drawings are to be drawn anew, and nothing else.</summary>
+    private readonly HashSet<DockTab> _drawsOwn = [];
+
+    internal void DrawOwnAgain(Panel panel) => _drawsOwn.Add(panel.Tab);
 
     private void DrawWanted()
     {
@@ -368,6 +373,10 @@ public sealed partial class Shell : IDisposable
                     return true;
                 });
             }
+            // The words of all those times are let go of when the window is laid out.
+            if (_needsFrame || _drawsOwn.Count > 0 && _ui.HasManyWords) return false;
+            if (_drawsOwn.Count > 0) _surface.Fill(_drawsOwn);
+            _drawsOwn.Clear();
             if (_needsFrame) return false;
             Show();
         }

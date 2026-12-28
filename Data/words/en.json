@@ -192,6 +192,7 @@
   "time.foot": "The line at the foot",
   "time.over": "What opens over the window",
   "time.tabs": "The tabs",
+  "time.own": "{panel}: what it draws by itself",
   "time.laying": "Working out places",
   "time.drawing": "Handing it to the graphics card",
   "time.events": "Pointer and keys",

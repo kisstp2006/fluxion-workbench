@@ -6,6 +6,7 @@ using System.Runtime.InteropServices;
 using System.Runtime.CompilerServices;
 using Fluxion.Platform;
 using Fluxion.RendererCore.UI;
+using Fluxion.Workbench.Docking;
 using Fluxion.Workbench.Look;
 using FontFace = Fluxion.RendererCore.Fonts.Font;
 using UiColor = Fluxion.RendererCore.UI.Color;
@@ -64,6 +65,8 @@ public sealed unsafe partial class PanelUi : IDisposable
     public float Scale { get; internal set; } = 1;
     /// <summary>The window, in units.</summary>
     public Vector2 WindowSize { get; internal set; }
+    /// <summary>The tab whose panel is drawn now.</summary>
+    internal DockTab? DrawnTab { get; set; }
     /// <summary>The panel that is drawn, in units: how much room there is for it.</summary>
     public Vector2 Room { get; internal set; }
     /// <summary>Seconds since the program began.</summary>
@@ -204,6 +207,9 @@ public sealed unsafe partial class PanelUi : IDisposable
         _turned = default;
         return _again;
     }
+
+    /// <summary>So many words were written since the window was laid out that it is time to let go of them.</summary>
+    internal bool HasManyWords => _text.IsFull;
 
     /// <summary>Before the first of a frame's passes.</summary>
     internal void BeginFrame()

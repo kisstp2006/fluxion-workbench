@@ -9,6 +9,8 @@ namespace Fluxion.Workbench.Interface;
 internal sealed class TextCache
 {
     private const int MostKept = 20_000;
+    /// <summary>There is so much of it that it is let go of before the next frame.</summary>
+    public bool IsFull => _texts.Count > MostKept;
     private readonly Dictionary<string, byte[]> _texts = new(StringComparer.Ordinal);
     private readonly Dictionary<ulong, byte[]> _ids = [];
 
@@ -38,7 +40,7 @@ internal sealed class TextCache
     /// <summary>Lets go of what was kept once there is much of it. Only between frames.</summary>
     public void Trim()
     {
-        if (_texts.Count > MostKept) _texts.Clear();
+        if (IsFull) _texts.Clear();
         if (_ids.Count > MostKept) _ids.Clear();
     }
 }

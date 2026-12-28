@@ -5,6 +5,7 @@ using System.Runtime.InteropServices;
 using Fluxion.Core.Graphics;
 using Fluxion.Plugins.UI;
 using Fluxion.RendererCore.UI;
+using Fluxion.Workbench.Docking;
 using Fluxion.Workbench.Timing;
 using FontFace = Fluxion.RendererCore.Fonts.Font;
 using UiCommand = Fluxion.RendererCore.UI.Command;
@@ -25,10 +26,11 @@ internal sealed unsafe class InterfaceSurface : IDisposable
     private readonly GCHandle _faces;
     private readonly Layer _layer;
     private readonly WindowTimes _times;
-    private UiCommand* _commands;
-    private int _count;
+    /// <summary>What was laid out, which stays until the window is laid out again, and that with what panels draw by themselves in its place.</summary>
+    private UiCommand* _laid, _commands;
+    private int _laidCount, _count;
 
-    public InterfaceSurface(GraphicsDevice graphics, InterfaceFonts fonts, DragDrop drag, WindowTimes times, Action<string>? tellsSharedIds)
+    public InterfaceSurface(GraphicsDevice graphics, InterfaceFonts fonts, DragDrop drag, WindowTimes times, Action<string>? tellsSharedIds, Action<DockTab?, Exception> ownFailed)
     {
         (_graphics, _times) = (graphics, times);
         _faces = GCHandle.Alloc(fonts.Faces);
@@ -39,7 +41,7 @@ internal sealed unsafe class InterfaceSurface : IDisposable
         // A letter one face lacks is drawn from that of the words, and an icon in the midst of words from the icons'.
         _renderer.Batcher.SetFallbacks([PanelUi.PlainFont, PanelUi.IconFont]);
         var pictures = new PictureStore(graphics, _renderer.Batcher);
-        Panel = new PanelUi(_ui, pictures, drag, fonts.Faces) { Times = times, SharedIds = tellsSharedIds is null ? null : new(tellsSharedIds) };
+        Panel = new PanelUi(_ui, pictures, drag, fonts.Faces) { Times = times, OwnFailed = ownFailed, SharedIds = tellsSharedIds is null ? null : new(tellsSharedIds) };
         _renderer.DrawCustom = (in UiCommand command, Rhi.Rect? cut, in RenderTarget target) =>
         {
             if (command.As.Custom.Data >= OwnPass.FirstCustom) Panel.OwnPass.Draw(_graphics, command, cut, target);
@@ -69,10 +71,10 @@ internal sealed unsafe class InterfaceSurface : IDisposable
             draw(Panel);
             var again = Panel.End();
             using var laying = _times.Of(TimedKind.Window, WindowTimes.Laying);
-            var commands = _ui.End();
-            if (Panel.OwnDrawings.Count > 0) commands = Panel.OwnPass.Filled(commands, Panel.OwnDrawings, scale);
-            _commands = (UiCommand*)Unsafe.AsPointer(ref MemoryMarshal.GetReference(commands));
-            _count = commands.Length;
+            var laid = _ui.End();
+            _laid = (UiCommand*)Unsafe.AsPointer(ref MemoryMarshal.GetReference(laid));
+            _laidCount = laid.Length;
+            Fill();
             // What was pressed and let go of is answered once.
             input = input with { Pressed = false, Released = false, RightPressed = false, DoubleClicked = false, Escape = false, Enter = false };
             var pointer = _ui.PointerState();
@@ -82,6 +84,16 @@ internal sealed unsafe class InterfaceSurface : IDisposable
             _times.AsksAgain();
         }
         Panel.Wake(0);
+    }
+
+    /// <summary>Has what panels draw by themselves drawn, where the window was laid out last.</summary>
+    /// <param name="only">Those of these tabs alone; the others stay as they were.</param>
+    public void Fill(IReadOnlySet<DockTab>? only = null)
+    {
+        var commands = new ReadOnlySpan<UiCommand>(_laid, _laidCount);
+        if (Panel.OwnDrawings.Count > 0) commands = Panel.OwnPass.Filled(commands, Panel, only);
+        _commands = (UiCommand*)Unsafe.AsPointer(ref MemoryMarshal.GetReference(commands));
+        _count = commands.Length;
     }
 
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]

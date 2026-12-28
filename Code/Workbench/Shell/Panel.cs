@@ -41,6 +41,10 @@ public abstract class Panel : IDisposable
     /// is for once, and for as long as the window is not laid out anew.</summary>
     protected void WakePicture(double seconds) => Shell.WakePicture(this, seconds);
 
+    /// <summary>Has what it draws by itself drawn anew, with the window about it as it was laid out: called from <see cref="DrawPicture"/>, as for a playhead that
+    /// goes on. All that is laid out, as fields and words of the interface, stays as it is.</summary>
+    protected void DrawOwnAgain() => Shell.DrawOwnAgain(this);
+
     /// <summary>Told of the pointer and the keys before the buttons and fields in it, as a view needs it. While the button is
     /// held that went down in it, the pointer's ways are told here wherever it is. Where a move of the pointer changes what is
     /// drawn, <see cref="Redraw"/> has it drawn; what is under it, and what asks <see cref="PanelUi.Pointer"/>, is seen to already.</summary>

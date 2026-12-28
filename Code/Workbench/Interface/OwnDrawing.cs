@@ -3,6 +3,8 @@ using System.Numerics;
 using System.Runtime.InteropServices;
 using Fluxion.Core.Graphics;
 using Fluxion.RendererCore.UI;
+using Fluxion.Workbench.Docking;
+using Fluxion.Workbench.Timing;
 using Clip = Fluxion.RendererCore.UI.Clip;
 using CommandKind = Fluxion.RendererCore.UI.CommandKind;
 using FontFace = Fluxion.RendererCore.Fonts.Font;
@@ -15,7 +17,7 @@ namespace Fluxion.Workbench.Interface;
 /// to: the sheet of a graph, a line of time. It is shown with <see cref="PanelUi.Own"/>.</summary>
 public interface IOwnDrawing
 {
-    /// <summary>Called each time the window is laid out, and never while nothing changes.</summary>
+    /// <summary>Called each time the window is laid out or <see cref="Panel.DrawOwnAgain"/> asks for it, and never while nothing changes.</summary>
     void Draw(OwnPass pass);
 }
 
@@ -37,17 +39,24 @@ public sealed unsafe class OwnPass
 {
     /// <summary>Custom draws from this number on are those of own drawings.</summary>
     internal const uint FirstCustom = 1u << 25;
+    private const int FirstRoom = 256;
     /// <summary>Letters smaller than so many pixels cannot be read.</summary>
     private const float LeastLetters = 4;
 
     private readonly TextCache _text;
     private readonly PictureStore _pictures;
     private readonly FontFace[] _faces;
-    private readonly List<IOwnShading> _shadings = [];
+    private readonly List<(IOwnShading Shading, DockTab? Tab)> _shadings = [];
     /// <summary>What is drawn: it never moves in memory, as the renderer reads it there.</summary>
-    private UiCommand[] _commands = GC.AllocateUninitializedArray<UiCommand>(256, pinned: true);
+    private UiCommand[] _commands = NewRoom(FirstRoom), _before = NewRoom(FirstRoom);
     private int _count;
     private Vector2 _at;
+    private PanelUi _ui = null!;
+    /// <summary>Whose drawing is drawn.</summary>
+    private DockTab? _tab;
+    /// <summary>Which of the commands and shadings each drawing gave, by its place among all of them.</summary>
+    private readonly List<(int Command, int Commands, int Shading, int Shadings)> _given = [];
+    private readonly List<(IOwnShading Shading, DockTab? Tab)> _shadingsBefore = [];
 
     internal OwnPass(TextCache text, PictureStore pictures, FontFace[] faces) => (_text, _pictures, _faces) = (text, pictures, faces);
 
@@ -56,11 +65,17 @@ public sealed unsafe class OwnPass
     /// <summary>The pixels to a unit.</summary>
     public float Scale { get; private set; } = 1;
 
+    private static UiCommand[] NewRoom(int commands) => GC.AllocateUninitializedArray<UiCommand>(commands, pinned: true);
+
     /// <summary>The window's commands with all that own drawings draw in place of the command that stands for each.</summary>
-    internal ReadOnlySpan<UiCommand> Filled(ReadOnlySpan<UiCommand> commands, IReadOnlyList<IOwnDrawing> drawings, float scale)
+    /// <param name="only">Those of these tabs draw anew, and the others are as they were; all of them where it is left out, as after the window was laid out.</param>
+    internal ReadOnlySpan<UiCommand> Filled(ReadOnlySpan<UiCommand> commands, PanelUi ui, IReadOnlySet<DockTab>? only = null)
     {
-        (_count, Scale) = (0, scale);
+        (_ui, _count, Scale, _commands, _before) = (ui, 0, ui.Scale, _before, _commands);
+        _shadingsBefore.Clear();
+        _shadingsBefore.AddRange(_shadings);
         _shadings.Clear();
+        if (only is null) _given.Clear();
         foreach (ref readonly var command in commands)
         {
             if (command.Kind != CommandKind.Custom || command.As.Custom.Data < FirstCustom)
@@ -68,26 +83,61 @@ public sealed unsafe class OwnPass
                 Next() = command;
                 continue;
             }
-            (_at, Size) = (new(command.Box.X, command.Box.Y), new Vector2(command.Box.Width, command.Box.Height) / scale);
-            Cut(new Box { Width = Size.X, Height = Size.Y });
-            drawings[(int)(command.As.Custom.Data - FirstCustom)].Draw(this);
-            EndCut();
+            var (place, number) = (command.Box, (int)(command.As.Custom.Data - FirstCustom));
+            var ((drawing, tab), first) = (ui.OwnDrawings[number], (Command: _count, Shading: _shadings.Count));
+            if (only is not null && (tab is null || !only.Contains(tab))) Keep(_given[number]);
+            else
+            {
+                (_tab, _at, Size) = (tab, new(place.X, place.Y), new Vector2(place.Width, place.Height) / Scale);
+                try
+                {
+                    Cut(new Box { Width = Size.X, Height = Size.Y });
+                    using (Timed(tab)) drawing.Draw(this);
+                    EndCut();
+                }
+                catch (Exception fault)
+                {
+                    // What it drew half is not to be seen.
+                    _count = first.Command;
+                    _shadings.RemoveRange(first.Shading, _shadings.Count - first.Shading);
+                    ui.OwnFailed?.Invoke(tab, fault);
+                }
+            }
+            while (_given.Count <= number) _given.Add(default);
+            _given[number] = (first.Command, _count - first.Command, first.Shading, _shadings.Count - first.Shading);
         }
         return _commands.AsSpan(0, _count);
+    }
+
+    /// <summary>Has what a drawing gave the last time stand here again.</summary>
+    private void Keep((int Command, int Commands, int Shading, int Shadings) given)
+    {
+        var moved = _shadings.Count - given.Shading;
+        foreach (ref readonly var command in _before.AsSpan(given.Command, given.Commands))
+        {
+            ref var again = ref Next();
+            again = command;
+            if (command.Kind == CommandKind.Custom) again.As.Custom.Data = (uint)(command.As.Custom.Data + moved);
+        }
+        _shadings.AddRange(_shadingsBefore[given.Shading..(given.Shading + given.Shadings)]);
     }
 
     /// <summary>Draws what has shaders of its own, when the renderer comes to it.</summary>
     internal void Draw(GraphicsDevice graphics, in UiCommand command, Rect? cut, in RenderTarget target)
     {
-        var box = command.Box;
-        _shadings[(int)(command.As.Custom.Data - FirstCustom)].Draw(graphics, new(target, new(box.X, box.Y), new(box.Width, box.Height), cut ?? new Rect(0, 0, target.Width, target.Height), Scale));
+        var (box, (shading, tab)) = (command.Box, _shadings[(int)(command.As.Custom.Data - FirstCustom)]);
+        try { using (Timed(tab)) shading.Draw(graphics, new(target, new(box.X, box.Y), new(box.Width, box.Height), cut ?? new Rect(0, 0, target.Width, target.Height), Scale)); }
+        catch (Exception fault) { _ui.OwnFailed?.Invoke(tab, fault); }
     }
+
+    /// <summary>What a panel draws by itself has a time of its own, beside that of laying it out.</summary>
+    private WindowTimes.Timed Timed(DockTab? tab) => _ui.Times is { } times && tab is not null ? times.Of(TimedKind.Own, tab.Panel) : default;
 
     private ref UiCommand Next()
     {
         if (_count == _commands.Length)
         {
-            var larger = GC.AllocateUninitializedArray<UiCommand>(_count * 2, pinned: true);
+            var larger = NewRoom(_count * 2);
             _commands.CopyTo(larger, 0);
             _commands = larger;
         }
@@ -244,19 +294,22 @@ public sealed unsafe class OwnPass
     public void Shade(IOwnShading shading)
     {
         Next(CommandKind.Custom, new Box { Width = Size.X, Height = Size.Y }).As.Custom.Data = FirstCustom + (uint)_shadings.Count;
-        _shadings.Add(shading);
+        _shadings.Add((shading, _tab));
     }
 }
 
 public sealed unsafe partial class PanelUi
 {
-    internal List<IOwnDrawing> OwnDrawings { get; } = [];
+    /// <summary>What panels draw by themselves, and whose it is.</summary>
+    internal List<(IOwnDrawing Drawing, DockTab? Tab)> OwnDrawings { get; } = [];
+    /// <summary>Told when one of them throws, and whose it was.</summary>
+    internal Action<DockTab?, Exception>? OwnFailed { get; init; }
 
     /// <summary>A part that something draws by itself; what is laid out in it stands over that.</summary>
     /// <param name="width">Its width; 0 takes the room there is.</param>
     public Part Own(string id, IOwnDrawing drawing, float width = 0, float height = 0)
     {
-        OwnDrawings.Add(drawing);
+        OwnDrawings.Add((drawing, DrawnTab));
         return Opened(new Declaration
         {
             Id = Name(IdOf(id)), Width = width > 0 ? Sizing.Fixed(width) : Sizing.Grow(), Height = height > 0 ? Sizing.Fixed(height) : Sizing.Grow(),

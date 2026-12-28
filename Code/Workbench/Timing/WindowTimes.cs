@@ -19,6 +19,8 @@ public enum TimedKind
     Plugin,
     /// <summary>What goes on in the window's thread after something was waited for, or was handed to it by another, by the method in the code.</summary>
     Posted,
+    /// <summary>What a panel draws by itself with an <see cref="Interface.IOwnDrawing"/>, by the id of the panel's row.</summary>
+    Own,
     /// <summary>Something within any of these, which whoever does it gave a name: a word of theirs is said for it.</summary>
     Inner,
 }
@@ -277,6 +279,7 @@ public sealed class WindowTimes
             TimedKind.Window => words["fluxion.time." + id],
             TimedKind.Command => shell.Commands.Find(id)?.Title ?? id,
             TimedKind.Posted => id,
+            TimedKind.Own => words.Say("fluxion.time.own", ("panel", words.Find(id + ".title") ?? id)),
             _ => words.Find(id + ".title") ?? words.Find(id) ?? id,
         };
     }

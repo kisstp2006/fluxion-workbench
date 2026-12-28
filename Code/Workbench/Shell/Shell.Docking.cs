@@ -151,6 +151,19 @@ public sealed partial class Shell
         }
     }
 
+    /// <summary>What a panel draws by itself threw: that stands in its place, as where the panel itself does.</summary>
+    private void FailedToDraw(DockTab? tab, Exception fault)
+    {
+        if (tab is null || !_panels.TryGetValue(tab, out var open))
+        {
+            Failed(fault);
+            return;
+        }
+        Note(fault, "drawing a part of a panel by itself");
+        open.Fault = fault.Message;
+        Redraw();
+    }
+
     private Panel? PanelAtPointer()
     {
         if (_dialog is not null || _quick is not null || _ui.IsMenuOpen || _ui.IsPopupOpen) return null;
@@ -278,6 +291,7 @@ public sealed partial class Shell
         using (ui.Scope(tab.Key))
         {
             ui.EnterPanel(ui.ScopeNow);
+            ui.DrawnTab = tab;
             if (open is { Panel: { } panel, Fault: null })
             {
                 using var timed = Times.Of(TimedKind.Panel, tab.Panel);
