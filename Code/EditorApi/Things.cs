@@ -5,6 +5,7 @@ using Fluxion.Core.Scenes;
 using Fluxion.Plugins.Kernel;
 using Fluxion.Plugins.Scripting;
 using Fluxion.Workbench;
+using Fluxion.Workbench.Commands;
 using Fluxion.Workbench.Interface;
 
 namespace Fluxion.Editor.Api;
@@ -55,8 +56,11 @@ public sealed class PartSectionAttribute(string id) : RowAttribute(id);
 public sealed class AddableAttribute(string id, string json) : RowAttribute(id)
 {
     public string Json { get; } = json;
-    /// <summary>The id of the <see cref="MenuAttribute"/> it stands in; the menu "Add" itself where it is left out.</summary>
+    /// <summary>The id of the <see cref="MenuAttribute"/> it stands in, whole for one of another plugin; the menu "Add" itself where it is left out.</summary>
     public string? Menu { get; set; }
+    /// <summary>A file of the plugin that it needs, as the picture of a sky: its path beside the card. The project gets a copy of it, unless it has one, whose UUID
+    /// stands where <see cref="Json"/> has <c>$asset</c>.</summary>
+    public string? With { get; set; }
     /// <summary>Which place it has: <c>2d</c>, <c>3d</c> or <c>screen</c>; none where it is left out.</summary>
     public string? Look { get; set; }
     /// <summary>The engine's plugin without which it is not offered.</summary>
@@ -245,7 +249,7 @@ public sealed class PartLooks
     }
 
     private (string, int)? SectionOf(PluginRow? row) =>
-        row?.Text("section") is { } id && _editor.FindRow(id.Contains('.') ? id : $"{row.PluginId}.{id}") is { } section ? (section.Title(_words), section.Order) : null;
+        row?.Text("section") is { } id && _editor.FindRow(CommandTable.Whole(row, id)) is { } section ? (section.Title(_words), section.Order) : null;
 
     /// <summary>"shape Sphere=Circle" as the field and the icons of its values.</summary>
     private static (string, IReadOnlyDictionary<string, string>)? IconsIn(string? told) => told?.Split(' ', StringSplitOptions.RemoveEmptyEntries) is not [var field, .. var pairs] ? null

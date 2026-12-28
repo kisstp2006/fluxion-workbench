@@ -93,7 +93,7 @@ public sealed class SettingStore : IDisposable
             if (_settings.GetValueOrDefault(id) == former) _settings.Remove(id);
             _ofRows.Remove(id);
         }
-        _ofPlugins = [.. editor.Rows<SettingValuesAttribute>().Select(files.PathOf).OfType<string>().Select(path => new SettingFile(path))];
+        _ofPlugins = [.. editor.Rows<SettingValuesAttribute>().Select(row => files.PathOf(row)).OfType<string>().Select(path => new SettingFile(path))];
         foreach (var setting in told.Values)
             if (!_settings.ContainsKey(setting.Id))
             {

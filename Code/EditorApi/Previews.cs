@@ -49,4 +49,6 @@ public sealed class PreviewSurroundingsAttribute(string id, string file) : RowAt
     /// <summary>It is made with a file of the project that the user picks, whose UUID stands where the scene has <c>$asset</c>: the endings of those that fit, with a space
     /// between each, as <c>.hdr</c> for the picture of a sky.</summary>
     public string? Endings { get; set; }
+    /// <summary>A picture that the plugin brings, as the sky that the <c>SkyPicture3D</c> of the scene shows: its path beside the card.</summary>
+    public string? Sky { get; set; }
 }

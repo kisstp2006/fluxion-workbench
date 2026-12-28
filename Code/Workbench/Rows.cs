@@ -231,7 +231,11 @@ public sealed class RowFiles(Func<PluginOrder> order)
 {
     public RowFiles(PluginHost host) : this(() => host.Order) { }
 
+    /// <summary>What a row says of a file that goes with the one it is about, as the picture of a sky that is added to a scene.</summary>
+    public const string With = "with";
+
     /// <summary>The whole path of the file a row names; null where it names none or its plugin is off.</summary>
-    public string? PathOf(PluginRow row) =>
-        row.Text("file") is { } file && order().Started.FirstOrDefault(card => card.Id == row.PluginId) is { } card ? Path.GetFullPath(Path.Combine(card.Folder, file)) : null;
+    /// <param name="said">Where the row says it.</param>
+    public string? PathOf(PluginRow row, string said = "file") =>
+        row.Text(said) is { } file && order().Started.FirstOrDefault(card => card.Id == row.PluginId) is { } card ? Path.GetFullPath(Path.Combine(card.Folder, file)) : null;
 }
