@@ -1,0 +1,52 @@
+// SPDX-License-Identifier: MIT OR Apache-2.0
+// The marks of keys on a line of time, and what joins two of them: each is one instance, a box that is given its shape here.
+
+uniform View : 0 {
+    vec2 size;        // The part of the window it is drawn in, in pixels.
+    vec2 from;        // The second and the place across it that are in the upper left.
+    vec2 beside;      // How far beside that the upper left is, in pixels: so times far from nought are as exact.
+    vec2 zoom;        // The pixels to a second, and to one across.
+    float mark;       // How large a mark is from corner to corner, in pixels.
+    float thick;      // How thick is what joins two, in whole pixels.
+}
+
+attribute vec4 place : 0;     // The second it begins at and that where it ends, the place across, and its shape: 0 joins two keys, 1 stands on a corner, 2 stands level.
+attribute vec4 colour_of : 1;
+
+varying vec4 colour;
+varying vec2 off;             // From the middle of a mark, in pixels.
+varying float shape;
+
+const float SOFT_EDGE = 1.0;
+const float OF_CORNERS = 0.70710678;  // How long the side of a square is that is one from corner to corner.
+const float LEVEL_SIDE = 0.75;        // The side of a mark that stands level, which looks as large as one on its corner.
+
+vertex {
+    float across = float(vertex_index & 1);
+    float down = float(vertex_index >> 1);
+    vec2 middle = floor((place.xz - from) * zoom - beside + vec2(0.5, 0.5));
+    vec2 pixel;
+    colour = colour_of;
+    shape = place.w;
+    if (place.w < 0.5) {
+        // Beyond the part there is nothing to be seen of it, and a number too large to be exact.
+        float last = floor((place.y - from.x) * zoom.x - beside.x + 0.5);
+        pixel = vec2(clamp(mix(middle.x, last, across), -1.0, size.x + 1.0), middle.y - floor(thick * 0.5) + thick * down);
+        off = vec2(0.0, 0.0);
+    } else {
+        float reach = mark * 0.5 + SOFT_EDGE;
+        off = vec2(across * 2.0 - 1.0, down * 2.0 - 1.0) * reach;
+        pixel = middle + off;
+    }
+    position = vec4(pixel.x / size.x * 2.0 - 1.0, 1.0 - pixel.y / size.y * 2.0, 0.0, 1.0);
+}
+
+fragment {
+    float covered = 1.0;
+    if (shape > 1.5) {
+        covered = saturate(mark * LEVEL_SIDE * 0.5 - max(abs(off.x), abs(off.y)) + 0.5);
+    } else if (shape > 0.5) {
+        covered = saturate((mark * 0.5 - abs(off.x) - abs(off.y)) * OF_CORNERS + 0.5);
+    }
+    target = vec4(colour.rgb, colour.a * covered);
+}

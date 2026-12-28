@@ -14,6 +14,7 @@
     <!-- The looks, keys and layouts that come along: a plugin without code, beside the program. -->
     <Content Include="../../Data/**" LinkBase="Basics" CopyToOutputDirectory="PreserveNewest" />
     <InternalsVisibleTo Include="Fluxion.Workbench.Tests" />
+    <InternalsVisibleTo Include="Fluxion.Workbench.Curves" />
     <InternalsVisibleTo Include="Fluxion.Workbench.Graphs" />
     <ProjectReference Include="$(FluxionEngine)Code/Engine/Core/Fluxion.Core.csproj" />
     <ProjectReference Include="$(FluxionEngine)Code/EnginePlugins/UI/Fluxion.Interface.csproj" />
