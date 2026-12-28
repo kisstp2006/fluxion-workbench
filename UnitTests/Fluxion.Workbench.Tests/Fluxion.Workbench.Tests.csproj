@@ -5,6 +5,7 @@
   <ItemGroup>
     <Using Include="Fluxion.Core.Graphics.Color" Alias="Color" />
     <ProjectReference Include="../../Code/EditorApi/Fluxion.Editor.Api.csproj" />
+    <ProjectReference Include="../../Code/Curves/Fluxion.Workbench.Curves.csproj" />
     <ProjectReference Include="../../Code/Graphs/Fluxion.Workbench.Graphs.csproj" />
     <AssemblyMetadata Include="RepositoryRoot" Value="$(MSBuildThisFileDirectory)../../" />
   </ItemGroup>

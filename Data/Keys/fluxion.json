@@ -93,6 +93,14 @@
       "fluxion.graphs.cut-line": "Ctrl+RightDrag",
       "fluxion.graphs.take-wires": "Ctrl+LeftDrag"
     },
+    // Curves of values, whatever they are of. What stands beside the ruler goes by the same.
+    "curve": {
+      "fluxion.curves.slide": ["MiddleDrag", "RightDrag"],
+      "fluxion.curves.slide-down": "Wheel",
+      "fluxion.curves.slide-across": "Shift+Wheel",
+      "fluxion.curves.nearer": "Ctrl+Wheel",
+      "fluxion.curves.taller": "Alt+Wheel"
+    },
     "view.tiles": {
       "fluxion.tiles.brush": "1",
       "fluxion.tiles.rectangle": "2",

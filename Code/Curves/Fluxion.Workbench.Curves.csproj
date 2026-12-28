@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <RootNamespace>Fluxion.Workbench.Curves</RootNamespace>
+    <Description>Values that change along a line: curves with keys and handles that are changed by hand, the ruler of a line of time and the marks of its keys. It knows no file.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <Using Include="Fluxion.Core.Graphics.Color" Alias="Color" />
+    <EmbeddedResource Include="Shaders/*.fxs" LogicalName="Fluxion.Workbench.Curves.%(Filename)%(Extension)" />
+    <InternalsVisibleTo Include="Fluxion.Workbench.Tests" />
+    <ProjectReference Include="../Workbench/Fluxion.Workbench.csproj" />
+  </ItemGroup>
+</Project>

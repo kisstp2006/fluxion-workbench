@@ -12,6 +12,7 @@
     "graph.ground": "#DCDCDC", "graph.line": "#D0D0D0", "graph.line.strong": "#C2C2C2", "graph.node": "#F8F8F8", "graph.node.edge": "#ABABAB", "graph.header.text": "#FFFFFF", "graph.group": "#6A55C8",
     "graph.type.number": "#666B72", "graph.type.whole": "#12766A", "graph.type.yes-no": "#BE382C", "graph.type.colour": "#8F6E00", "graph.type.colour-alpha": "#5F7A10", "graph.type.vector2": "#2B6AB8", "graph.type.vector": "#5557D0",
     "graph.type.vector4": "#9A3FB0", "graph.type.surface": "#23794A", "graph.type.displacement": "#7A4A34", "graph.type.text": "#A25A14", "graph.type.thing": "#1C748A", "graph.type.run": "#2A2A2A",
+    "timeline.ground": "#ECECEC", "timeline.line": "#E0E0E0", "timeline.second": "#D4D4D4", "timeline.link": "#8C8C8C", "timeline.event": "#805300",
     "x": "#B3261E", "y": "#456B00", "z": "#2458B8", "w": "#8A3AA3", "plate": "#FFFFFFE0", "compass": "#FFFFFF8C", "shadow": "#00000040"
   }
 }

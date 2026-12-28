@@ -1,0 +1,68 @@
+// SPDX-License-Identifier: MIT OR Apache-2.0
+// The lines of curves: each bend is one instance, a strip that is laid along it here. It is as wide wherever it goes, however near it is seen along and across.
+
+uniform View : 0 {
+    vec2 size;        // The part of the window it is drawn in, in pixels.
+    vec2 from;        // The second at the left and the value at the top.
+    vec2 beside;      // How far beside that they are, in pixels: so times far from nought are as exact.
+    vec2 zoom;        // The pixels to a second, and to one of the value; below nought, as values go up.
+    float width;      // Of the line, in pixels.
+    float parts;      // How many straight ones it is laid out in.
+}
+
+attribute vec4 begin : 0;     // The second and the value it begins at, and those of the place it is first drawn towards.
+attribute vec4 end : 1;       // Those of the second place, and those it ends at.
+attribute vec4 colour_of : 2;
+
+varying vec4 colour;
+varying float across;         // From the middle of the line, in pixels.
+
+const float SOFT_EDGE = 1.0;
+const int HALVINGS = 14;
+
+float at_share(float t, float first, float second, float third, float last) {
+    float back = 1.0 - t;
+    return first * (back * back * back) + second * (3.0 * back * back * t) + third * (3.0 * back * t * t) + last * (t * t * t);
+}
+
+vec2 on_part(vec2 place) {
+    return (place - from) * zoom - beside;
+}
+
+vertex {
+    vec2 first = on_part(begin.xy);
+    vec2 second = on_part(begin.zw);
+    vec2 third = on_part(end.xy);
+    vec2 last = on_part(end.zw);
+    // Only what is in sight is laid out, so that its parts are as fine from near by. Time only goes on along it, so halving finds where it comes in and goes out.
+    float left = -4.0;
+    float right = size.x + 4.0;
+    vec2 least = vec2(0.0, 0.0);
+    vec2 most = vec2(1.0, 1.0);
+    if (first.x < left || last.x > right) {
+        for (int halving = 0; halving < HALVINGS; halving += 1) {
+            vec2 middle = (least + most) * 0.5;
+            if (at_share(middle.x, first.x, second.x, third.x, last.x) < left) { least.x = middle.x; } else { most.x = middle.x; }
+            if (at_share(middle.y, first.x, second.x, third.x, last.x) < right) { least.y = middle.y; } else { most.y = middle.y; }
+        }
+    }
+    float begins = first.x < left ? least.x : 0.0;
+    float ends = last.x > right ? most.y : 1.0;
+    float t = mix(begins, ends, float(vertex_index >> 1) / parts);
+    float side = float(vertex_index & 1) * 2.0 - 1.0;
+    vec2 middle_of = vec2(at_share(t, first.x, second.x, third.x, last.x), at_share(t, first.y, second.y, third.y, last.y));
+    // The way it goes is seen from a little before to a little after: at an end without a handle its slope alone says nothing.
+    float little = (ends - begins) * 0.25 / parts;
+    float before = max(t - little, 0.0);
+    float after = min(t + little, 1.0);
+    vec2 way = vec2(at_share(after, first.x, second.x, third.x, last.x) - at_share(before, first.x, second.x, third.x, last.x), at_share(after, first.y, second.y, third.y, last.y) - at_share(before, first.y, second.y, third.y, last.y));
+    way = way / max(length(way), 0.000001);
+    across = side * (width * 0.5 + SOFT_EDGE);
+    vec2 pixel = middle_of + vec2(-way.y, way.x) * across;
+    colour = colour_of;
+    position = vec4(pixel.x / size.x * 2.0 - 1.0, 1.0 - pixel.y / size.y * 2.0, 0.0, 1.0);
+}
+
+fragment {
+    target = vec4(colour.rgb, colour.a * saturate(width * 0.5 + 0.5 - abs(across)));
+}
