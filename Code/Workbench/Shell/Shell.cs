@@ -153,6 +153,7 @@ public sealed partial class Shell : IDisposable
         };
         Plugins.Changed += () =>
         {
+            _cards = null;
             // The last change is that all of them go.
             if (_disposed) return;
             // What is open may hold on to the code of the plugin that goes.
@@ -255,12 +256,33 @@ public sealed partial class Shell : IDisposable
         _platform?.Post();
     }
 
-    /// <summary>Switches a plugin on or off, now and whenever the program is started from then on.</summary>
+    /// <summary>Asked before a person switches a plugin, by its id: what would end with it, in words for the question whether to do it all the same; null where
+    /// nothing does.</summary>
+    public List<Func<string, string?>> EndsWithPlugin { get; } = [];
+
+    /// <summary>Switches a plugin on or off, now and whenever the program is started from then on. Where something would end with it the person is
+    /// asked first.</summary>
     public void SwitchPlugin(string id, bool on)
+    {
+        string[] ends = [.. EndsWithPlugin.Select(asked => asked(id)).OfType<string>()];
+        if (ends.Length == 0) SwitchNow(id, on);
+        else _ = AskThenSwitch(id, on, string.Join('\n', ends));
+    }
+
+    private async Task AskThenSwitch(string id, bool on, string ends)
+    {
+        var question = new Question(Words.Say(on ? "fluxion.shell.switch-on.ask" : "fluxion.shell.switch-off.ask", ("plugin", TitleOfPlugin(id))), ends,
+            Words[on ? "fluxion.shell.switch-on" : "fluxion.shell.switch-off"], Words["fluxion.shell.leave-so"]);
+        if (await Ask(question) == 0) SwitchNow(id, on);
+    }
+
+    private void SwitchNow(string id, bool on)
     {
         var off = IdsIn(_pluginsOff.Value).Where(other => other != id);
         _pluginsOff.Set(string.Join(' ', on ? off : off.Append(id)));
-        if (on) Plugins.SwitchOn(id);
+        // One whose card could not be read may have a good one by now.
+        if (on && CardOf(id) is null && Plugins.Order.States.ContainsKey(id)) Plugins.Reload(id);
+        else if (on) Plugins.SwitchOn(id);
         else Plugins.SwitchOff(id);
     }
 
@@ -532,7 +554,6 @@ public sealed partial class Shell : IDisposable
     public bool UseLayout(string id)
     {
         if (LayoutOf(id, _files) is not { } layout) return false;
-        Fitting(layout);
         layout.From = id;
         Arrange(layout);
         // What it is for is taken up once its panels are there.
@@ -548,6 +569,7 @@ public sealed partial class Shell : IDisposable
     /// goes to its middle.</summary>
     public void Arrange(DockLayout layout)
     {
+        Fitting(layout);
         KeepStates();
         DockTab? front = null;
         foreach (var tab in Layout.Tabs.Where(ShowsItsOwn).ToArray())

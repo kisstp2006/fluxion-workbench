@@ -21,7 +21,7 @@ static class DataTests
         Check.Same(settings.Problems.Count(), 0);
         Check.Same(settings.Find(Looks.TintSetting)!.Title, "Szín a háttérben");
         Check.Same(settings.Find(Looks.RoomSetting)!.Choices[0], new("compact", "Sűrű, 20 px"));
-        Check.Same(settings.Find(Looks.TintSetting)!.Page, "fluxion.look");
+        Check.Same(settings.Find(Looks.TintSetting)!.Page, "fluxion.look-page");
 
         var looks = new Looks(host.Context, files, settings);
         Check.Same(looks.All.Count(), 4);

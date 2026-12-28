@@ -15,9 +15,29 @@ public sealed partial class Shell
 
     /// <summary>Whether a person may switch a plugin off. Only one that came with the program can say of itself that nothing works without
     /// it.</summary>
-    public bool MaySwitchOff(string id) => CardOf(id) is { } card && !(card.Place is { Ours: true } && card.Rows.Any(row => row.Kind == StaysOnAttribute.Kind));
+    public bool MaySwitchOff(string id) => !(CardOf(id) is { Place.Ours: true } card && card.Rows.Any(row => row.Kind == StaysOnAttribute.Kind));
 
-    private PluginCard? CardOf(string id) => Plugins.All.FirstOrDefault(card => card.Id == id);
+    /// <summary>The card of each plugin, until others come: titles are asked for many times in a frame, and the kernel makes a list of all cards each time.</summary>
+    private Dictionary<string, PluginCard>? _cards;
+
+    /// <summary>Null too where the card of a plugin cannot be read.</summary>
+    private PluginCard? CardOf(string id) => (_cards ??= Plugins.All.ToDictionary(card => card.Id)).GetValueOrDefault(id);
+
+    /// <summary>Why a plugin is not on, in words for a person. The kernel's own are for the log: they name classes.</summary>
+    public string WhyNotOn(string id)
+    {
+        if (Plugins.Order.States.GetValueOrDefault(id) is not { } state) return "";
+        var plugin = TitleOfPlugin(id);
+        var others = string.Join(", ", state.Because.Select(TitleOfPlugin));
+        return state.Status switch
+        {
+            PluginStatus.Off => Words.Say("fluxion.shell.is-off", ("plugin", plugin)),
+            PluginStatus.Waiting when others.Length > 0 => Words.Say("fluxion.shell.waits-for", ("plugin", plugin), ("which", others)),
+            PluginStatus.Waiting => Words.Say("fluxion.shell.waits", ("plugin", plugin)),
+            PluginStatus.Replaced when others.Length > 0 => Words.Say("fluxion.shell.replaced", ("plugin", plugin), ("which", others)),
+            _ => state.Reason,
+        };
+    }
 
     /// <summary>What was told last of each plugin, and the fault in it.</summary>
     private readonly Dictionary<string, (string Words, string Fault)> _told = [];
@@ -76,12 +96,12 @@ public sealed partial class Shell
         return panel;
     }
 
-    /// <summary>The plugin that would give a panel and does not, as it is off, and what its card says of the panel.</summary>
+    /// <summary>The plugin that would give a panel and does not, as it is not on, and what its card says of the panel.</summary>
     private (string Plugin, RowCard Row)? OffWith(string panel)
     {
         if (_ownPanels.ContainsKey(panel) || Editor.FindRow(panel) is not null) return null;
         foreach (var card in Plugins.All)
-            if (Plugins.Order.States.GetValueOrDefault(card.Id)?.Status == PluginStatus.Off && card.Rows.FirstOrDefault(row => row.Id == panel) is { } row) return (card.Id, row);
+            if (Plugins.Order.States.GetValueOrDefault(card.Id) is { Status: not PluginStatus.On } && card.Rows.FirstOrDefault(row => row.Id == panel) is { } row) return (card.Id, row);
         return null;
     }
 
@@ -108,7 +128,7 @@ public sealed partial class Shell
             {
                 ui.Icon(Icons.WarningTriangle, open.Fault is null ? ui.Shades.Warning : ui.Shades.Fault);
                 ui.Fitting(open.Fault is not null ? Words["fluxion.shell.panel-failed"] : plugin is null ? Words.Say("fluxion.shell.no-panel", ("panel", tab.Panel))
-                    : Words.Say("fluxion.shell.is-off", ("plugin", TitleOfPlugin(plugin))), strong: true);
+                    : WhyNotOn(plugin), strong: true);
             }
             if (!string.IsNullOrEmpty(open.Fault)) ui.Paragraph(plugin is null ? open.Fault : Words.Say("fluxion.shell.plugin-failed", ("plugin", TitleOfPlugin(plugin)), ("why", open.Fault)));
             if (open.Fault is not null && ui.Button("again", Words["fluxion.shell.try-again"], Icons.Refresh))
@@ -118,8 +138,44 @@ public sealed partial class Shell
             }
             // Panels are let go of with their plugin, so that waits for the end of the frame.
             if (plugin is null) return;
-            if (open.Fault is null && ui.Button("on", Words["fluxion.shell.switch-on"])) Post(() => SwitchPlugin(plugin, on: true));
+            if (open.Fault is null) DrawWaysOn(ui, plugin);
             if (open.Fault is not null && MaySwitchOff(plugin) && ui.Button("off", Words["fluxion.shell.switch-off"])) Post(() => SwitchPlugin(plugin, on: false));
         }
+    }
+
+    /// <summary>The buttons that have a plugin on again: it itself, or those it waits for.</summary>
+    public void DrawWaysOn(PanelUi ui, string plugin)
+    {
+        foreach (var (id, status) in KeepingOff(plugin))
+        {
+            var (button, word, icon) = status == PluginStatus.Off ? ("on", "fluxion.shell.switch-on", (string?)null) : ("again", "fluxion.shell.try-again", Icons.Refresh);
+            // Another one than the person looks at is called by its name.
+            var isClicked = id == plugin ? ui.Button(button, Words[word], icon) : ui.Button($"{button}.{id}", Words.Say(word + ".which", ("plugin", TitleOfPlugin(id))), icon);
+            if (isClicked) Post(() => SwitchPlugin(id, on: true));
+        }
+    }
+
+    /// <summary>The plugins that are switched off or broken and for that keep one from being on: it itself, or those it waits for, also through others that wait.</summary>
+    private IEnumerable<(string Id, PluginStatus Status)> KeepingOff(string plugin)
+    {
+        var (toAsk, passed) = (new Queue<string>([plugin]), new HashSet<string> { plugin });
+        while (toAsk.TryDequeue(out var id))
+        {
+            if (Plugins.Order.States.GetValueOrDefault(id) is not { } state) continue;
+            if (state.Status is PluginStatus.Off or PluginStatus.Broken) yield return (id, state.Status);
+            else if (state.Status == PluginStatus.Waiting)
+                foreach (var needed in state.Because.Where(passed.Add)) toAsk.Enqueue(needed);
+        }
+    }
+
+    /// <summary>Tells a person that what they clicked on cannot be done while no plugin gives the service for it, and offers to switch on the one that would.</summary>
+    /// <param name="words">What cannot be done.</param>
+    public void NotifyWithout<T>(string words) where T : class
+    {
+        // As the cards say it.
+        const string Service = "service", Gives = "gives";
+        var giver = Plugins.All.FirstOrDefault(card => card.Rows.Any(row => row.Kind == Service && row.Values.GetValueOrDefault(Gives) == typeof(T).ToString()))?.Id;
+        if (giver is null) Notify(words, NoticeKind.Warning);
+        else Notify(words, NoticeKind.Warning, Words.Say("fluxion.shell.switch-on.which", ("plugin", TitleOfPlugin(giver))), () => SwitchPlugin(giver, on: true));
     }
 }

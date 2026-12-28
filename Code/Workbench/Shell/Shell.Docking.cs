@@ -394,10 +394,11 @@ public sealed partial class Shell
         // What shows a file and was not looked at yet, as after a start, is called as the file is.
         if (own is null && Path.IsPathRooted(tab.State)) own = Path.GetFileName(tab.State).Split('.')[0];
         own ??= row?.Title(Words);
+        var isMissing = row is null && !_ownPanels.ContainsKey(tab.Panel);
         if (own is not null) _lastTitles[tab.Panel] = own;
-        if (own is null && _ownPanels.ContainsKey(tab.Panel)) own = Words[tab.Panel + ".title"];
+        if (own is null && row is null && !isMissing) own = Words[tab.Panel + ".title"];
         // Its plugin may have been off since the start: then its card tells.
-        if (own is null && !_offIcons.ContainsKey(tab.Panel) && OffWith(tab.Panel)?.Row is { } off)
+        if (isMissing && !_offIcons.ContainsKey(tab.Panel) && OffWith(tab.Panel)?.Row is { } off)
         {
             _lastTitles.TryAdd(tab.Panel, off.Values.GetValueOrDefault("title") ?? RowValues.FromId(off.Id));
             _offIcons[tab.Panel] = off.Values.GetValueOrDefault("icon") ?? Icons.QuestionCircle;

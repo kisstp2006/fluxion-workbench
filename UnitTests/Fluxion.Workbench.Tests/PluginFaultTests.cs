@@ -152,6 +152,12 @@ static class PluginFaultTests
         shell.UseLayout(layout);
         Frames(shell);
         Check.True(shell.Layout.Of(Doll).Any());
+        // And one that a file has, as a person keeps it under a name.
+        layout = new();
+        layout.Open("toy.new-doll");
+        shell.Arrange(layout);
+        Frames(shell);
+        Check.True(shell.Layout.Of(Doll).Any() && !shell.Layout.Of("toy.new-doll").Any(), "a panel stands under the name of its place");
     }
 
     private static void Off(Shell shell)
