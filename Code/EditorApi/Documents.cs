@@ -77,6 +77,9 @@ public interface IDocument : ISteps
     /// <summary>A person opens its file: one that had no tab as long as only a value of it was changed elsewhere gets one from here on.</summary>
     void Opened() { }
 
+    /// <summary>What undo and redo go to while it is worked on: its own steps, and those of what takes its changes meanwhile.</summary>
+    IReadOnlyList<ISteps> StepsNow => [this];
+
     /// <summary>Its content, its title or whether it is saved has become another. Raised once for each step.</summary>
     event Action? Changed;
 }
@@ -283,6 +286,25 @@ public interface ISceneDocument : IDocument, IThingOwner
     IReadOnlySet<EntityId> Around => System.Collections.Frozen.FrozenSet<EntityId>.Empty;
     /// <summary>It is seen in something else from now on.</summary>
     event Action? SurroundingsChanged { add { } remove { } }
+
+    /// <summary>Has it be seen posed until what is given is let go of. One can do so at a time.</summary>
+    /// <returns>Null where another one poses it, or its world is not there yet.</returns>
+    IDisposable? PoseWith(IScenePoser poser) => null;
+    /// <summary>The pose is another, as the time moved on: it is laid over the world once somebody asks for that, however often this is said before.</summary>
+    void PoseAgain() { }
+    /// <summary>Whether something of it is seen otherwise than its text says.</summary>
+    bool IsPosed => false;
+    /// <summary>Has the world be as the text says while something is read out of it that is to be written into a text.</summary>
+    T AtRest<T>(Func<T> read) => read();
+
+    /// <summary>Has what is changed in it from now on be given to somebody else, until what is given here is let go of. One can do so at a time.</summary>
+    /// <returns>Null where another one is given it.</returns>
+    IDisposable? TakeEdits(ISceneEditTaker taker) => null;
+    /// <summary>Whether what is changed in it goes to somebody else.</summary>
+    bool IsTaken => false;
+
+    /// <summary>It is posed otherwise, or no more, or what is changed in it goes elsewhere: with its text as it was it looks otherwise, or other things can be changed in it.</summary>
+    event Action? Posed { add { } remove { } }
     /// <summary>What is wrong in the scene, each at its entity.</summary>
     IReadOnlyList<SceneProblem> Problems { get; }
 
@@ -498,7 +520,11 @@ public readonly record struct PartOf(string Path, string Name, bool IsScript, bo
 /// <param name="TreeChanged">Entities came, went, moved or were renamed.</param>
 /// <param name="LoadedAgain">Everything may be another: the file was read again.</param>
 /// <param name="IsOpen">The edit goes on, as while something is dragged.</param>
-public sealed record SceneChange(IReadOnlyCollection<Guid> Entities, bool TreeChanged, bool LoadedAgain, bool IsOpen);
+public sealed record SceneChange(IReadOnlyCollection<Guid> Entities, bool TreeChanged, bool LoadedAgain, bool IsOpen)
+{
+    /// <summary>What a finished step was: a change, or one taken back or made again. Null while an edit is open, and where the file was read again.</summary>
+    public SceneStepKind? Kind { get; init; }
+}
 
 /// <summary>What is picked in a scene, in the order it was picked.</summary>
 public interface ISelection

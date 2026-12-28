@@ -181,7 +181,7 @@ public sealed class CommandTable
 }
 
 /// <summary>Does something once, when it is disposed.</summary>
-internal sealed class Undoing(Action undo) : IDisposable
+public sealed class Undoing(Action undo) : IDisposable
 {
     private Action? _undo = undo;
 

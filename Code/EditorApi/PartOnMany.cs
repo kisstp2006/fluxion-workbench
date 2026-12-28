@@ -32,19 +32,23 @@ public sealed class PartOnMany
     private readonly string _holder;
     /// <summary>In the order they were found; null where the things have to be asked one by one.</summary>
     private readonly List<Member>? _members;
+    /// <summary>What is seen of some of them in the place of that, as at a time of an animation.</summary>
+    private readonly List<Member>? _seen;
+    /// <summary>So many of the texts were gone over for what they have, and for what is seen of them.</summary>
+    private readonly int _texts, _seenTexts, _things;
 
     /// <param name="holder">The path of the part: <c>SpotLight3D</c>, <c>scripts/0</c>.</param>
     /// <param name="tellsAll">What a thing has in the part tells what is below that too, as a file says itself what it goes on from: two that have the
     /// same are the same in every field.</param>
     public PartOnMany(IFieldOwner owner, IReadOnlyList<Guid> things, string holder, bool tellsAll = false)
     {
-        (_owner, _holder) = (owner, holder);
+        (_owner, _holder, _things) = (owner, holder, things.Count);
         if (things.Count < 2)
         {
             Unlike = things;
             return;
         }
-        var (unlike, texts, met) = (new List<Guid>(), new List<string>(), new HashSet<string>());
+        var (unlike, texts, seen, met) = (new List<Guid>(), new List<string>(), new List<string>(), new HashSet<(string Text, bool IsShown)>());
         var isPlain = true;
         for (var index = 0; index < things.Count; index++)
         {
@@ -52,18 +56,22 @@ public sealed class PartOnMany
             var own = owner.Json(things[index], holder);
             var isBelow = owner.Below(things[index], holder) is not null;
             isPlain &= own is not null && !isBelow;
-            if ((own is null || met.Add(own)) | index == 0 || isBelow && !tellsAll)
-            {
-                unlike.Add(things[index]);
-                if (isPlain) texts.Add(own!);
-            }
+            var shown = owner.Shown(things[index], holder);
+            // One that is seen otherwise says nothing of another with the same text that is not.
+            var isUnlike = (own is null || met.Add((own, shown is not null))) | index == 0;
+            if (isUnlike && isPlain) texts.Add(own!);
+            if (shown is not null) seen.Add(shown);
+            if (isUnlike || shown is not null || isBelow && !tellsAll) unlike.Add(things[index]);
         }
-        Unlike = unlike;
+        (Unlike, _texts, _seenTexts) = (unlike, texts.Count, seen.Count);
+        // What cannot be gone over is asked of each.
+        if (seen.Count > 0 && (_seen = Read(seen)) is null) return;
         if (isPlain) _members = Read(texts);
     }
 
     /// <summary>The first of the things, and each after it whose whole part is written otherwise than that of all before: what a field is on
-    /// them it is on all. Of ten thousand like things that is one. Of what is from the file of an instance each is asked.</summary>
+    /// them it is on all. Of ten thousand like things that is one. Of what is from the file of an instance each is asked, and so is each of which something is
+    /// seen otherwise.</summary>
     public IReadOnlyList<Guid> Unlike { get; }
 
     /// <summary>The names of all that the things have in the part, and the first value of each.</summary>
@@ -77,9 +85,22 @@ public sealed class PartOnMany
     internal FieldValue? ValueOf(string key, string? standard)
     {
         if (_members is null || key.AsSpan().ContainsAny('/', '~')) return null;
+        if (_seen?.Find(member => member.Text == key) is { } posed)
+            // On some it may be as it is said.
+            return posed.Count < _things ? null : new(posed.First, posed.IsMixed, _members.Exists(member => member.Text == key));
         if (_members.Find(member => member.Text == key) is not { } found) return new(standard, false, false);
-        var (isOnAll, isOnFirst) = (found.Count == Unlike.Count, !found.IsLate);
+        var (isOnAll, isOnFirst) = (found.Count == _texts, !found.IsLate);
         return new(isOnFirst ? found.First : standard, found.IsMixed || !isOnAll && !FieldRow.Same(found.First, standard), true);
+    }
+
+    /// <summary>Whether something else than what is said is seen of one of these keys; null where that is not known.</summary>
+    internal bool? IsSeenOtherwise(ReadOnlySpan<string> keys)
+    {
+        if (_seenTexts == 0) return _things < 2 ? null : false;
+        if (_seen is null) return null;
+        foreach (var member in _seen)
+            if (keys.Contains(member.Text)) return true;
+        return false;
     }
 
     /// <summary>Whether any of them has one of these keys; null where that is not known.</summary>

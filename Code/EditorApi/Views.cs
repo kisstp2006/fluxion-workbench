@@ -52,6 +52,8 @@ public sealed class ViewOverlayAttribute(string id) : RowAttribute(id)
     public bool IsOn { get; set; }
     /// <summary>Its switch stands in the bar over the view, and not only in the menu of all that can be shown.</summary>
     public bool InBar { get; set; }
+    /// <summary>It has no switch and is never off, as a warning that all that is done now is recorded.</summary>
+    public bool IsAlways { get; set; }
 }
 
 /// <summary>On a <see cref="ViewCover"/>: what can stand in a view in the place of the scene that is edited there, as the picture of the running game.
@@ -214,7 +216,10 @@ public interface IViewPlacing
 public readonly record struct ViewLens(Matrix4x4 View, Matrix4x4 Projection);
 
 /// <summary>Words on a plate in the corner of a view, as which camera it is seen through.</summary>
-public readonly record struct ViewNote(string Icon, string Words, string? More = null, string? Ink = null);
+/// <param name="More">Quieter words behind them.</param>
+/// <param name="Ink">The colour of the icon, by its name in the theme.</param>
+/// <param name="Keys">What ends it or does something with it, as a key looks: <c>Esc</c>.</param>
+public readonly record struct ViewNote(string Icon, string Words, string? More = null, string? Ink = null, string? Keys = null);
 
 /// <summary>Something of a look that stands in the bar over the view and is chosen from a list, as how near it is seen.</summary>
 /// <param name="Id">Its name among the others of the look.</param>
@@ -416,6 +421,13 @@ public abstract class ViewHandle
 public interface IViewOverlay
 {
     void Draw(IView view, IViewPen pen);
+
+    /// <summary>What it says on plates in the corner of the view, over those of the look. It is asked in every frame.</summary>
+    IReadOnlyList<ViewNote> Notes(IView view) => [];
+
+    /// <summary>Where keys are looked up in this view while it goes on, before those of the tool and of the view, as <c>Esc</c> that ends a recording; null while
+    /// there is nothing of the kind. A drag is given up by Esc before that.</summary>
+    string? KeyPlace(IView view) => null;
 }
 
 /// <summary>On any class of the plugin, or on a card: what a file becomes that is dropped into a view.
