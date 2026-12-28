@@ -120,6 +120,50 @@ public sealed unsafe class OwnPass
         (edge.Color, edge.Width, edge.CornerRadius, edge.Position) = (PanelUi.Of(color), Padding.All((ushort)MathF.Max(1, MathF.Round(width * Scale))), Scaled(Corners.All(round)), BorderPosition.Inside);
     }
 
+    /// <summary>A square that stands on a corner, as the mark of a key on a line of time.</summary>
+    /// <param name="middle">It is drawn about the whole pixel nearest to it, as letters are.</param>
+    /// <param name="size">From one corner to the opposite one.</param>
+    public void Diamond(Vector2 middle, float size, Color color)
+    {
+        var side = size * Scale / MathF.Sqrt(2);
+        var whole = new Vector2(MathF.Round(_at.X + middle.X * Scale), MathF.Round(_at.Y + middle.Y * Scale));
+        Turned(whole, new(side), Vector2.Normalize(Vector2.One), color);
+    }
+
+    /// <summary>A straight line in any direction. One that is level or upright lies on whole pixels.</summary>
+    public void Line(Vector2 from, Vector2 to, float width, Color color)
+    {
+        var way = (to - from) * Scale;
+        var (length, thick) = (way.Length(), MathF.Max(1, width * Scale));
+        if (length <= 0) return;
+        const float NearlyStraight = 0.75f;
+        if (MathF.Min(MathF.Abs(way.X), MathF.Abs(way.Y)) >= NearlyStraight)
+        {
+            Turned(new Vector2(_at.X, _at.Y) + (from + to) / 2 * Scale, new(length, thick), way / length, color);
+            return;
+        }
+        var (isLevel, middle, whole) = (MathF.Abs(way.X) > MathF.Abs(way.Y), (from + to) / 2, MathF.Round(thick) / Scale);
+        var least = Vector2.Min(from, to);
+        Fill(isLevel ? new Box { X = least.X, Y = Whole(middle.Y - whole / 2, _at.Y), Width = length / Scale, Height = whole } : new Box { X = Whole(middle.X - whole / 2, _at.X), Y = least.Y, Width = whole, Height = length / Scale }, color);
+
+        float Whole(float place, float at) => (MathF.Round(at + place * Scale) - at) / Scale;
+    }
+
+    /// <summary>How wide the edge of what is turned is, in pixels: as soft as a box that covers its pixels in part.</summary>
+    private const float SoftEdge = 0.85f;
+
+    /// <summary>A box that is turned, all of it in pixels. A shadow with next to no blur has an edge that is soft on both of its sides; that of a filled box ends in the
+    /// middle of a pixel, which is seen as steps where it is slanted.</summary>
+    /// <param name="along">The way that its width goes, one long.</param>
+    private void Turned(Vector2 middle, Vector2 size, Vector2 along, Color color)
+    {
+        ref var command = ref Next();
+        command = default;
+        (command.Kind, command.Box) = ((byte)CommandKind.Shadow, new Box { X = -size.X / 2, Y = -size.Y / 2, Width = size.X, Height = size.Y });
+        command.Transform = new Transform { XAxis = along, YAxis = new(-along.Y, along.X), Origin = middle };
+        (command.As.Shadow.Color, command.As.Shadow.Blur) = (PanelUi.Of(color), SoftEdge);
+    }
+
     /// <summary>A soft shadow under a box that is drawn after it.</summary>
     public void Shadow(in Box box, Color color, float blur, float round = 0)
     {
