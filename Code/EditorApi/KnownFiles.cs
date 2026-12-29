@@ -112,6 +112,13 @@ public abstract class KnownFiles<TKnown> : IDisposable where TKnown : class
     /// <summary>All are read again, as where what they are read with is another.</summary>
     protected void ReadAgain() => ReadAgain((IReadOnlySet<string>?)null);
 
+    /// <summary>Has all that is known told again as it is, without reading it: for who asks something else with it, as the code, that is another now.</summary>
+    protected void TellAgain()
+    {
+        foreach (var path in _known.Where(static each => each.Value is not null).Select(static each => each.Key).ToArray()) WasRead.Tell(path);
+        Changed.Tell();
+    }
+
     private void ReadAgain(IReadOnlySet<string>? others)
     {
         foreach (var path in _known.Where(each => others is null || IsTouched(each.Key, each.Value, others)).Select(static each => each.Key).ToArray()) Read(path);
