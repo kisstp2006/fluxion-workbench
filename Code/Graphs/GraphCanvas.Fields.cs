@@ -34,7 +34,7 @@ public sealed partial class GraphCanvas
         {
             case null or GraphWords or GraphNumber { Look.ReadOnly: true } or GraphNumbers { Look.ReadOnly: true }: break;
             case GraphTick tick: Do(new GraphChange.Give(node, socket.Name, tick with { Value = !tick.Value })); break;
-            case GraphAsset: Host.Choose(node, socket.Name); break;
+            case GraphChosen: Host.Choose(node, socket.Name); break;
             default: Edit(node, socket.Name, PartOf(on.Node, on.Row, _pointer)); break;
         }
     }
@@ -62,9 +62,10 @@ public sealed partial class GraphCanvas
 
     private void DrawOver(PanelUi ui)
     {
+        var held = DrawHeldPlate(ui);
         DrawEdited(ui);
         DrawAsked(ui);
-        if (_hand == Hand.None && _editing is null && _asked is null) DrawWords(ui);
+        if (_hand == Hand.None && _editing is null && _asked is null) DrawWords(ui, held);
     }
 
     private void DrawEdited(PanelUi ui)
@@ -75,11 +76,12 @@ public sealed partial class GraphCanvas
             EndEditing();
             return;
         }
-        const float LeastWidth = 64;
-        var height = ui.Shades.FieldHeight;
-        var width = MathF.Max(LeastWidth, place.Width);
+        const float LeastWidth = 64, LongWidth = 280, LongHeight = 96;
+        var isLong = editing.Input is { } typed && _sheet.Find(editing.Node!)!.Node.Inputs.Any(each => each.Name == typed && each.Field is GraphText { IsLong: true });
+        var height = isLong ? LongHeight : ui.Shades.FieldHeight;
+        var width = MathF.Max(isLong ? LongWidth : LeastWidth, place.Width);
         // Fields end where the node does; what is too narrow to work in grows to the left.
-        var (left, top) = (editing.Input is null ? place.X : place.X + place.Width - width, place.Y + (place.Height - height) / 2);
+        var (left, top) = (editing.Input is null ? place.X : place.X + place.Width - width, isLong ? place.Y : place.Y + (place.Height - height) / 2);
         _editBox = new() { X = _box.X + left, Y = _box.Y + top, Width = width, Height = height };
         using (ui.At(left, top))
         using (ui.Row(height, 0, 0, grow: false, width: width)) DrawEditor(ui, editing, width);
@@ -134,7 +136,7 @@ public sealed partial class GraphCanvas
                 break;
             case GraphText text:
                 var words = text.Value;
-                if (ui.TextField(EditId, ref words, new() { Width = width })) Give(text with { Value = words });
+                if (ui.TextField(EditId, ref words, new() { Width = width, Lines = text.IsLong, Height = text.IsLong ? _editBox.Height : 0 })) Give(text with { Value = words });
                 if (!editing.IsBegun) ui.TypeInto(EditId);
                 break;
             case GraphColor color:
@@ -142,6 +144,9 @@ public sealed partial class GraphCanvas
                 var tint = color.Value;
                 // While the picker is open all that is done in it is one step.
                 if (ui.ColorField(EditId, ref tint, color.HasAlpha, words: "")) Give(color with { Value = tint }, goesOn: true);
+                break;
+            case GraphChoice { HasSearch: true } many:
+                if (ChooseFound(ui, many, editing.IsBegun, width) is { } found) Give(many with { Value = found });
                 break;
             case GraphChoice choice:
                 var chosen = choice.Choices.ToList().FindIndex(each => each.Value == choice.Value);
@@ -154,6 +159,48 @@ public sealed partial class GraphCanvas
                 break;
             default: EndEditing(); break;
         }
+    }
+
+    /// <summary>What was typed to find one of many choices, and those that it fits.</summary>
+    private string _choiceTyped = "";
+    private IReadOnlyList<(string Value, string Title)> _choicesFound = [];
+
+    /// <summary>A list of choices with a field above it to find one in.</summary>
+    /// <returns>The value of what was taken.</returns>
+    private string? ChooseFound(PanelUi ui, GraphChoice choice, bool isBegun, float width)
+    {
+        const float ListWidth = 280, Edge = 6, Gap = 4;
+        const int MostRows = 10;
+        const string FieldId = "choice.words", ListId = "choice.found";
+        ui.Chooser(EditId, choice.Choices.FirstOrDefault(each => each.Value == choice.Value).Title ?? choice.Value);
+        if (!isBegun) ui.TogglePopup(EditId);
+        if (ui.Popup(EditId, MathF.Max(width, ListWidth), (int)Edge) is not { } popup) return null;
+        string? taken = null;
+        var (inside, row) = (MathF.Max(width, ListWidth) - 2 * Edge, ui.Shades.RowHeight);
+        using (popup)
+        using (ui.Column(inside, (int)Gap))
+        {
+            if (!isBegun) (_choiceTyped, _choicesFound) = ("", choice.Choices);
+            var isOther = ui.Search(FieldId, ref _choiceTyped, Say("choose"), inside);
+            if (!isBegun) ui.TypeInto(FieldId);
+            if (isOther) _choicesFound = _choiceTyped.Trim() is { Length: > 0 } typed ? [.. choice.Choices.Select(each => (each, Score: QuickMatch.Score(typed, each.Title))).Where(static found => found.Score > 0).OrderByDescending(static found => found.Score).Select(static found => found.each)] : choice.Choices;
+            if (isOther || !isBegun) ui.PutKeysAt(isOther ? 0 : Math.Max(0, choice.Choices.ToList().FindIndex(each => each.Value == choice.Value)));
+            var marked = ui.RowAtKeys(_choicesFound.Count, out var isTaken);
+            if (isTaken && marked >= 0) taken = _choicesFound[marked].Value;
+            if (marked >= 0 && marked != _markedBefore) ui.Reveal(ListId, marked);
+            _markedBefore = marked;
+            using (ui.Column(inside, height: Math.Clamp(_choicesFound.Count, 1, MostRows) * row))
+                if (_choicesFound.Count == 0) using (ui.Row(row, padding: 8)) ui.Quiet(Say("none"));
+                else
+                    foreach (var index in ui.Rows(ListId, _choicesFound.Count))
+                    {
+                        using var part = ui.ListRow("choice." + index, index == marked);
+                        ui.Matched(_choicesFound[index].Title, _choiceTyped);
+                        if (part.Clicked) taken = _choicesFound[index].Value;
+                    }
+        }
+        if (taken is not null) ui.ClosePopup();
+        return taken;
     }
 
     /// <summary>Goes to the next field of the picked node, or the one before.</summary>
@@ -173,17 +220,30 @@ public sealed partial class GraphCanvas
 
     // ---- Words about what the pointer is at
 
-    private void DrawWords(PanelUi ui)
+    /// <param name="held">How much room the plate of a node takes below it that is held.</param>
+    private void DrawWords(PanelUi ui, float held)
     {
         const float Below = 6, Width = 280;
         // A fault and a note are read while the node is pointed at or picked.
         var about = _pointed is { Node: { } pointed, Part: not GraphPart.Field } ? pointed : _picked.Count == 1 ? _sheet.Find(_picked.First()) : null;
-        if (about is { Node: { Fault: not null } or { Note: not null } })
+        if (about is not null && (about.Node is { Fault: not null } or { Note: not null } or { IsUnknown: true } || about.Node.Signs.Any(static sign => sign.Words is not null)))
         {
             var below = Seen(about.At, about.Size);
-            using (ui.At(below.X, below.Y + below.Height + Below))
+            using (ui.At(below.X, below.Y + below.Height + Below + (_live?.Held?.Node == about.Node.Key ? held : 0)))
             using (ui.Column(Width, 4))
             {
+                if (about.Node.IsUnknown)
+                    using (ui.Plate()) ui.Paragraph(Say("unknown"));
+                foreach (var sign in about.Node.Signs)
+                {
+                    if (sign.Words is not { } words) continue;
+                    var color = sign.Kind == GraphSignKind.Warning ? ui.Shades.Warning : ui.Shades.Fault;
+                    using (ui.Plate())
+                    {
+                        ui.Icon(IconOf(sign.Kind), color);
+                        ui.Paragraph(words, sign.Kind == GraphSignKind.Stop ? ui.Shades.Text : color);
+                    }
+                }
                 if (about.Node.Fault is { } fault)
                     using (ui.Plate()) ui.Paragraph(fault, ui.Shades.Fault);
                 if (about.Node.Note is { } note)

@@ -61,8 +61,8 @@ public sealed partial class GraphCanvas
         }
     }
 
-    /// <summary>The pointer is over the sheet, and not over a field that floats on it.</summary>
-    private bool IsOverSheet => Holds(_box, _inWindow) && !(_editing is not null && Holds(_editBox, _inWindow));
+    /// <summary>The pointer is over the sheet, and not over a field or a button that floats on it.</summary>
+    private bool IsOverSheet => Holds(_box, _inWindow) && !(_editing is not null && Holds(_editBox, _inWindow)) && !Holds(_heldBox, _inWindow);
 
     private static bool Holds(in RendererCore.UI.Box box, Vector2 place) => place.X >= box.X && place.Y >= box.Y && place.X < box.X + box.Width && place.Y < box.Y + box.Height;
 
@@ -72,6 +72,7 @@ public sealed partial class GraphCanvas
         if (now == _pointed) return now.Part == GraphPart.Field && now.Node!.Rows[now.Row].Words.Length > 1;
         if (now.Wire != _pointed.Wire) _wiresAreOld = true;
         _pointed = now;
+        TellAbout(now);
         return true;
     }
 
@@ -86,7 +87,8 @@ public sealed partial class GraphCanvas
         _ when !IsOverSheet => null,
         _ => _pointed.Part switch
         {
-            GraphPart.Socket or GraphPart.More => CursorShape.PointingHand,
+            GraphPart.Socket or GraphPart.More or GraphPart.Sign => CursorShape.PointingHand,
+            GraphPart.Plate => _pointed.Spot == PlatePart.Whole ? null : CursorShape.PointingHand,
             GraphPart.GroupGrip => CursorShape.ResizeNWSE,
             GraphPart.Field when FieldAt(_pointed) is GraphNumber or GraphNumbers => CursorShape.ResizeEW,
             GraphPart.Field when FieldAt(_pointed) is GraphText => CursorShape.IBeam,
@@ -209,6 +211,8 @@ public sealed partial class GraphCanvas
         {
             case GraphPart.Ground when !adds && HasPickedAny: Pick([]); break;
             case GraphPart.Field: Edit(press.On); break;
+            case GraphPart.Sign: Host.Press(press.On.Node!.Node.Key, press.On.Sign); break;
+            case GraphPart.Plate: ClickPlate(press.On); break;
             // One of several that were picked: now it alone is, or with Shift it no longer.
             case GraphPart.Node or GraphPart.Header when _picked.Count > 1 && press.On.Node!.Node.Key is var key && _pressedPicked:
                 if (!adds) Pick([key]);
@@ -276,7 +280,11 @@ public sealed partial class GraphCanvas
                 _number = (on.Node!.Node.Key, on.Node.SocketAt(on.Row)!.Name, part, field, field is GraphNumbers several ? several.Values[part] : ((GraphNumber)field).Value);
                 _hand = Hand.Number;
                 break;
-            case GraphPart.Node or GraphPart.Header or GraphPart.Field: TakeNodes(on.Node!.Node.Key); break;
+            case GraphPart.Sign when !_picked.Contains(on.Node!.Node.Key):
+                Pick([on.Node.Node.Key]);
+                TakeNodes(on.Node.Node.Key);
+                break;
+            case GraphPart.Node or GraphPart.Header or GraphPart.Field or GraphPart.Sign: TakeNodes(on.Node!.Node.Key); break;
             case GraphPart.Group: TakeNodes(null); break;
             case GraphPart.GroupGrip:
                 (_hand, _sizedGroup) = (Hand.GroupSize, _sheet.Model.Groups.First(group => group.Key == on.Group));
@@ -306,7 +314,8 @@ public sealed partial class GraphCanvas
     private void TakeWire(NodeBox box, int row, bool all)
     {
         var end = box.EndOf(row);
-        GraphWire[] there = end.IsOutput && !all ? [] : [.. WiresAt(end)];
+        // A new one goes out of an output, and for what runs comes to an input too, which takes as many as one likes.
+        GraphWire[] there = (end.IsOutput || box.SocketAt(row)!.IsFlow) && !all ? [] : [.. WiresAt(end)];
         TakeWire(there.Length > 0 ? [.. there.Select(wire => end.IsOutput ? wire.To : wire.From)] : [end], there);
     }
 
@@ -422,13 +431,19 @@ public sealed partial class GraphCanvas
         }
     }
 
-    /// <summary>The wire that goes through a node which is joined with nothing, where the node could go between.</summary>
+    /// <summary>The wire that goes through a node which is joined with nothing, where the node could go between. Into one that what runs takes a node may go that has its values already.</summary>
     private (GraphWire, GraphEnd, GraphEnd)? WireUnder(NodeBox box)
     {
-        if (box.Rows.Any(static row => row.IsJoined)) return null;
+        var (hasValues, isRun) = (false, false);
+        for (var row = 0; row < box.Rows.Length; row++)
+            if (box.Rows[row].IsJoined)
+                if (box.SocketAt(row)!.IsFlow) isRun = true;
+                else hasValues = true;
+        if (isRun) return null;
         const int Places = 12;
         foreach (var wire in _sheet.Wires)
         {
+            if (hasValues && !wire.From.SocketAt(wire.FromRow)!.IsFlow) continue;
             var curve = wire.Curve;
             if (!Enumerable.Range(1, Places - 1).Any(place => box.Holds(curve.At((float)place / Places)))) continue;
             var input = Enumerable.Range(0, box.Rows.Length).Where(row => box.Rows[row].Kind == RowKind.Input && box.HasSocket(row)).Select(box.EndOf).FirstOrDefault(end => Host.Fits(wire.Wire.From, end) == GraphFit.Yes);

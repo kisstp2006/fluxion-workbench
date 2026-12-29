@@ -50,6 +50,7 @@ static class OwnDrawingTests
             AreSmooth(shell, panel, scale);
         }
         GoesOnAlone(folder);
+        OneOfSeveralGoesOnAlone(folder);
         FailsAlone(folder);
     });
 
@@ -195,6 +196,75 @@ static class OwnDrawingTests
         frames = shell.FramesDrawn;
         for (var turn = 0; turn < 10; turn++) shell.Turn();
         Check.Same(shell.FramesDrawn, frames, "nothing is drawn at rest");
+    }
+
+    /// <summary>A sheet that stands still, with something over it that is drawn as often as it is asked for.</summary>
+    private sealed class Layered : Panel, IOwnDrawing
+    {
+        public readonly Lying Over = new();
+        public int LaidOut, Drawn;
+        public bool HasOver = true;
+
+        public override void Draw(PanelUi ui)
+        {
+            LaidOut++;
+            using (ui.Own("own", this))
+                if (HasOver)
+                    using (ui.Own("over", Over)) { }
+        }
+
+        void IOwnDrawing.Draw(OwnPass pass)
+        {
+            Drawn++;
+            pass.Fill(new Box { Width = pass.Size.X, Height = pass.Size.Y }, Color.White);
+        }
+
+        public sealed class Lying : IOwnDrawing
+        {
+            public int Drawn;
+            public Color Color = Color.Black;
+
+            void IOwnDrawing.Draw(OwnPass pass)
+            {
+                Drawn++;
+                pass.Fill(new Box { X = 20, Y = 20, Width = 20, Height = 20 }, Color);
+            }
+        }
+    }
+
+    private static void OneOfSeveralGoesOnAlone(string folder)
+    {
+        using var shell = new Shell(new ShellOptions { Title = "Test", Offscreen = true, Software = true, Width = 300, Height = 200, UserFolder = folder });
+        var panel = new Layered();
+        shell.AddPanel(Id, "Eye", () => panel);
+        var layout = new DockLayout();
+        layout.Open(Id);
+        shell.UseLayout(layout);
+        shell.Frame();
+        Rest(shell);
+        var (laidOut, drawn, over, frames) = (panel.LaidOut, panel.Drawn, panel.Over.Drawn, shell.FramesDrawn);
+        panel.Over.Color = new Color(1, 0, 0, 1);
+        shell.DrawAgain(panel.Over);
+        shell.DrawAgain(panel.Over, 100);
+        Rest(shell);
+        Check.Same((panel.LaidOut - laidOut, panel.Drawn - drawn, panel.Over.Drawn - over, shell.FramesDrawn - frames), (0, 0, 1, 1L), "laid out, drawn, drawn over it, and frames");
+        var (picture, place) = (Picture.Of(shell, "own-over"), PlaceOf(shell, panel));
+        Check.True(picture[(int)place.X + 30, (int)place.Y + 30] is { X: > 0.95f, Y: < 0.05f } && picture[(int)place.X + 60, (int)place.Y + 30].Y > 0.95f, "it is another over the same");
+        // Later is later, and what is not in sight is not drawn.
+        shell.DrawAgain(panel.Over, 0.02);
+        shell.Turn();
+        Check.Same(panel.Over.Drawn - over, 1);
+        Thread.Sleep(30);
+        Rest(shell);
+        Check.Same(panel.Over.Drawn - over, 2);
+        panel.HasOver = false;
+        shell.Redraw();
+        Rest(shell);
+        frames = shell.FramesDrawn;
+        shell.DrawAgain(panel.Over);
+        Check.True(shell.IsStill, "nothing is asked of the window");
+        shell.Turn();
+        Check.Same(shell.FramesDrawn, frames);
     }
 
     /// <summary>What cannot draw itself is told of in its place, and the window goes on.</summary>

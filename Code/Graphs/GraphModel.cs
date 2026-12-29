@@ -236,7 +236,7 @@ public interface IGraphHost
         return default;
     }
 
-    /// <summary>Asks for the file or thing of a <see cref="GraphAsset"/>.</summary>
+    /// <summary>Asks for the file or thing of a <see cref="GraphChosen"/>.</summary>
     void Choose(string node, string input) { }
 
     /// <summary>A node was clicked twice.</summary>
@@ -248,7 +248,7 @@ public interface IGraphHost
     /// <summary>The values that are looked at now, pointed at or kept in sight: only these need to be told (<see cref="GraphLive.Say"/>). Said each time they are others.</summary>
     void Watch(IReadOnlyCollection<GraphEnd> ends) { }
 
-    /// <summary>The name of a thing was clicked that is a value (<see cref="GraphValue.Thing"/>).</summary>
+    /// <summary>The name of a thing was clicked that is a value (<see cref="LiveValue.Thing"/>).</summary>
     void OpenThing(string thing) { }
 
     /// <summary>Whether a click beside a node's title sets a stop there.</summary>

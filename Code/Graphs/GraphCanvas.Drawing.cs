@@ -17,11 +17,17 @@ public sealed partial class GraphCanvas
         _lastUi = ui;
         if (_look?.Theme != ui.Shades.Theme) (_look, _wiresAreOld) = (new(ui.Shades.Theme), true);
         Follow(ui);
+        FollowLive();
         if (_shownFirst is { } first) Show(first);
         using (ui.Own(Sheet, this))
         {
             if (ui.BoxOf(Sheet) is { } box) TakeRoom(box, ui);
+            // Where the pointer goes on to another panel, only that hears of it.
+            if (_press is null && _pointed != default && !ui.IsPointedAt(Sheet)) PointAt(default);
             GoOnAtEdge(ui);
+            if (_live is not null && _box.Width > 0)
+                using (ui.At(0, 0))
+                using (ui.Own(LiveSheet, _liveDrawing!, _box.Width, _box.Height)) { }
             DrawOver(ui);
         }
         ui.PointerShape ??= ShapeOfPointer();
@@ -46,6 +52,8 @@ public sealed partial class GraphCanvas
         foreach (var group in _sheet.Model.Groups) DrawGroup(pass, group);
         TellWires();
         if (_wires.Count > 0) pass.Shade(_wires);
+        // Which of them are lit is said without all this drawn anew.
+        if (_live is not null) pass.Shade(_litWires);
         var (least, most) = (Sight.At - new Vector2(GraphLook.Socket), SeenEnd + new Vector2(GraphLook.Socket));
         // The picked ones lie over the others.
         foreach (var box in _sheet.Nodes)
@@ -54,7 +62,8 @@ public sealed partial class GraphCanvas
             foreach (var box in _sheet.Nodes)
                 if (_picked.Contains(box.Node.Key) && box.Meets(least, most)) DrawNode(pass, box, true);
         DrawHand(pass);
-        DrawMap(pass);
+        // While something lights up over the nodes, the map lies over that.
+        if (_live is null) DrawMap(pass);
     }
 
     /// <summary>A box of the sheet as it is on its part of the window.</summary>
@@ -107,7 +116,7 @@ public sealed partial class GraphCanvas
     /// <summary>Tells the graphics card which wires there are, where any of them is another than before.</summary>
     private void TellWires()
     {
-        (_wires.At, _wires.Zoom, _inHand.At, _inHand.Zoom) = (Sight.At, Sight.Zoom, Sight.At, Sight.Zoom);
+        foreach (var wires in (GraphWires[])[_wires, _inHand, _litWires]) (wires.At, wires.Zoom) = (Sight.At, Sight.Zoom);
         if (!_wiresAreOld) return;
         _wiresAreOld = false;
         _wires.Clear();
@@ -129,7 +138,7 @@ public sealed partial class GraphCanvas
     private void DrawNode(OwnPass pass, NodeBox box, bool isPicked)
     {
         var (node, zoom) = (box.Node, Sight.Zoom);
-        var family = _look.OfFamily(node.Family);
+        var family = _look.OfFamily(node.IsUnknown ? GraphLook.OtherFamily : node.Family);
         var whole = Seen(box.At, box.Size);
         var round = GraphLook.Round * zoom;
         if (node.IsBend)
@@ -149,6 +158,7 @@ public sealed partial class GraphCanvas
                 pass.Say(pass.Fitting(node.Title, whole.Width - 6, SmallTitle, strong: true), whole.X + 3, whole.Y + MathF.Min(whole.Height / 2, SmallTitle), _look.OnHeader, SmallTitle, strong: true);
             }
             DrawEdge(pass, box, whole, round, isPicked);
+            DrawStop(pass, box, whole);
             return;
         }
         pass.Fill(whole, _look.Node, round);
@@ -156,6 +166,7 @@ public sealed partial class GraphCanvas
         pass.Fill(header, family, new Corners { TopLeft = round, TopRight = round });
         DrawEdge(pass, box, whole, round, isPicked);
         DrawHeader(pass, box, header);
+        DrawStop(pass, box, whole);
         if (node.HasPicture) DrawPicture(pass, box, whole);
         var hasFields = zoom >= FieldsFrom;
         for (var row = 0; row < box.Rows.Length; row++) DrawRow(pass, box, row, hasFields);
@@ -163,18 +174,25 @@ public sealed partial class GraphCanvas
 
     private void DrawEdge(OwnPass pass, NodeBox box, Box whole, float round, bool isPicked)
     {
-        var isWrong = box.Node.Fault is not null;
+        var isWrong = box.IsWrong;
         var color = isPicked ? _look.Theme.Accent : isWrong ? _look.Theme[Look.Ink.Fault] : _wire.Node == box ? _look.OnHeader : _look.NodeEdge;
         pass.Edge(whole, color, isPicked || isWrong ? 2 : 1, round);
     }
 
     private void DrawHeader(OwnPass pass, NodeBox box, Box header)
     {
-        const float IconAt = 16, TitleAt = 30, MarkStep = 20, MarkAt = 14, NoteSize = 14;
+        const float IconAt = 16, TitleAt = 30, MarkStep = 20, MarkAt = 14, NoteSize = 14, SignRound = 3;
         var (node, zoom, middle) = (box.Node, Sight.Zoom, header.Y + header.Height / 2);
-        if (node.Icon is { } icon) pass.Icon(icon, new(header.X + IconAt * zoom, middle), _look.OnHeader, GraphLook.IconSize * zoom);
+        for (var index = 0; index < box.Signs.Length; index++)
+        {
+            var place = Seen(box.At + new Vector2(index * GraphLook.SignStep + GraphLook.SignInset, GraphLook.SignInset), new(GraphLook.SignStep, GraphLook.Header - 2 * GraphLook.SignInset));
+            if (_pointed.Part == GraphPart.Sign && _pointed.Node == box && _pointed.Sign == box.Signs[index].Kind) pass.Fill(place, _look.OnHeader.WithAlpha(PointedSign), SignRound * zoom);
+            pass.Icon(IconOf(box.Signs[index].Kind), new(place.X + place.Width / 2, middle), _look.OnHeader, NoteSize * zoom);
+        }
+        var signs = box.Signs.Length * GraphLook.SignStep;
+        if (node.Icon is { } icon) pass.Icon(icon, new(header.X + (signs + IconAt) * zoom, middle), _look.OnHeader, GraphLook.IconSize * zoom);
         if (_editing?.IsTitleOf(node.Key) != true)
-            pass.Say(box.Title, header.X + (node.Icon is null ? GraphLook.WordsInset : TitleAt) * zoom, middle, _look.OnHeader, GraphLook.TextSize * zoom, strong: true);
+            pass.Say(box.Title, header.X + (signs + (node.Icon is null ? GraphLook.WordsInset : TitleAt)) * zoom, middle, _look.OnHeader, GraphLook.TextSize * zoom, strong: true);
         var mark = header.X + header.Width - MarkAt * zoom;
         void Mark(bool isThere, string sign, Color color)
         {
@@ -185,6 +203,35 @@ public sealed partial class GraphCanvas
         Mark(node.Fault is not null, Icons.WarningTriangle, _look.OnHeader);
         Mark(node.IsWatched, Icons.Eye, _look.OnHeader);
         Mark(node.Note is not null, Icons.Message, _look.OnHeader);
+    }
+
+    private const float PointedSign = 0.25f;
+
+    private static string IconOf(GraphSignKind sign) => sign switch { GraphSignKind.Fault => Icons.WarningTriangle, GraphSignKind.Warning => Icons.WarningCircle, _ => Icons.Record };
+
+    /// <summary>A stop: a filled dot with a ring on the left end of the title, hollow while it is off. Where one can be set it is seen faintly when the pointer is there.</summary>
+    private void DrawStop(OwnPass pass, NodeBox box, Box whole)
+    {
+        const float Ring = 1.5f, LeastSeen = 0.6f, Hollow = 2, Faint = 0.55f;
+        var isPointed = _pointed is { Part: GraphPart.Sign, Sign: GraphSignKind.Stop } && _pointed.Node == box;
+        if (box.Stop is null && !isPointed) return;
+        var zoom = MathF.Max(Sight.Zoom, LeastSeen);
+        var size = GraphLook.StopSize * zoom;
+        var place = new Box { X = whole.X - size / 2, Y = whole.Y + MathF.Min(whole.Height, GraphLook.Header * Sight.Zoom) / 2 - size / 2, Width = size, Height = size };
+        pass.Fill(place, _look.OnHeader, size / 2);
+        Inside(Ring * zoom, box.Stop is null ? Color.Mix(_look.Node, _look.Stop, Faint) : _look.Stop);
+        if (box.Stop is { IsOff: true }) Inside((Ring + Hollow) * zoom, _look.Node);
+
+        void Inside(float by, Color color) => pass.Fill(new Box { X = place.X + by, Y = place.Y + by, Width = size - 2 * by, Height = size - 2 * by }, color, size / 2 - by);
+    }
+
+    /// <summary>The sign of a node at a place, or for one without a stop where that would be.</summary>
+    private GraphSignKind? SignAt(NodeBox box, Vector2 place)
+    {
+        if (place.Y > box.At.Y + GraphLook.Header) return null;
+        if (MathF.Abs(place.X - box.At.X) <= GraphLook.StopReach) return box.Stop is not null || Host.TakesStops && !box.Node.IsUnknown ? GraphSignKind.Stop : null;
+        var index = (int)MathF.Floor((place.X - box.At.X - GraphLook.SignInset) / GraphLook.SignStep);
+        return index >= 0 && index < box.Signs.Length ? box.Signs[index].Kind : null;
     }
 
     private void DrawPicture(OwnPass pass, NodeBox box, Box whole)
@@ -238,7 +285,8 @@ public sealed partial class GraphCanvas
         var scale = Sight.Zoom * (isLit ? Grown : 1);
         shape = new() { TopLeft = shape.TopLeft * scale, TopRight = shape.TopRight * scale, BottomRight = shape.BottomRight * scale, BottomLeft = shape.BottomLeft * scale };
         pass.Fill(place, color, shape);
-        if (isJoined) return;
+        // What runs goes out of its node here whether something comes after it or not.
+        if (isJoined || socket.IsFlow && box.Rows[row].Kind == RowKind.Output) return;
         var ring = RingWidth * Sight.Zoom;
         var inside = new Box { X = place.X + ring, Y = place.Y + ring, Width = place.Width - 2 * ring, Height = place.Height - 2 * ring };
         pass.Fill(inside, _look.Node, new Corners { TopLeft = Inner(shape.TopLeft), TopRight = Inner(shape.TopRight), BottomRight = Inner(shape.BottomRight), BottomLeft = Inner(shape.BottomLeft) });
@@ -286,9 +334,9 @@ public sealed partial class GraphCanvas
                 return;
         }
         pass.Fill(place, ground, round);
-        var icon = socket.Field is GraphAsset asset ? asset.Icon : null;
+        var icon = (socket.Field as GraphChosen)?.Icon;
         if (icon is not null) pass.Icon(icon, new(place.X + IconAt * zoom, middle), shades.Quiet, IconSize * zoom);
-        var ink = socket.Field is GraphAsset { IsMissing: true } ? shades.Fault : shades.Text;
+        var ink = socket.Field is GraphChosen { IsMissing: true } ? shades.Fault : shades.Text;
         // Numbers stand at the right, under each other's last places, and words begin at the left.
         var start = socket.Field is GraphNumber ? place.X + place.Width - WordsInset * zoom - pass.WidthOf(words[0], letters) : place.X + (icon is null ? WordsInset : IconAt + IconSize - 3) * zoom;
         pass.Say(words[0], start, middle, ink, letters);
@@ -364,7 +412,7 @@ public sealed partial class GraphCanvas
         Box On(Vector2 at, Vector2 size) => new() { X = center.X + (at.X - middle.X) * share, Y = center.Y + (at.Y - middle.Y) * share, Width = MathF.Max(LeastCard, size.X * share), Height = MathF.Max(LeastCard, size.Y * share) };
         foreach (var group in _sheet.Model.Groups) pass.Fill(On(group.At, group.Size), (group.Tint ?? _look.Group).WithAlpha(GroupEdge));
         foreach (var box in _sheet.Nodes)
-            pass.Fill(On(box.At, box.Size), _picked.Contains(box.Node.Key) ? shades.Accent : box.Node.Fault is not null ? shades.Fault : shades.Off);
+            pass.Fill(On(box.At, box.Size), _picked.Contains(box.Node.Key) ? shades.Accent : box.IsWrong ? shades.Fault : shades.Off);
         pass.Cut(whole);
         pass.Edge(On(Sight.At, Size / Sight.Zoom), shades.Text);
         pass.EndCut();

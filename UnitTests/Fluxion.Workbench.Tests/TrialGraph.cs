@@ -20,6 +20,10 @@ sealed class TrialGraph(Shell shell) : Panel, IGraphHost, IShowsGraph
     public List<string> Asked { get; } = [];
     public List<GraphModel> Steps { get; } = [];
     public PictureId Picture { get; set; }
+    public GraphLive? Live { get; set; }
+    public bool TakesStops { get; set; }
+    /// <summary>The values that were looked at last.</summary>
+    public string Watched { get; private set; } = "";
 
     public override string Title => "Graph";
     public override string? Icon => "Branch";
@@ -31,14 +35,21 @@ sealed class TrialGraph(Shell shell) : Panel, IGraphHost, IShowsGraph
     {
         if (output.Node == input.Node) return GraphFit.No;
         var (from, to) = (TypeOf(output), TypeOf(input));
+        if (from == "run" || to == "run") return from == to ? GraphFit.Yes : GraphFit.No;
         return from == to || from == "number" && to != "surface" ? GraphFit.Yes : from == "colour" && to == "number" ? GraphFit.WithHelp : GraphFit.No;
     }
 
-    private string TypeOf(GraphEnd end)
+    private string TypeOf(GraphEnd end) => SocketOf(end).Type;
+
+    private GraphSocket SocketOf(GraphEnd end)
     {
         var node = Graph.Nodes.First(node => node.Key == end.Node);
-        return (end.IsOutput ? node.Outputs : node.Inputs).First(socket => socket.Name == end.Socket).Type;
+        return (end.IsOutput ? node.Outputs : node.Inputs).First(socket => socket.Name == end.Socket);
     }
+
+    /// <summary>The wires with one more, and without the one that has to go for it.</summary>
+    private GraphModel Joined(GraphEnd from, GraphEnd to) =>
+        Graph with { Wires = [.. Graph.Wires.Where(wire => SocketOf(from).IsFlow ? wire.From != from : wire.To != to), new(from, to)] };
 
     public void Do(IReadOnlyList<GraphChange> changes, bool goesOn = false)
     {
@@ -63,11 +74,21 @@ sealed class TrialGraph(Shell shell) : Panel, IGraphHost, IShowsGraph
     {
         switch (change)
         {
-            case GraphChange.Join join: return Graph with { Wires = [.. Graph.Wires.Where(wire => wire.To != join.To), new(join.From, join.To)] };
+            case GraphChange.Join join: return Joined(join.From, join.To);
             case GraphChange.Cut cut: return Graph with { Wires = [.. Graph.Wires.Where(wire => wire != cut.Wire)] };
             case GraphChange.Give give: return With(give.Node, node => node with { Inputs = [.. node.Inputs.Select(input => input.Name == give.Input ? input with { Field = give.Value } : input)] });
             case GraphChange.Name name: return With(name.Node, node => node with { Title = name.Title });
             case GraphChange.Note note: return With(note.Node, node => node with { Note = note.Words });
+            case GraphChange.Remove { Joins: true } remove:
+                foreach (var key in remove.Nodes)
+                {
+                    var gone = Graph.Nodes.First(node => node.Key == key);
+                    var (into, outOf) = (Graph.Wires.Where(wire => wire.To.Node == key).ToArray(), Graph.Wires.Where(wire => wire.From.Node == key).ToArray());
+                    foreach (var last in outOf)
+                        foreach (var first in into)
+                            if (SocketOf(first.From).IsFlow == SocketOf(last.To).IsFlow && Fits(first.From, last.To) == GraphFit.Yes && Graph.Wires.Contains(first)) Graph = Joined(first.From, last.To);
+                }
+                return After(remove with { Joins = false });
             case GraphChange.Remove remove:
                 return new([.. Graph.Nodes.Where(node => !remove.Nodes.Contains(node.Key))], [.. Graph.Wires.Where(wire => !remove.Nodes.Contains(wire.From.Node) && !remove.Nodes.Contains(wire.To.Node))], [.. Graph.Groups.Where(group => !remove.Groups.Contains(group.Key))]);
             case GraphChange.Add add:
@@ -77,10 +98,10 @@ sealed class TrialGraph(Shell shell) : Panel, IGraphHost, IShowsGraph
                     : end.IsOutput ? made.Inputs.Select(input => new GraphWire(end, new(made.Key, input.Name, false))).FirstOrDefault(wire => Fits(wire.From, wire.To) == GraphFit.Yes) is { From.Node: not null } to ? to : (GraphWire?)null
                     : new(new(made.Key, made.Outputs[0].Name, true), end);
                 if (add.Onto is { } onto) Graph = Graph with { Wires = [.. Graph.Wires.Where(each => each.To != onto), new(new(made.Key, made.Outputs[0].Name, true), onto)] };
-                return wired is { } wire ? Graph with { Wires = [.. Graph.Wires.Where(each => each.To != wire.To), wire] } : Graph;
+                return wired is { } wire ? Joined(wire.From, wire.To) : Graph;
             case GraphChange.Bend bend:
-                var type = TypeOf(bend.Wire.From);
-                var dot = new GraphNode("bend" + Graph.Nodes.Count, "", bend.At) { IsBend = true, Inputs = [new("in", "", type)], Outputs = [new("out", "", type)] };
+                var bent = SocketOf(bend.Wire.From);
+                var dot = new GraphNode("bend" + Graph.Nodes.Count, "", bend.At) { IsBend = true, Inputs = [bent with { Name = "in", Title = "" }], Outputs = [bent with { Name = "out", Title = "" }] };
                 return Graph with { Nodes = [.. Graph.Nodes, dot], Wires = [.. Graph.Wires.Where(each => each != bend.Wire), new(bend.Wire.From, new(dot.Key, "in", false)), new(new(dot.Key, "out", true), bend.Wire.To)] };
             case GraphChange.SetGroup { Group: var group }:
                 return Graph with { Groups = group.Key.Length == 0 ? [.. Graph.Groups, group with { Key = "group" + Graph.Groups.Count }] : [.. Graph.Groups.Select(each => each.Key == group.Key ? group : each)] };
@@ -119,6 +140,14 @@ sealed class TrialGraph(Shell shell) : Panel, IGraphHost, IShowsGraph
 
     public void Choose(string node, string input) => Asked.Add($"choose {node}.{input}");
     public void Open(string node) => Asked.Add($"open {node}");
+    public void OpenThing(string thing) => Asked.Add($"show {thing}");
+    public void Watch(IReadOnlyCollection<GraphEnd> ends) => Watched = string.Join(' ', ends.Select(static end => $"{end.Node}.{end.Socket}").Order());
+
+    public void Press(string node, GraphSignKind sign)
+    {
+        Asked.Add($"{sign} {node}");
+        if (sign == GraphSignKind.Stop) Graph = With(node, static each => each with { Signs = each.Signs.Any(static sign => sign.Kind == GraphSignKind.Stop) ? [.. each.Signs.Where(static sign => sign.Kind != GraphSignKind.Stop)] : [.. each.Signs, new(GraphSignKind.Stop)] });
+    }
 
     // ---- What there is
 
@@ -155,7 +184,54 @@ sealed class TrialGraph(Shell shell) : Panel, IGraphHost, IShowsGraph
         },
     ];
 
-    public static GraphNode Of(string kind, string key, float x, float y) => Kinds.First(each => each.Key == kind) with { Key = key, At = new(x, y) };
+    public static GraphNode Of(string kind, string key, float x, float y) => Kinds.Concat(DoorKinds).First(each => each.Key == kind) with { Key = key, At = new(x, y) };
+
+    private static readonly GraphSocket Go = new("go", "Go", "run") { IsFlow = true }, Done = new("done", "Done", "run") { IsFlow = true };
+
+    /// <summary>What the script of a door is made of.</summary>
+    private static IReadOnlyList<GraphNode> DoorKinds { get; } =
+    [
+        new("near", "When someone comes near", default)
+        {
+            Family = "event", Icon = "Enter", Outputs = [Done with { Name = "then", Title = "Then" }, new("who", "Who", "thing")],
+            Inputs = [new("distance", "Distance", "number") { Field = new GraphNumber(2) { Look = new() { Unit = "m" } } }],
+        },
+        new("if", "If", default)
+        {
+            Family = "flow", Icon = "Split", Help = "Goes one way or the other.",
+            Inputs = [Go, new("true", "Is true", "truth") { Field = new GraphTick(true) }], Outputs = [Done with { Name = "yes", Title = "Yes" }, Done with { Name = "no", Title = "No" }],
+        },
+        new("needs", "Needs a key", default) { Family = "variable", Icon = "Lock", Outputs = [new("value", "Needs a key", "truth")] },
+        new("has", "Has the key", default)
+        {
+            Family = "variable", Icon = "User", Outputs = [new("yes", "Yes", "truth")],
+            Inputs = [new("who", "Who", "thing") { Field = new GraphThing("This thing") }, new("key", "Key", "text") { Field = new GraphText("Café key"), HasNoSocket = true }],
+        },
+        new("may", "May open", default) { Family = "logic", Icon = "Venn", Outputs = [new("yes", "Yes", "truth")], Inputs = [new("not", "Not needed", "truth") { Field = new GraphTick(false) }, new("or", "Or has it", "truth") { Field = new GraphTick(false) }] },
+        new("play", "Play a sound", default)
+        {
+            Family = "call", Icon = "VolumeHigh", Outputs = [Done],
+            Inputs = [Go, new("sound", "Sound", "asset") { Field = new GraphAsset("Creak") }, new("at", "At", "thing") { Field = new GraphThing("Hinge") }],
+        },
+        new("swing", "Swing to", default)
+        {
+            Family = "call", Icon = "Refresh", Outputs = [Done],
+            Inputs = [Go, new("what", "What", "thing") { Field = new GraphThing("Hinge") }, new("angle", "Angle", "vector") { Field = new GraphNumber(95) { Look = new() { Unit = "°" } } }, new("time", "Time", "number") { Field = new GraphNumber(0.8) { Look = new() { Unit = "s" } } },
+                new("way", "How", "text") { Field = new GraphChoice("soft", [("soft", "Softly"), ("even", "Evenly"), ("bounce", "With a bounce"), ("spring", "As on a spring")]) { HasSearch = true }, HasNoSocket = true, IsSeldom = true }],
+        },
+        new("show", "Show a text", default)
+        {
+            Family = "call", Icon = "Message", Outputs = [Done],
+            Inputs = [Go, new("text", "Text", "text") { Field = new GraphText("It is locked.\nFind the key first.") { IsLong = true } }, new("for", "For", "number") { Field = new GraphNumber(2) { Look = new() { Unit = "s" } } }],
+        },
+        new("gone", "weather.rain", default) { IsUnknown = true, Icon = "QuestionCircle", Inputs = [Go, new("much", "much", "number") { Field = new GraphWords("0.4") }], Outputs = [Done] },
+    ];
+
+    /// <summary>A door that opens for who has the key, and says so to others.</summary>
+    public static GraphModel Door() => new(
+        [Of("near", "near", 0, 0), Of("if", "if", 456, 0), Of("needs", "needs", 0, 204), Of("has", "has", 0, 300), Of("may", "may", 264, 228), Of("play", "play", 744, 12), Of("swing", "swing", 960, 36), Of("show", "show", 744, 336)],
+        [Wire("near", "then", "if", "go"), Wire("near", "who", "has", "who"), Wire("needs", "value", "may", "not"), Wire("has", "yes", "may", "or"), Wire("may", "yes", "if", "true"), Wire("if", "yes", "play", "go"), Wire("play", "done", "swing", "go"), Wire("if", "no", "show", "go")],
+        [new("open", "Open the door", new(720, -36), new(444, 276)) { Tint = Color.Hex(0x3A78B8) }]);
 
     public static GraphWire Wire(string from, string output, string to, string input) => new(new(from, output, true), new(to, input, false));
 

@@ -6,7 +6,7 @@ using Fluxion.Workbench.Interface;
 namespace Fluxion.Workbench.Graphs;
 
 /// <summary>A part of what a sheet shows, as what the pointer is at.</summary>
-public enum GraphPart { Ground, Node, Header, Socket, Field, More, Wire, Group, GroupGrip, Map }
+public enum GraphPart { Ground, Node, Header, Socket, Field, More, Wire, Group, GroupGrip, Map, Sign, Plate }
 
 /// <summary>The sheet a graph is drawn on: nodes are moved, joined and changed there. It shows the graph of an <see cref="IGraphHost"/> and asks that
 /// to change it; what is in sight and what is picked is its own.
@@ -136,7 +136,8 @@ public sealed partial class GraphCanvas(Shell shell, IGraphHost host, GraphSight
         ui ??= _lastUi;
         if (ui is null || !_sheet.Follow(Host.Graph, Sight.Opened, ui)) return;
         _wiresAreOld = true;
-        _pointed = default;
+        var wasPointed = _pointed != default;
+        (_pointed, _about) = (default, null);
         if (_beforeAdding is { } before)
         {
             _beforeAdding = null;
@@ -147,12 +148,14 @@ public sealed partial class GraphCanvas(Shell shell, IGraphHost host, GraphSight
         if (gone > 0) PickedChanged?.Invoke();
         // What is in the hand was measured before.
         if (_hand is not Hand.None) Catch();
+        // The value under a pointer that rests is told on, as after a key put a stop on a node.
+        else if (_live is not null && wasPointed && IsOverSheet) PointAt(PartAt(_pointer));
     }
     private PanelUi? _lastUi;
 
     // ---- What the pointer is at
 
-    private readonly record struct Pointed(GraphPart Part, NodeBox? Node = null, int Row = -1, GraphWire? Wire = null, string? Group = null);
+    private readonly record struct Pointed(GraphPart Part, NodeBox? Node = null, int Row = -1, GraphWire? Wire = null, string? Group = null, GraphSignKind Sign = default, Told? Plate = null, PlatePart Spot = default);
 
     private Pointed _pointed;
 
@@ -162,11 +165,13 @@ public sealed partial class GraphCanvas(Shell shell, IGraphHost host, GraphSight
         const float NearWire = 6;
         var zoom = Sight.Zoom;
         if (IsOnMap(OnPart(place))) return new(GraphPart.Map);
+        if (PlateAt(OnPart(place)) is { } plate) return plate;
         for (var index = _sheet.Nodes.Count - 1; index >= 0; index--)
         {
             var box = _sheet.Nodes[index];
             if (!box.Holds(place, GraphLook.SocketReach)) continue;
             if (box.Node.IsBend) return new(GraphPart.Header, box);
+            if (zoom >= NamesFrom && SignAt(box, place) is { } sign) return new(GraphPart.Sign, box, Sign: sign);
             if (zoom >= NamesFrom && box.RowAt(place.Y) is >= 0 and var row)
             {
                 var kind = box.Rows[row].Kind;
@@ -221,7 +226,9 @@ public sealed partial class GraphCanvas(Shell shell, IGraphHost host, GraphSight
 
     public void Dispose()
     {
+        LeaveLive();
         _wires.Dispose();
         _inHand.Dispose();
+        _litWires.Dispose();
     }
 }

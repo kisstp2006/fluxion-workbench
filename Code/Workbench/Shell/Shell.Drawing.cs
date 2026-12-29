@@ -37,6 +37,7 @@ public sealed partial class Shell
         ui.IsBehind = _dialog is not null || _quick is not null;
         _pictures.Clear();
         _drawsOwn.Clear();
+        _drawingsAt.Clear();
         using (ui.Opened(new Declaration { Direction = Direction.TopToBottom, Width = Sizing.Grow(), Height = Sizing.Grow() }))
         {
             using (Times.Of(TimedKind.Window, WindowTimes.Title)) DrawTitle(ui);

@@ -17,7 +17,7 @@ namespace Fluxion.Workbench.Interface;
 /// to: the sheet of a graph, a line of time. It is shown with <see cref="PanelUi.Own"/>.</summary>
 public interface IOwnDrawing
 {
-    /// <summary>Called each time the window is laid out or <see cref="Panel.DrawOwnAgain"/> asks for it, and never while nothing changes.</summary>
+    /// <summary>Called each time the window is laid out or <see cref="Panel.DrawOwnAgain"/> or <see cref="Shell.DrawAgain"/> asks for it, and never while nothing changes.</summary>
     void Draw(OwnPass pass);
 }
 
@@ -68,8 +68,8 @@ public sealed unsafe class OwnPass
     private static UiCommand[] NewRoom(int commands) => GC.AllocateUninitializedArray<UiCommand>(commands, pinned: true);
 
     /// <summary>The window's commands with all that own drawings draw in place of the command that stands for each.</summary>
-    /// <param name="only">Those of these tabs draw anew, and the others are as they were; all of them where it is left out, as after the window was laid out.</param>
-    internal ReadOnlySpan<UiCommand> Filled(ReadOnlySpan<UiCommand> commands, PanelUi ui, IReadOnlySet<DockTab>? only = null)
+    /// <param name="only">Those that it fits draw anew, and the others are as they were; all of them where it is left out, as after the window was laid out.</param>
+    internal ReadOnlySpan<UiCommand> Filled(ReadOnlySpan<UiCommand> commands, PanelUi ui, Func<IOwnDrawing, DockTab?, bool>? only = null)
     {
         (_ui, _count, Scale, _commands, _before) = (ui, 0, ui.Scale, _before, _commands);
         _shadingsBefore.Clear();
@@ -85,7 +85,7 @@ public sealed unsafe class OwnPass
             }
             var (place, number) = (command.Box, (int)(command.As.Custom.Data - FirstCustom));
             var ((drawing, tab), first) = (ui.OwnDrawings[number], (Command: _count, Shading: _shadings.Count));
-            if (only is not null && (tab is null || !only.Contains(tab))) Keep(_given[number]);
+            if (only?.Invoke(drawing, tab) == false) Keep(_given[number]);
             else
             {
                 (_tab, _at, Size) = (tab, new(place.X, place.Y), new Vector2(place.Width, place.Height) / Scale);

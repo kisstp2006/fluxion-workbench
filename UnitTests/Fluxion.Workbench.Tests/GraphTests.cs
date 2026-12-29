@@ -10,7 +10,7 @@ using Fluxion.Workbench.Timing;
 namespace Fluxion.Workbench.Tests;
 
 /// <summary>The sheet of a graph: how it is laid out, what the pointer and the keys do on it, the search, and how quick it is with many nodes.</summary>
-static class GraphTests
+static partial class GraphTests
 {
     public static void Run()
     {
@@ -26,6 +26,18 @@ static class GraphTests
             Orders(trial, hand);
         });
         OnASheet(static (_, trial, hand) => GivesUnplacedOnesTheirPlaces(trial, hand));
+        OnASheet(static (_, trial, hand) =>
+        {
+            JoinsWhatRuns(trial, hand);
+            HasSigns(trial, hand);
+            LightsUp(trial, hand);
+            TellsLastValues(trial, hand);
+            StandsStill(trial, hand);
+            ChoosesAndWrites(trial, hand);
+            MeasuresOneAlone(trial, hand);
+        });
+        foreach (var theme in (string[])["dark", "light", "high-contrast", "colour-safe"]) OnASheet((_, trial, hand) => IsSeenAsADoor(trial, hand, theme));
+        OnASheet(static (_, trial, hand) => LightsManyQuickly(trial, hand));
         OnASheet(static (_, trial, hand) => IsQuickWithMany(trial, hand));
     }
 
@@ -68,8 +80,8 @@ static class GraphTests
     private static void IsSeenInEveryTheme()
     {
         const float Words = 4.5f, Marks = 3f;
-        string[] families = ["picture", "place", "noise", "shape", "maths", "mixing", "value", "surface", "event", "flow", "logic", "call", "own", "other"];
-        string[] types = ["number", "whole", "yes-no", "colour", "colour-alpha", "vector2", "vector", "vector4", "surface", "displacement", "text", "thing", "run"];
+        string[] families = ["picture", "place", "noise", "shape", "maths", "mixing", "value", "surface", "event", "flow", "logic", "call", "variable", "own", "other"];
+        string[] types = ["number", "whole", "yes-no", "colour", "colour-alpha", "vector2", "vector", "vector4", "surface", "displacement", "text", "truth", "thing", "asset", "run"];
         foreach (var id in (string[])["fluxion.dark", "fluxion.light", "fluxion.high-contrast", "fluxion.colour-safe"])
         {
             var theme = Theme.Of(id, ThemeTests.File_);
@@ -82,6 +94,8 @@ static class GraphTests
                 Holds("graph.type." + type, "graph.node", Marks);
                 Holds("graph.type." + type, "graph.ground", Marks);
             }
+            Holds("graph.stop", "graph.node", Marks);
+            Holds("graph.stop", "graph.header.text", Marks);
             Holds(Ink.Text, "graph.node", Words);
             Holds(Ink.Quiet, "graph.node", Words);
             // No two types that meet in a graph look alike, by their colour or by their shape.
