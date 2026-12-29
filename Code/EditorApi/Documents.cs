@@ -355,10 +355,6 @@ public interface ISceneDocument : IDocument, IThingOwner
     Task<IDisposable?> ReadAheadAsync(string things) => Task.FromResult<IDisposable?>(null);
     IFieldEdit IFieldOwner.Edit(string name) => Edit(name);
 
-    /// <summary>Has the last step of this scene and the last one of another be one, as where something was taken out of the one and written into the other:
-    /// whoever takes back either of them, or does it again, does it with both, or is told what has to be taken back in the other scene first.</summary>
-    void JoinLastStep(ISceneDocument other) { }
-
     /// <summary>What this scene says at a path of one of its things, or of one inside an instance.</summary>
     string? IFieldOwner.Json(Guid entity, string path) => File.Find(entity)?.Json(path);
     IReadOnlyList<UnsavedFile> IDocument.Unsaved => IsChanged ? [new(Path, File.ToBytes())] : [];

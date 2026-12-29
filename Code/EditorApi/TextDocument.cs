@@ -59,7 +59,7 @@ public sealed class TextDraft<TText>(Func<Guid, TText?> before) where TText : cl
 /// document.Change("Rename the animation", draft => draft[Own] = draft[Own]!.With("animations/0/name", "\"run\""));
 /// </code></summary>
 /// <typeparam name="TText">A text that never changes itself, as <see cref="JsonText"/>.</typeparam>
-public abstract partial class TextDocument<TText> : IDocument, IGoesBack, IDisposable where TText : class
+public abstract class TextDocument<TText> : IJoinsSteps, IGoesBack, IDisposable where TText : class
 {
     /// <summary>The document's own file. Any other part has an id of its own, as that of the picture whose settings it is.</summary>
     public static readonly Guid Own = Guid.Empty;
@@ -78,8 +78,6 @@ public abstract partial class TextDocument<TText> : IDocument, IGoesBack, IDispo
         public string Name { get; } = name;
         public IReadOnlyList<Side> Sides { get; } = sides;
         public DateTime At { get; } = DateTime.UtcNow;
-        /// <summary>What was done in other documents with it; null for a step of this one alone.</summary>
-        public JoinedStep? Joined { get; set; }
     }
 
     private readonly Dictionary<Guid, Part> _parts = [];
@@ -213,6 +211,7 @@ public abstract partial class TextDocument<TText> : IDocument, IGoesBack, IDispo
             _undone.Clear();
             Tell();
         }
+        if (last is not null) JoinedSteps.GoOn(last, isStep ? _done[^1] : null);
         return true;
     }
 
@@ -269,8 +268,17 @@ public abstract partial class TextDocument<TText> : IDocument, IGoesBack, IDispo
         DropOldest();
     }
 
-    public bool Undo() => Turn(isForth: false);
-    public bool Redo() => Turn(isForth: true);
+    public bool Undo() => JoinedSteps.Turn(this, isForth: false, Home.Refused);
+    public bool Redo() => JoinedSteps.Turn(this, isForth: true, Home.Refused);
+
+    bool IJoinsSteps.EndsChange()
+    {
+        EndOpenEdit();
+        return true;
+    }
+
+    bool IJoinsSteps.HasStep(object step, bool isUndone) => !IsGone && step is Step own && (isUndone ? _undone : _done).Contains(own);
+    bool IJoinsSteps.TurnAlone(bool isForth) => TurnAlone(isForth);
 
     private bool TurnAlone(bool isForth) => isForth ? Move(_undone, _done, 1, side => (side.Now, side.Before)) : Move(_done, _undone, -1, side => (side.Before, side.Now));
 
@@ -303,13 +311,9 @@ public abstract partial class TextDocument<TText> : IDocument, IGoesBack, IDispo
     // ---- On the disk
 
     /// <summary>Writes each file that is another here, and takes away those that say nothing any more. Where another program changed one of them since,
-    /// and both changes cannot be in it, nothing is written: the person is asked first.</summary>
-    public void Save()
-    {
-        TextDocument<TText>[] together = [.. JoinedSinceSaved()];
-        Save(isSaveOver: false);
-        foreach (var other in together) other.Save(isSaveOver: false);
-    }
+    /// and both changes cannot be in it, nothing is written: the person is asked first. What was changed together with it is saved too.</summary>
+    public void Save() => JoinedSteps.Save(this);
+    bool IJoinsSteps.SaveAlone() => Save(isSaveOver: false);
 
     public void SaveBeside()
     {
@@ -317,12 +321,17 @@ public abstract partial class TextDocument<TText> : IDocument, IGoesBack, IDispo
         Save([.. ChangedParts.Where(part => part != Own)]);
     }
 
-    private void Save(bool isSaveOver)
+    private bool Save(bool isSaveOver)
     {
         EndOpenEdit();
         Guid[] parts = [.. ChangedParts];
-        if (!isSaveOver && parts.Any(IsOthers)) _ = AskOfOther(isSaving: true);
-        else Save(parts);
+        if (!isSaveOver && parts.Any(IsOthers))
+        {
+            _ = AskOfOther(isSaving: true);
+            return false;
+        }
+        Save(parts);
+        return true;
     }
 
     /// <summary>Whether saving a part would write over what somebody else did.</summary>
@@ -350,7 +359,7 @@ public abstract partial class TextDocument<TText> : IDocument, IGoesBack, IDispo
             switch (answer)
             {
                 case OtherChange.TakeTheirs: TakeTheirs(); break;
-                case OtherChange.SaveOver: Save(isSaveOver: true); break;
+                case OtherChange.SaveOver: JoinedSteps.Save(this, () => Save(isSaveOver: true)); break;
                 case OtherChange.KeepMine:
                     foreach (var (part, known) in _parts.ToArray()) _parts[part] = known with { IsUndecided = false };
                     break;
@@ -369,6 +378,7 @@ public abstract partial class TextDocument<TText> : IDocument, IGoesBack, IDispo
         AddStepOfOthers([.. read.Select(part => new Side(part.Part, TextOf(part.Part), part.Text))]);
         foreach (var (part, text) in read) _parts[part] = new(text, text);
         _sinceSaved = 0;
+        JoinedSteps.Saved(this);
         Tell();
     }
 
@@ -393,7 +403,11 @@ public abstract partial class TextDocument<TText> : IDocument, IGoesBack, IDispo
         }
         _sinceSaved = 0;
         if (IsChanged) KeepSoon();
-        else ForgetKept();
+        else
+        {
+            ForgetKept();
+            JoinedSteps.Saved(this);
+        }
         Follow();
         Changed.Tell();
     }

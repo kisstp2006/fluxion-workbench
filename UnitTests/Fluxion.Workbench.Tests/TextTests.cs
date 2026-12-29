@@ -147,7 +147,7 @@ static class TextTests
         var (one, two, three) = (papers[0], papers[1], papers[2]);
         string Speeds() => string.Join(' ', papers.Select(paper => paper[TextDocument<JsonText>.Own]!.Contains("9") ? 9 : 8));
         foreach (var paper in papers) paper.Give("speed", "9", step: "Faster");
-        TextDocument<JsonText>.JoinLastSteps(papers);
+        JoinedSteps.JoinLast(papers);
         Check.True(two.Undo() && Speeds() == "8 8 8", "it is taken back in all");
         Check.True(one.Redo() && Speeds() == "9 9 9", "and done again in all");
 
@@ -163,7 +163,7 @@ static class TextTests
 
         // One that was closed is not asked: what it saved stays.
         foreach (var paper in papers) paper.Give("speed", "9", step: "Faster");
-        TextDocument<JsonText>.JoinLastSteps(papers);
+        JoinedSteps.JoinLast(papers);
         two.Dispose();
         Check.True(one.Undo() && three[TextDocument<JsonText>.Own]!.Contains("8"));
         Check.True(!one.Redo(), "it cannot be done again in all");
@@ -173,7 +173,7 @@ static class TextTests
         foreach (var speed in (string[])["9", "10", "11"])
         {
             foreach (var paper in both) paper.Give("speed", speed, "drag");
-            TextDocument<JsonText>.JoinLastSteps(both);
+            JoinedSteps.JoinLast(both);
         }
         Check.True(both.All(paper => paper.Done.Count == 1) && both[0].Undo() && both.All(paper => !paper.IsChanged));
     }
@@ -192,7 +192,7 @@ static class TextTests
         var (from, to, other) = (Named("from"), Named("to"), Named("other"));
         from.Give("speed", null);
         to.Give("speed", "9");
-        TextDocument<JsonText>.JoinLastSteps([from, to]);
+        JoinedSteps.JoinLast(from, to);
         other.Give("speed", "9");
         from.Save();
         Check.True(!from.IsChanged && !to.IsChanged && other.IsChanged, "those that were changed together, and no other");
