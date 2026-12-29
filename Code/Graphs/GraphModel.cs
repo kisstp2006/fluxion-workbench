@@ -36,6 +36,27 @@ public sealed record GraphNode(string Key, string Title, Vector2 At)
     public bool IsWatched { get; init; }
     /// <summary>Only a bend of a wire: it has one input and one output.</summary>
     public bool IsBend { get; init; }
+    /// <summary>What stands before its title: each sign can be clicked, which <see cref="IGraphHost.Press"/> is told.</summary>
+    public IReadOnlyList<GraphSign> Signs { get; init; } = [];
+    /// <summary>Nobody knows what it is, as while its plugin is off: it is grey, and has the sockets that its file says.</summary>
+    public bool IsUnknown { get; init; }
+}
+
+/// <summary>A sign before the title of a node.</summary>
+/// <param name="Words">What it says, told while the node is pointed at or picked.</param>
+public sealed record GraphSign(GraphSignKind Kind, string? Words = null)
+{
+    /// <summary>It is there and does nothing now, as a stop that was switched off: it is drawn hollow.</summary>
+    public bool IsOff { get; init; }
+}
+
+public enum GraphSignKind
+{
+    /// <summary>What runs stops here.</summary>
+    Stop,
+    Warning,
+    /// <summary>The node cannot run: its edge says so too.</summary>
+    Fault,
 }
 
 /// <summary>Where a wire can end.</summary>
@@ -52,6 +73,8 @@ public sealed record GraphSocket(string Name, string Title, string Type)
     public string? Help { get; init; }
     /// <summary>No wire can end here; it has only its field.</summary>
     public bool HasNoSocket { get; init; }
+    /// <summary>What runs goes through it, and no value: one wire goes out of an output and as many as one likes come to an input, where for values it is the other way round.</summary>
+    public bool IsFlow { get; init; }
 }
 
 /// <summary>What an input is while no wire comes to it.</summary>
@@ -75,18 +98,35 @@ public sealed record GraphColor(Color Value) : GraphField
     public bool HasAlpha { get; init; }
 }
 
-public sealed record GraphChoice(string Value, IReadOnlyList<(string Value, string Title)> Choices) : GraphField;
+public sealed record GraphChoice(string Value, IReadOnlyList<(string Value, string Title)> Choices) : GraphField
+{
+    /// <summary>There are many: its list has a field to look for one in.</summary>
+    public bool HasSearch { get; init; }
+}
 
 public sealed record GraphTick(bool Value) : GraphField;
 
-public sealed record GraphText(string Value) : GraphField;
+public sealed record GraphText(string Value) : GraphField
+{
+    /// <summary>It may have several lines: the first is seen on the node, and all while it is typed in.</summary>
+    public bool IsLong { get; init; }
+}
 
-/// <summary>A file or another thing that is chosen elsewhere: a click asks <see cref="IGraphHost.Choose"/>.</summary>
+/// <summary>Something that is chosen elsewhere: a click asks <see cref="IGraphHost.Choose"/>.</summary>
 /// <param name="Title">Its name; null while there is none.</param>
-public sealed record GraphAsset(string? Title) : GraphField
+public abstract record GraphChosen(string? Title) : GraphField
 {
     public string? Icon { get; init; }
     public bool IsMissing { get; init; }
+}
+
+/// <summary>A file of the project.</summary>
+public sealed record GraphAsset(string? Title) : GraphChosen(Title);
+
+/// <summary>A thing of a scene, or what stands for one, as "this thing".</summary>
+public sealed record GraphThing : GraphChosen
+{
+    public GraphThing(string? title) : base(title) => Icon = "Cube";
 }
 
 /// <summary>Words that cannot be changed here.</summary>
@@ -142,7 +182,7 @@ public abstract record GraphChange
     private GraphChange() { }
 
     public sealed record Move(string Node, Vector2 At) : GraphChange;
-    /// <summary>A wire; one that came to the input before is gone.</summary>
+    /// <summary>A wire; one that came to the input before is gone, or for what runs (<see cref="GraphSocket.IsFlow"/>) one that went out of the output before.</summary>
     public sealed record Join(GraphEnd From, GraphEnd To) : GraphChange;
     public sealed record Cut(GraphWire Wire) : GraphChange;
     public sealed record Give(string Node, string Input, GraphField Value) : GraphChange;
@@ -201,6 +241,21 @@ public interface IGraphHost
 
     /// <summary>A node was clicked twice.</summary>
     void Open(string node) { }
+
+    /// <summary>What the graph does while it runs; null while nothing runs it.</summary>
+    GraphLive? Live => null;
+
+    /// <summary>The values that are looked at now, pointed at or kept in sight: only these need to be told (<see cref="GraphLive.Say"/>). Said each time they are others.</summary>
+    void Watch(IReadOnlyCollection<GraphEnd> ends) { }
+
+    /// <summary>The name of a thing was clicked that is a value (<see cref="GraphValue.Thing"/>).</summary>
+    void OpenThing(string thing) { }
+
+    /// <summary>Whether a click beside a node's title sets a stop there.</summary>
+    bool TakesStops => false;
+
+    /// <summary>A sign of a node was clicked; or for a stop the place where it would be.</summary>
+    void Press(string node, GraphSignKind sign) { }
 
     /// <summary>What a right click offers beside what the sheet does itself.</summary>
     /// <param name="node">Null for the ground.</param>

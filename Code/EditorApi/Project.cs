@@ -125,6 +125,10 @@ public interface ICode
     TextPlace? PlaceOf(CodePlace place) => null;
     /// <summary>A component or script by the name a scene gives it, by a former name too; null where the code has none.</summary>
     PartDescription? Find(string part);
+    /// <summary>What a script of a thing goes by, which <see cref="Find"/> takes: its type, or what says which one it is where a plugin describes scripts of the type one by one
+    /// (<see cref="IPartDescriber"/>).</summary>
+    /// <param name="jsonOf">What the script has at a key.</param>
+    string NameOf(string type, Func<string, string?> jsonOf) => type;
     /// <summary>The errors and warnings of the code as it was saved last.</summary>
     IReadOnlyList<CodeProblem> Problems => Description?.Problems ?? [];
     /// <summary>Done when the code as it is saved now is known, or found to be wrong: how it is then. To be awaited before something needs
@@ -355,6 +359,8 @@ public sealed class NewFileAttribute(string id, string file) : RowAttribute(id)
     public string? Ending { get; set; }
     /// <summary>What it makes is a script of the file's name in the game's own namespace: it is offered too where scripts are put on things.</summary>
     public bool MakesScript { get; set; }
+    /// <summary>What it makes is a script that an <see cref="IPartDescriber"/> knows, of this type: it is offered too where scripts are put on things.</summary>
+    public string? Part { get; set; }
     /// <summary>The id of the <see cref="Workbench.MenuAttribute"/> it stands in; the menu of the files itself where it is left out.</summary>
     public string? Menu { get; set; }
     /// <summary>The engine's plugins that read such files: the kind is not offered in a project that has them not. See <see cref="RowNeeds"/>.</summary>
