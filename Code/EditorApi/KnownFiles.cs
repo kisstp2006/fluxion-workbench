@@ -53,6 +53,9 @@ public abstract class KnownFiles<TKnown> : IDisposable where TKnown : class
         return null;
     }
 
+    /// <summary>Whether a file that was asked for is being read now. One of which nothing is known and that is not cannot be read.</summary>
+    public bool IsBeingRead(string path) => _reading.Contains(path);
+
     // ---- What a kind of files says of itself
 
     /// <summary>Gathers what is needed to read a file, and gives what reads it, which is run beside the window: that gives null where the file is as it was, or

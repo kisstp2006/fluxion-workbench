@@ -6,6 +6,7 @@ using System.Text.Json.Nodes;
 using Fluxion.Core.Graphics;
 using Fluxion.Core.Spatial;
 using Fluxion.Plugins.Scripting;
+using Fluxion.SceneText;
 using Fluxion.Workbench.Interface;
 
 namespace Fluxion.Editor.Api;
@@ -22,8 +23,8 @@ public sealed class FieldWords(PartLooks looks, ICode? code = null, IAssets? ass
     /// <param name="script">What a script there goes by, where that is another thing than its type (<see cref="ICode.NameOf"/>).</param>
     public (string Part, FieldDescription? Field) At(string path, string? script = null)
     {
-        if (PartOf.ScriptIn(path) is { } at) return (script ?? at.Type, at.Field.Length == 0 ? null : code?.Find(script ?? at.Type)?.FieldAt(at.Field.Split('/')));
-        var steps = path.Split('/');
+        if (PartOf.ScriptIn(path) is { } at) return (script ?? at.Type, at.Field.Length == 0 ? null : code?.Find(script ?? at.Type)?.FieldAt(ScenePath.Steps(at.Field)));
+        var steps = ScenePath.Steps(path);
         return (steps[0], steps.Length == 1 ? null : code?.Find(steps[0])?.FieldAt(steps.AsSpan(1)));
     }
 

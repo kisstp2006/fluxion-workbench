@@ -4,6 +4,7 @@ using Fluxion.Core.Graphics;
 using Fluxion.Core.Scenes;
 using Fluxion.Plugins.Kernel;
 using Fluxion.Plugins.Scripting;
+using Fluxion.SceneText;
 using Fluxion.Workbench;
 using Fluxion.Workbench.Commands;
 using Fluxion.Workbench.Interface;
@@ -197,10 +198,10 @@ public sealed class PartLooks
     public string TitleAt(string path, string? name)
     {
         var script = Api.PartOf.ScriptIn(path);
-        var steps = path.Split('/');
+        var steps = ScenePath.Steps(path);
         var part = script is { } one ? Of(name ?? one.Type, true).Title : Knows(steps[0]) ? Of(steps[0]).Title : FieldRow.TitleOf(steps[0]);
-        var field = script is { } its ? its.Field : steps.Length > 1 ? steps[^1] : "";
-        return field.Length == 0 ? part : $"{part}: {TitleOf(script is null ? steps[0] : name ?? script.Value.Type, field.Split('/')[^1])}";
+        var field = script is { } its ? its.Field : steps.Length > 1 ? ScenePath.Of(steps[^1]) : "";
+        return field.Length == 0 ? part : $"{part}: {TitleOf(script is null ? steps[0] : name ?? script.Value.Type, ScenePath.Steps(field)[^1])}";
     }
 
     /// <summary>The icon of a thing of a scene, or of one inside an instance, wherever it is shown: its own where it has one, a cube for an
@@ -325,7 +326,9 @@ public sealed class PartLooks
         (_rows.GetValueOrDefault(part) is { } row ? _words.Find($"{row.PluginId}.group.{category.ToLowerInvariant().Replace(' ', '-')}") : null) ?? category;
 
     /// <summary>The same for a field by its key, where there is no row of it.</summary>
-    public string TitleOf(string part, string key) => (_rows.GetValueOrDefault(part) is { } row ? _words.Find($"{row.Id}.{key}") ?? _words.Find($"{row.PluginId}.field.{key}") : null) ?? FieldRow.TitleOf(key);
+    public string TitleOf(string part, string key) => (_rows.GetValueOrDefault(part) is { } row ? _words.Find($"{row.Id}.{key}") ?? _words.Find($"{row.PluginId}.field.{key}") : null)
+        // The code may have a title for it.
+        ?? (_editor.FindService<ICode>()?.Find(part)?.FieldAt([key]) is { } known ? FieldRow.TitleOf(known) : FieldRow.TitleOf(key));
 
     /// <summary>The name of one value of a choice.</summary>
     public string TitleOf(string part, ChoiceDescription choice) => (_rows.GetValueOrDefault(part) is { } row ? _words.Find($"{row.Id}.choice.{choice.Name}") ?? _words.Find($"{row.PluginId}.choice.{choice.Name}") : null) ?? FieldRow.TitleOf(choice.Name);
