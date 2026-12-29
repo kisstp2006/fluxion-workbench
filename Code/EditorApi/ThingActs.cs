@@ -28,14 +28,17 @@ public static class ThingActs
 
     /// <summary>Switches things off, or on again when all of them are off.</summary>
     /// <param name="on">Which of both, where that is not to be found out.</param>
-    public static void Switch(ISceneDocument scene, string stepName, IReadOnlyList<Guid> things, bool? on = null)
+    /// <returns>Why one stays as it is, for people: something else says what it is just now. Nothing is done then.</returns>
+    public static string? Switch(ISceneDocument scene, string stepName, IReadOnlyList<Guid> things, bool? on = null)
     {
         var there = things.Where(scene.IsThere).ToArray();
-        if (there.Length == 0) return;
-        var isOn = on ?? !there.Any(scene.IsOn);
+        if (there.Length == 0) return null;
+        if (there.Select(thing => ((IFieldOwner)scene).WhyItStays(thing, "enabled")).FirstOrDefault(static why => why is not null) is { } stays) return stays;
+        var isOn = on ?? !there.Any(scene.IsSeenOn);
         using var edit = scene.Edit(stepName);
         foreach (var thing in there) edit.Switch(scene, thing, isOn);
         edit.Commit();
+        return null;
     }
 
     /// <summary>Locks things, or lets them go when all of them are locked: a click in a view passes over what is locked.</summary>

@@ -89,6 +89,8 @@ public static class AnyThing
 
         /// <summary>Whether a thing is on by itself, whatever it hangs from is.</summary>
         public bool IsOn(Guid thing) => (owner.Json(thing, Enabled) ?? owner.Below(thing, Enabled)) != Off;
+        /// <summary>Whether it is seen to be on: a pose may have it otherwise than what is said of it.</summary>
+        public bool IsSeenOn(Guid thing) => owner.SeenOf(thing, Enabled, owner.Json(thing, Enabled) ?? owner.Below(thing, Enabled)) != Off;
     }
 
     extension(ISceneDocument scene)
@@ -103,11 +105,12 @@ public static class AnyThing
 
     extension(IFieldEdit edit)
     {
-        /// <summary>Switches a thing on or off. The state it has by itself is not written.</summary>
+        /// <summary>Switches a thing on or off. The state it has by itself is not written, but to one who takes the changes of the scene, as a recording, and has
+        /// to know of each.</summary>
         public void Switch(IThingOwner owner, Guid thing, bool on)
         {
             var wanted = on ? On : Off;
-            if ((owner.Below(thing, Enabled) ?? On) != wanted) edit.Set(thing, Enabled, wanted);
+            if (owner is ISceneDocument { IsTaken: true } || (owner.Below(thing, Enabled) ?? On) != wanted) edit.Set(thing, Enabled, wanted);
             else if (owner.Json(thing, Enabled) is not null) edit.Remove(thing, Enabled);
         }
 
