@@ -29,9 +29,11 @@ public sealed partial class CurveView
     public CurveTurn? TurnOf(CurveSides side)
     {
         CurveTurn? found = null;
+        // To ask for the ways again at each of a thousand keys takes longer than all else.
+        var ways = host.Ways;
         foreach (var pick in PickedNow)
         {
-            if (Find(pick.Curve) is not { } curve || curve.TurnOf(pick.Key, side, host.Ways) is not { } turn) continue;
+            if (Find(pick.Curve) is not { } curve || curve.TurnOf(pick.Key, side, ways) is not { } turn) continue;
             if (found is { } before && before != turn) return null;
             found = turn;
         }

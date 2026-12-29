@@ -165,6 +165,7 @@ static class CurveTests
         }
         foreach (var test in (Action<TrialCurves, HandOn>[])[PicksAndMoves, SnapsAndStretches, Bends, HasMenus, GoesAbout, FollowsItsHost, IsQuickWithMany]) On(1, "fluxion.dark", small: false, test);
         On(1, "fluxion.dark", small: true, BendsSmall);
+        On(1, "fluxion.dark", small: true, ShowsAllNumbers);
     }
 
     private static bool Near(double one, double other, double apart = 1e-3) => Math.Abs(one - other) <= apart;
@@ -509,6 +510,26 @@ static class CurveTests
         var place = new Vector2((float)trial.View.Time.At(300), (float)trial.View.Values.At(200));
         hand.Click(place, isDouble: true);
         Check.True(trial.Of("e").Keys.Count == 1 && Near(trial.Of("e").Keys[0].Value, place.Y, 0.05), string.Join(' ', trial.Of("e").Keys));
+    }
+
+    /// <summary>The key of a vector is on the curve of each of its numbers, and all of them are in sight.</summary>
+    private static void ShowsAllNumbers(TrialCurves trial, HandOn hand)
+    {
+        trial.Curves = [new("a", "X", new Color(0, 0, 1), [new(0, 0), new(1, 1), new(2, 0)]), new("b", "Y", new Color(1, 0, 0), [new(0, 500), new(1, 900), new(2, -300)])];
+        hand.Shell.Redraw();
+        hand.Frames();
+        trial.View.Pick([new("a", 1), new("b", 1)]);
+        hand.Frames();
+        var (low, high) = (trial.View.InWindow(0, -300), trial.View.InWindow(2, 900));
+        var (from, to) = (trial.View.InWindow(trial.View.Time.At(0), trial.View.Values.At(0)), trial.View.InWindow(trial.View.Time.At(316), trial.View.Values.At(180)));
+        Check.True(low.X >= from.X && high.X <= to.X && low.Y <= from.Y && high.Y >= to.Y && low.Y - high.Y > 90, $"{low} {high} within {from} {to}");
+        var picture = Picture.Of(hand.Shell, "curve-small-vector");
+        foreach (var (seconds, value, color) in ((double, double, Vector3)[])[(0.5, 0.5, Vector3.UnitZ), (0.5, 700, Vector3.UnitX), (1.5, 300, Vector3.UnitX)])
+        {
+            var at = trial.View.InWindow(seconds, value);
+            var seen = picture[(int)at.X, (int)at.Y];
+            Check.True(Vector3.Distance(seen, color) < 0.3f, $"the line at {seconds} s and {value} is {seen}");
+        }
     }
 
     private static void BendsSmall(TrialCurves trial, HandOn hand)

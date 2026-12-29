@@ -106,8 +106,8 @@ public sealed partial class CurveView(Shell shell, ICurveHost host, AxisSight ti
         PickedChanged?.Invoke();
     }
 
-    /// <summary>Takes over the curves as they are now. The picked keys are found again by their times.</summary>
-    private void Follow()
+    /// <summary>Takes over the curves as they are now, as drawing them does. The picked keys are found again by their times.</summary>
+    public void Follow()
     {
         var now = host.Curves;
         if (_curves.AsSpan().SequenceEqual(now as ValueCurve[] ?? [.. now])) return;

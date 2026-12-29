@@ -85,24 +85,32 @@ public sealed partial class CurveView
     }
     private readonly List<CurveBend> _pieces = [];
 
-    /// <summary>Brings the picked key in sight with its handles and the curve on both of its sides.</summary>
+    /// <summary>Brings the picked key in sight with its handles and the curve on both of its sides: of a vector those of all its numbers.</summary>
     private void FrameSmall()
     {
-        if (_picked.Count == 0 || Find(_picked.First().Curve) is not { } curve) return;
-        var at = _picked.First().Key;
-        var (key, first, last) = (curve.Keys[at], curve.Keys[Math.Max(at - 1, 0)], curve.Keys[Math.Min(at + 1, curve.Keys.Count - 1)]);
-        var (least, most) = (Math.Min(key.Value, Math.Min(first.Value, last.Value)), Math.Max(key.Value, Math.Max(first.Value, last.Value)));
-        _pieces.Clear();
-        for (var part = Math.Max(at - 1, 0); part < Math.Min(at + 1, curve.Keys.Count - 1); part++) curve.Pieces(part, host.Ways, _pieces);
-        foreach (var piece in _pieces)
+        var (first, last, least, most) = (double.PositiveInfinity, double.NegativeInfinity, double.PositiveInfinity, double.NegativeInfinity);
+        foreach (var pick in _picked)
         {
-            var (low, high) = piece.Reach;
-            (least, most) = (Math.Min(least, low), Math.Max(most, high));
+            if (Find(pick.Curve) is not { } curve) continue;
+            var (at, before, after) = (pick.Key, Math.Max(pick.Key - 1, 0), Math.Min(pick.Key + 1, curve.Keys.Count - 1));
+            (first, last) = (Math.Min(first, curve.Keys[before].Time), Math.Max(last, curve.Keys[after].Time));
+            for (var key = before; key <= after; key++) Take(curve.Keys[key].Value);
+            _pieces.Clear();
+            for (var part = before; part < after; part++) curve.Pieces(part, host.Ways, _pieces);
+            foreach (var piece in _pieces)
+            {
+                var (low, high) = piece.Reach;
+                Take(low);
+                Take(high);
+            }
+            foreach (var side in Sides)
+                if (HandleAt(curve, at, side) is { } handle) Take(handle.Y);
         }
-        foreach (var side in Sides)
-            if (HandleAt(curve, at, side) is { } handle) (least, most) = (Math.Min(least, handle.Y), Math.Max(most, handle.Y));
-        time.Frame(first.Time, last.Time, _box.Width, SmallBeside, 1);
+        if (first > last) return;
+        time.Frame(first, last, _box.Width, SmallBeside, 1);
         values.Frame(least, most, _box.Height, SmallBeside, Math.Max(1, Math.Abs(least)));
+
+        void Take(double value) => (least, most) = (Math.Min(least, value), Math.Max(most, value));
     }
 
     // ---- The drawing
@@ -162,14 +170,9 @@ public sealed partial class CurveView
         foreach (var curve in _shown)
         {
             var color = curve.ReadOnly ? curve.Color.WithAlpha(curve.Color.A * Fainter) : curve.Color;
-            var (first, last) = (0, curve.Keys.Count - 1);
-            if (IsSmall)
-            {
-                if (picked.Count == 0 || picked.First() is var only && only.Curve != curve.Id) continue;
-                (first, last) = (Math.Max(only.Key - 1, 0), Math.Min(only.Key + 1, last));
-            }
             _pieces.Clear();
-            for (var key = first; key < last; key++) curve.Pieces(key, host.Ways, _pieces);
+            for (var key = 0; key < curve.Keys.Count - 1; key++)
+                if (!IsSmall || picked.Has(curve.Id, key) || picked.Has(curve.Id, key + 1)) curve.Pieces(key, host.Ways, _pieces);
             foreach (var piece in _pieces) _lines.Add(piece, color);
             if (IsSmall) continue;
             for (var key = 0; key < curve.Keys.Count; key++)
