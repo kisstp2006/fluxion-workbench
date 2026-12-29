@@ -52,10 +52,12 @@ static class PluginWaysTests
         Add(plugins, new() { Id = OnTop, Needs = new Dictionary<string, PluginVersion> { [Waiter] = version }, Rows = [Room(OnTopRoom)] });
         Add(plugins, new() { Id = Failing, Title = "Failing", Start = typeof(ToyThatFails).FullName, Rows = [Room(FailingRoom)] });
         Add(plugins, new() { Id = OnFailing, Needs = new Dictionary<string, PluginVersion> { [Failing] = version }, Rows = [Room(OnFailingRoom)] });
-        Add(plugins, new() { Id = Beside });
+        Add(plugins, new() { Id = Beside, Words = "words", Rows = [new("panel", Beside + ".bench", typeof(ToyRoom).FullName!, new Dictionary<string, string> { ["keyPlace"] = "bench" }, null, null)] });
+        File.WriteAllText(Path.Combine(Directory.CreateDirectory(Path.Combine(plugins, Beside, "words")).FullName, "en.json"), """{ "place.bench": "at the bench" }""");
         var unread = Path.Combine(Directory.CreateDirectory(Path.Combine(plugins, Unread)).FullName, PluginCard.FileName);
         File.WriteAllText(unread, """{ "id": "unread", "title" }""");
         using var shell = new Shell(new ShellOptions { Title = "Test", Offscreen = true, Software = true, Width = 1400, Height = 900, UserFolder = Path.Combine(folder, "user"), Plugins = new() { Folders = [new(plugins, FromSource: true, Ours: false)] } });
+        Check.Same(shell.TitleOfKeyPlace("bench"), "at the bench", "a panel names its place of keys, though no command is of it yet");
         Closed(shell);
         Waits(shell);
         Fails(shell);

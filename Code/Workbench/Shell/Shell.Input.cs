@@ -292,7 +292,13 @@ public sealed partial class Shell
     public IReadOnlyList<string> KeyPlacesNow => [.. KeyPlaces().Distinct()];
 
     /// <summary>What such a place is called: "in the view". A plugin names one of its own with its word <c>place.</c> and the place.</summary>
-    public string TitleOfKeyPlace(string place) => Words.Find("fluxion.place." + place) ?? (Commands.All.FirstOrDefault(command => command.In == place) is { } known ? Words.Find(known.PluginId + ".place." + place) : null) ?? Editor.FindRow(place)?.Title(Words) ?? place;
+    public string TitleOfKeyPlace(string place) => Words.Find("fluxion.place." + place)
+        ?? PluginsWithKeysIn(place).Select(plugin => Words.Find(plugin + ".place." + place)).FirstOrDefault(title => title is not null)
+        ?? Editor.FindRow(place)?.Title(Words) ?? place;
+
+    /// <summary>The plugins that have a command for the keys of a place, or a panel where they count.</summary>
+    private IEnumerable<string> PluginsWithKeysIn(string place) => Commands.All.Where(command => command.In == place).Select(command => command.PluginId)
+        .Concat(Editor.Rows<PanelAttribute>().Where(row => row.Text("keyPlace") == place).Select(row => row.PluginId));
 
     private IEnumerable<string> KeyPlaces()
     {
