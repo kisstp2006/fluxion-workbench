@@ -198,6 +198,8 @@
   "graph.found-fitting": { "one": "{count} fits", "other": "{count} fit" },
   "graph.found.best": "Best fits first  ·",
   "graph.found.all": "Show all {count}",
+  "graph.found.lacking": "Not turned on yet",
+  "graph.lacks": "{what}, not turned on yet. Taking this turns it on.",
   "graph.group.new": "Group",
   "graph.choose": "Find...",
   "graph.unknown": "From a plugin that is off",

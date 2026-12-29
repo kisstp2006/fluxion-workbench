@@ -15,6 +15,8 @@ static partial class GraphTests
     public static void Run()
     {
         FindsWhatIsMeant();
+        FindsWords();
+        FindsAmongThousands();
         KeepsItsSight();
         IsSeenInEveryTheme();
         OnASheet(static (_, trial, hand) =>
@@ -68,6 +70,70 @@ static partial class GraphTests
         var mix = GraphFound.Of("mix", offers, [], []);
         Check.True(mix is { Count: 2, All: 3 }, $"{mix.Count} of {mix.All}");
         Check.Same(string.Join(' ', GraphFound.Of("mix", offers, [], [], showsAll: true).Rows.Select(static row => row.Offer!.Id)), "mix sharpen noise");
+    }
+
+    /// <summary>Among what an engine has for graphs, in a language that has accents.</summary>
+    private static void FindsWords()
+    {
+        GraphOffer[] offers =
+        [
+            new("order", "Sorban egymás után") { Group = "Futás", OtherNames = ["Sequence", "order steps"], Help = "Minden úton végigmegy, egymás után, azonnal." }, new("orbit", "Legkisebb távolság") { Group = "Kamera", OtherNames = ["Lowest", "OrbitCamera.Lowest"] },
+            new("quit", "Billentyű") { Group = "Játék", OtherNames = ["Key", "Quit.Key"] }, new("lamp", "Kültéri lámpa") { Group = "Fény", OtherNames = ["Outdoor lamp"] }, new("open", "Ajtó nyitása") { Group = "Nyílászárók", OtherNames = ["Open the door"] },
+            new("angles", "Fordulás szögekbe") { Group = "Mozgatás", OtherNames = ["Turn to angles in 3D", "Gliding3D.TurnTo", "door", "swing", "nyílik"], Help = "Lassan, ahogy egy ajtó fordul." }, new("close", "Becsukódás") { Group = "Ajtók" },
+        ];
+        var search = new OfferSearch(offers);
+        string Found(string typed) => string.Join(' ', search.Find(typed).Select(static found => found.Offer.Id));
+        // Letters far apart are nothing, the beginning of a word goes before its inside, and a title before all else.
+        Check.Same(Found("door"), "open angles lamp");
+        Check.Same(Found("ajto"), "open close angles");
+        Check.Same(Found("AJTÓ"), "open close angles");
+        Check.Same(Found("ajto\u0301"), "open close angles");
+        Check.Same(Found("fordul"), "angles");
+        Check.Same(Found("turn"), "angles");
+        Check.Same(Found("3d tur"), "angles");
+        Check.Same(Found("lamp"), "lamp");
+        // Only what words begin with, and only as nothing better is there.
+        Check.Same(Found("tta"), "angles");
+        Check.Same(Found("otd"), "open");
+        Check.Same(Found("fosz"), "angles");
+        Check.Same(Found("qxz"), "");
+        Check.Same(Found("orb"), "orbit order");
+        // Its help alone speaks of a door: such ones are counted, and wait until they are asked for.
+        Check.True(GraphFound.Of("ajto", offers, [], []) is { Count: 2, All: 3 } && GraphFound.Of("lassan", offers, [], []) is { Count: 1, All: 1 });
+        // Of what fits alike, that for another kind of thing comes last, also where it is for every day; what must be turned on first comes after all, under a line of its own.
+        GraphOffer[] turns = [new("space", "Turn") { IsForOthers = true, IsEveryday = true }, new("off", "Turn") { Lacks = "Animation" }, new("flat", "Turn"), new("near", "Return"), new("far", "Turn on")];
+        string Rows(string typed) => string.Join(' ', GraphFound.Of(typed, turns, [], ["space"]).Rows.Select(static row => row.Offer?.Id ?? "-"));
+        Check.Same(Rows("turn"), "flat space far near - off");
+        Check.Same(Rows(""), "space flat near far");
+        // The letters that were typed are marked in the title where they stand in it, and nothing is where another name was found.
+        Check.Same(string.Join(' ', QuickMatch.Places("ajto", "Az ajtó", onlyMeant: true)), "3 4 5 6");
+        Check.Same(string.Join(' ', QuickMatch.Places("fsz", "Fordulás szögekbe", onlyMeant: true)), "0 9 10");
+        Check.Same(QuickMatch.Places("door", "Sorban egymás után, odébb, or", onlyMeant: true).Count, 0);
+    }
+
+    /// <summary>A key that is typed is answered at once among more than any engine has.</summary>
+    private static void FindsAmongThousands()
+    {
+        const int Many = 5000, Rounds = 40;
+        // On a computer with nothing else to do it takes less than 2.
+        const double MostMilliseconds = 4;
+        var random = new Random(3);
+        string[] parts = ["tu", "do", "an", "gles", "in", "3D", "play", "so", "und", "set", "co", "lour", "spe", "ed", "moz", "gat", "ás", "sző", "ge", "kbe", "aj", "tó", "he", "ly"];
+        string[] words = ["Turn", "door", "ajtó", "to", "angles", .. Enumerable.Range(0, 200).Select(_ => string.Concat(random.GetItems(parts, 1 + random.Next(3))))];
+        string Text(int count) => string.Join(' ', Enumerable.Range(0, count).Select(_ => words[random.Next(words.Length)]));
+        var offers = Enumerable.Range(0, Many).Select(index => new GraphOffer("offer" + index, Text(3) + " " + index) { Group = Text(1), Help = Text(12), OtherNames = [Text(4), $"Class{index}.{Text(1)}", Text(1), Text(1)], IsEveryday = index % 9 == 0 }).ToArray();
+        var clock = Stopwatch.StartNew();
+        var search = new OfferSearch(offers);
+        var laid = clock.Elapsed.TotalMilliseconds;
+        // A shared computer may halt a try in the midst of it: the quickest of several is what it takes.
+        var slowest = ((string[])["d", "do", "door", "ajto", "turn door", "tta", "qxz"]).Select(typed => (Typed: typed, Least: Enumerable.Range(0, Rounds).Min(round =>
+        {
+            clock.Restart();
+            _ = GraphFound.Of(typed, search, [], []);
+            return clock.Elapsed.TotalMilliseconds;
+        }))).ToArray();
+        Console.WriteLine($"  {Many} offers laid out in {laid:F2} ms; " + string.Join(", ", slowest.Select(static each => $"\"{each.Typed}\" {each.Least:F2}")));
+        Check.True(slowest.All(static each => each.Least < MostMilliseconds), string.Join(", ", slowest));
     }
 
     private static void KeepsItsSight()

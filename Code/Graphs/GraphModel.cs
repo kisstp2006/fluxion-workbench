@@ -170,10 +170,16 @@ public sealed record GraphOffer(string Id, string Title)
     public string? Icon { get; init; }
     public string Family { get; init; } = GraphLook.OtherFamily;
     public string? Help { get; init; }
+    /// <summary>What tells it from another of the same title, said in place of its group.</summary>
+    public string? Note { get; init; }
+    /// <summary>What must be turned on before it can be used, as a plugin that the game has not: it is shown dim, behind all that is there.</summary>
+    public string? Lacks { get; init; }
     /// <summary>What else people call it, as "lerp".</summary>
     public IReadOnlyList<string> OtherNames { get; init; } = [];
     /// <summary>It is shown before anything is typed.</summary>
     public bool IsEveryday { get; init; }
+    /// <summary>It is for another kind of thing than the graph, as one in space is in a flat game: it stands behind what fits as well.</summary>
+    public bool IsForOthers { get; init; }
     /// <summary>What whoever made the offer knows it by.</summary>
     public object? Of { get; init; }
 }

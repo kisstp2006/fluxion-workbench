@@ -292,12 +292,12 @@ public sealed partial class GraphCanvas
 
     // ---- The search
 
-    private sealed class Asked(Vector2 at, GraphEnd? wire, GraphEnd? onto, IReadOnlyList<GraphOffer> offers, bool isForNodes)
+    private sealed class Asked(Vector2 at, GraphEnd? wire, GraphEnd? onto, OfferSearch search, bool isForNodes)
     {
         public Vector2 At { get; } = at;
         public GraphEnd? Wire { get; } = wire;
         public GraphEnd? Onto { get; } = onto;
-        public IReadOnlyList<GraphOffer> Offers { get; } = offers;
+        public OfferSearch Search { get; } = search;
         /// <summary>It looks for a node that is there already.</summary>
         public bool IsForNodes { get; } = isForNodes;
         public string Typed = "";
@@ -308,13 +308,17 @@ public sealed partial class GraphCanvas
     }
 
     private Asked? _asked;
+    /// <summary>What was asked last: a host gives the same offers as long as nothing is changed.</summary>
+    private OfferSearch? _search;
 
     /// <summary>Opens the search for a node at a place of the sheet.</summary>
     /// <param name="wire">The end that it is to be joined with; only what fits is offered then.</param>
     /// <param name="onto">An input that is to take what the new one gives.</param>
     public void Ask(Vector2 at, GraphEnd? wire = null, GraphEnd? onto = null)
     {
-        _asked = new(at, wire, onto, Host.Offers(wire, onto), false);
+        var offers = Host.Offers(wire, onto);
+        if (_search?.Offers != offers) _search = new(offers);
+        _asked = new(at, wire, onto, _search, false);
         shell.Redraw();
     }
 
@@ -322,7 +326,7 @@ public sealed partial class GraphCanvas
     public void AskWhere()
     {
         _asked = new(PlaceForNew, null, null,
-            [.. _sheet.Nodes.Where(static box => !box.Node.IsBend).Select(static box => new GraphOffer(box.Node.Key, box.Node.Title) { Icon = box.Node.Icon, Family = box.Node.Family, IsEveryday = true })], true);
+            new([.. _sheet.Nodes.Where(static box => !box.Node.IsBend).Select(static box => new GraphOffer(box.Node.Key, box.Node.Title) { Icon = box.Node.Icon, Family = box.Node.Family, IsEveryday = true })]), true);
         shell.Redraw();
     }
 
@@ -352,7 +356,7 @@ public sealed partial class GraphCanvas
             asked.ShowsAll &= !isOther;
             if (isOther || asked.Found is null)
             {
-                asked.Found = GraphFound.Of(asked.Typed, asked.Offers, asked.IsForNodes ? [] : Host.OffersOf(asked.Typed, asked.Wire), Sight.Recent, asked.ShowsAll);
+                asked.Found = GraphFound.Of(asked.Typed, asked.Search, asked.IsForNodes ? [] : Host.OffersOf(asked.Typed, asked.Wire), Sight.Recent, asked.ShowsAll);
                 ui.PutKeysAt(asked.Found.FirstOffer);
             }
             asked.IsOpen = true;
@@ -388,18 +392,22 @@ public sealed partial class GraphCanvas
     {
         if (row.Offer is not { } offer)
         {
-            using (ui.Row(ui.Shades.RowHeight, padding: 8)) ui.Text(row.Group!, ui.Shades.Off, size: ui.Shades.SmallTextSize);
+            using (ui.Row(ui.Shades.RowHeight, padding: 8)) ui.Text(row.Group ?? Say("found.lacking"), ui.Shades.Off, size: ui.Shades.SmallTextSize);
             return false;
         }
         var id = "found." + index;
         using var part = ui.ListRow(id, isMarked);
-        if (offer.Icon is { } icon) ui.Icon(IconNames.Letter(icon), Color.Mix(_look.OfFamily(offer.Family), ui.Shades.Text, IconLight));
-        ui.Matched(offer.Title, typed);
+        var isThere = offer.Lacks is null;
+        if (offer.Icon is { } icon) ui.Icon(IconNames.Letter(icon), isThere ? Color.Mix(_look.OfFamily(offer.Family), ui.Shades.Text, IconLight) : ui.Shades.Off);
+        ui.Matched(offer.Title, typed, onlyMeant: true, isThere ? null : ui.Shades.Quiet);
         ui.Spring();
-        if (typed.Length > 0 && offer.Group is { } group) ui.Text(group, ui.Shades.Off, size: ui.Shades.SmallTextSize);
-        if (offer.Help is { } help) ui.Tip(id, help);
+        if ((offer.Lacks ?? offer.Note ?? (typed.Length > 0 ? offer.Group : null)) is { } where) ui.Text(where, ui.Shades.Off, size: ui.Shades.SmallTextSize);
+        if (TipOf(offer) is { } tip) ui.Tip(id, tip);
         return part.Clicked;
     }
+
+    /// <summary>What is said of an offer that is pointed at: what it lacks, and what it is for.</summary>
+    public string? TipOf(GraphOffer offer) => offer.Lacks is not { } lacks ? offer.Help : Say("lacks", ("what", lacks)) + (offer.Help is { } help ? "\n" + help : "");
 
     /// <summary>Puts what was offered on the sheet, as what was found or what was dropped there.</summary>
     public void Take(GraphOffer offer, Vector2 at, GraphEnd? wire = null, GraphEnd? onto = null)

@@ -200,6 +200,8 @@
   "graph.found-fitting": "{count} illik ide",
   "graph.found.best": "A legjobb találatok elöl  ·",
   "graph.found.all": "Mind a {count}",
+  "graph.found.lacking": "Még nincs bekapcsolva",
+  "graph.lacks": "{what}, még nincs bekapcsolva. Ha ezt választod, bekapcsol.",
   "graph.group.new": "Csoport",
   "graph.choose": "Keresés...",
   "graph.unknown": "Kikapcsolt bővítményből való",

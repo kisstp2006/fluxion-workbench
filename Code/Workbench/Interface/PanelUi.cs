@@ -406,15 +406,16 @@ public sealed unsafe partial class PanelUi : IDisposable
     });
 
     /// <summary>A name that was found, with the letters that were typed in the accent's colour.</summary>
-    public void Matched(string name, string typed)
+    /// <param name="onlyMeant">It may have been found by something else than its name, which is marked only where it has what was typed.</param>
+    public void Matched(string name, string typed, bool onlyMeant = false, Color? color = null)
     {
-        var places = QuickMatch.Places(typed, name);
+        var places = QuickMatch.Places(typed, name, onlyMeant);
         using var words = Row(gap: 0, grow: false);
         for (var (from, next) = (0, 0); from < name.Length; from = next)
         {
             var isTyped = places.Contains(from);
             for (next = from + 1; next < name.Length && places.Contains(next) == isTyped; next++) { }
-            Text(name[from..next], isTyped ? Shades.AccentText : Shades.Text);
+            Text(name[from..next], isTyped ? Shades.AccentText : color ?? Shades.Text);
         }
     }
 
