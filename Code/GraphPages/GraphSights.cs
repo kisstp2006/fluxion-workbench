@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
+using Fluxion.Core.Assets;
 using Fluxion.Editor.Api;
 using Fluxion.Workbench.Graphs;
 
@@ -29,6 +30,18 @@ public abstract class GraphSights(IProject? project, string fileName)
         ArgumentNullException.ThrowIfNull(sight);
         if (sight.ToString() is var now && _kept.Value.Sights.GetValueOrDefault(sheet) == now) return;
         _kept.Value.Sights[sheet] = now;
+        _kept.Save();
+    }
+
+    /// <summary>The graph's file has another path: how its sheets were looked at goes with it.</summary>
+    public void Move(string from, string to)
+    {
+        var sights = _kept.Value.Sights;
+        foreach (var sheet in sights.Keys.Where(sheet => sheet == from || sheet.StartsWith(from + AssetDatabase.PartSeparator, StringComparison.Ordinal)).ToArray())
+        {
+            sights.Remove(sheet, out var sight);
+            sights[to + sheet[from.Length..]] = sight!;
+        }
         _kept.Save();
     }
 

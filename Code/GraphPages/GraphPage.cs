@@ -15,19 +15,39 @@ public abstract class GraphPage(IDocuments documents, GraphSights sights) : Docu
     /// <summary>How wide what stands at the left and at the right of the sheet is.</summary>
     public const float LeftWidth = 280, RightWidth = 336;
 
-    private string _sheet = "";
+    private string? _function;
 
+    /// <summary>The path of the graph that is on the page, from the project's folder.</summary>
+    public string File { get; private set; } = "";
     /// <summary>The sheet that is seen; null while there is none.</summary>
     public GraphCanvas? Canvas { get; private set; }
 
+    /// <summary>What a sheet of this graph is known by: the function whose it is, or none for the graph's own.</summary>
+    private string Sheet => _function is null ? File : $"{File}{AssetDatabase.PartSeparator}{_function}";
+
+    /// <summary>Another graph comes on the page, once that before was put away.</summary>
+    /// <param name="file">Its path from the project's folder.</param>
+    protected void Begin(string file) => File = file;
+
+    /// <summary>Follows the file of the graph that is on the page, which can be given another name or place while it is open. How its sheets were looked at goes with it.</summary>
+    /// <param name="file">Its path by now.</param>
+    /// <returns>Whether it is another: all that the page knows by the path is asked for anew then.</returns>
+    protected bool FollowFile(string file)
+    {
+        if (File == file) return false;
+        KeepSight();
+        sights.Move(File, file);
+        File = file;
+        return true;
+    }
+
     /// <summary>Puts a sheet on the page in place of the one before, looked at as it was last.</summary>
-    /// <param name="file">The graph's path from the project's folder.</param>
-    /// <param name="function">Which of its sheets it is; null for the graph's own.</param>
-    protected GraphCanvas PutOut(IGraphHost host, string file, string? function)
+    /// <param name="function">Which of the graph's sheets it is; null for its own.</param>
+    protected GraphCanvas PutOut(IGraphHost host, string? function)
     {
         PutAway();
-        _sheet = function is null ? file : $"{file}{AssetDatabase.PartSeparator}{function}";
-        return Canvas = new(Shell, host, sights.Of(_sheet));
+        _function = function;
+        return Canvas = new(Shell, host, sights.Of(Sheet));
     }
 
     /// <summary>Takes the sheet off the page, and keeps how it was looked at.</summary>
@@ -42,7 +62,7 @@ public abstract class GraphPage(IDocuments documents, GraphSights sights) : Docu
     /// <summary>Another time the sheet is looked at as it is now.</summary>
     private void KeepSight()
     {
-        if (Canvas is { Sight.IsKnown: true } canvas) sights.Keep(_sheet, canvas.Sight);
+        if (Canvas is { Sight.IsKnown: true } canvas) sights.Keep(Sheet, canvas.Sight);
     }
 
     public override string? Save()

@@ -12,7 +12,7 @@ namespace Fluxion.Workbench.Tests;
 /// that is cut short, buttons and keys held while something else happens, files that cannot be read or written.</summary>
 static class ShellFaultTests
 {
-    private const string Main = "test.main", Side = "test.side", Bottom = "test.bottom";
+    private const string Main = "test.main", Side = "test.side", Bottom = "test.bottom", Behind = "test.behind";
     private const int Size = 4;
 
     private sealed class Maothers : Panel
@@ -144,6 +144,13 @@ static class ShellFaultTests
         shell.GoTo(shell.Layout.Find(Side)!);
         Frames(shell);
         Check.True(shell.PanelAtFront is SidePanel, "whoever goes to it has the keys there, though it was seen already");
+        var (seen, panels) = (shell.Layout.Stacks.Select(static stack => stack.Active).ToArray(), shell.Panels.Count());
+        shell.AddPanel(Behind, "Globe", () => new SidePanel());
+        var behind = shell.OpenBehind(Behind, "its state");
+        Frames(shell);
+        Check.True(behind is { IsActive: false, State: "its state" } && shell.Layout.Stacks.Select(static stack => stack.Active).SequenceEqual(seen) && shell.PanelAtFront is SidePanel, "what opens behind changes nothing that is seen");
+        Check.Same(shell.Panels.Count(), panels, "how many panels there are");
+        shell.CloseTab(behind);
 
         Begin();
         var tab = shell.Ui.BoxOf("tab." + Side)!.Value;

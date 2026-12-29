@@ -297,7 +297,9 @@ public sealed partial class GraphCanvas
         public Vector2 At { get; } = at;
         public GraphEnd? Wire { get; } = wire;
         public GraphEnd? Onto { get; } = onto;
-        public IReadOnlyList<GraphOffer> Offers { get; } = offers;
+        public IReadOnlyList<GraphOffer> Offers { get; set; } = offers;
+        /// <summary>What <see cref="IGraphHost.OfferedBy"/> was when they were asked for.</summary>
+        public object? OfferedBy { get; set; }
         /// <summary>It looks for a node that is there already.</summary>
         public bool IsForNodes { get; } = isForNodes;
         public string Typed = "";
@@ -314,7 +316,7 @@ public sealed partial class GraphCanvas
     /// <param name="onto">An input that is to take what the new one gives.</param>
     public void Ask(Vector2 at, GraphEnd? wire = null, GraphEnd? onto = null)
     {
-        _asked = new(at, wire, onto, Host.Offers(wire, onto), false);
+        _asked = new(at, wire, onto, Host.Offers(wire, onto), false) { OfferedBy = Host.OfferedBy };
         shell.Redraw();
     }
 
@@ -350,6 +352,8 @@ public sealed partial class GraphCanvas
             var isOther = ui.Search(FieldId, ref asked.Typed, Say(asked.IsForNodes ? "find" : "search"), Width - 2 * Edge);
             if (!asked.IsOpen) ui.TypeInto(FieldId);
             asked.ShowsAll &= !isOther;
+            // The game's code may be read again while somebody types: what is new is found with the same words.
+            if (!asked.IsForNodes && Host.OfferedBy is var by && !ReferenceEquals(by, asked.OfferedBy)) (asked.OfferedBy, asked.Offers, asked.Found) = (by, Host.Offers(asked.Wire, asked.Onto), null);
             if (isOther || asked.Found is null)
             {
                 asked.Found = GraphFound.Of(asked.Typed, asked.Offers, asked.IsForNodes ? [] : Host.OffersOf(asked.Typed, asked.Wire), Sight.Recent, asked.ShowsAll);

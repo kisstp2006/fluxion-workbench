@@ -112,7 +112,7 @@ public interface IDocuments
     IDocument? OpenFile(string path);
     /// <summary>The same without holding the window up: the file is read beside it, for kinds that can (<see cref="IDocumentKind.OpenAsync"/>).</summary>
     Task<IDocument?> OpenFileAsync(string path) => Task.FromResult(OpenFile(path));
-    /// <param name="inFront">False for one whose tab is there already and is not to come forward.</param>
+    /// <param name="inFront">False for one that is not to come forward: its tab stands behind the others, and what is worked on stays that.</param>
     Task<IDocument?> OpenFileAsync(string path, bool inFront) => OpenFileAsync(path);
     /// <summary>Whether a plugin opens files like this one here, by its name alone.</summary>
     bool Opens(string path) => false;
@@ -129,10 +129,12 @@ public interface IDocuments
     IReadOnlyCollection<string> Reading => [];
     /// <summary>Opens a file and waits until all of it is there (<see cref="IDocument.Loading"/>), for who needs more of it than its text.</summary>
     /// <returns>Null where it cannot be opened, or was closed meanwhile.</returns>
-    async Task<IDocument?> OpenWholeAsync(string path)
+    Task<IDocument?> OpenWholeAsync(string path) => OpenWholeAsync(path, inFront: true);
+    /// <param name="inFront">False for one that is not to come forward, whether it is open already or not.</param>
+    async Task<IDocument?> OpenWholeAsync(string path, bool inFront)
     {
         const int LookAgain = 30;
-        var document = await OpenFileAsync(path);
+        var document = await OpenFileAsync(path, inFront);
         while (document is { Loading: not null, IsGone: false } && Open.Contains(document)) await Task.Delay(LookAgain);
         return document is not null && Open.Contains(document) ? document : null;
     }
