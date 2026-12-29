@@ -7,6 +7,7 @@ namespace Fluxion.Editor.Api;
 public interface IScenePoser
 {
     /// <summary>Lays the pose over the world, which is as the text has it. What is to be put back is kept anew each time.</summary>
+    /// <remarks>The world of a scene that is worked on knows no parts of the game's own code: a pose passes those over (<see cref="Fluxion.Core.Scenes.SceneParts.Has"/>).</remarks>
     /// <param name="isOther">Things may have come, gone or been made anew since the last time: they are found by their UUIDs again. Else those that were there still are.</param>
     void Put(ISceneDocument scene, bool isOther);
 
