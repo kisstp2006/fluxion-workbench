@@ -134,6 +134,25 @@ static partial class GraphTests
         hand.Click(show.At + new Vector2(13, 13));
         Check.Same(trial.Asked[^1], "Fault show");
         hand.Picture("graph-signs");
+        // Whole sentences are read where they stand: as wide as the node, on it where nothing is seen below, and never cut at a side.
+        const string Long = "The sound is not in the project any more. Choose another, or put the file back where it was, so that somebody hears the door.";
+        trial.Graph = trial.Graph with
+        {
+            Nodes = [.. trial.Graph.Nodes.Select(static node => node.Key == "play" ? node with { SmallTitle = "Place in 3D", Signs = [new(GraphSignKind.Warning, Long)], At = new(node.At.X, 620) } : node)],
+        };
+        hand.Frames();
+        var play = hand.Canvas.Laid.Find("play")!;
+        Check.True(play.SmallTitle.Length > 0 && play.TitleWidth > 0, play.SmallTitle);
+        hand.Click(play.At + new Vector2(play.Size.X / 2, 13));
+        hand.Picture("graph-words");
+        var ui = hand.Shell.Ui;
+        Check.True(ui.PlateHeight(Long, 200) > 3 * ui.PlateHeight("Gone", 200) && ui.PlateHeight(Long, 2000) == ui.PlateHeight("Gone", 200), $"{ui.PlateHeight(Long, 200)}");
+        Box Its(float x, float y) => new() { X = x, Y = y, Width = 180, Height = 100 };
+        (Vector2, bool) Stands(float x, float y, float held = 0) => GraphCanvas.PlaceOfWords(Its(x, y), new(200, 90), new(800, 600), held);
+        Check.Same(string.Join(' ', Stands(40, 100), Stands(40, 450), Stands(700, 100), Stands(40, 380, 32), Stands(40, -20)),
+            string.Join(' ', (new Vector2(40, 206), false), (new Vector2(40, 444), true), (new Vector2(600, 206), false), (new Vector2(40, 374), true), (new Vector2(40, 86), false)));
+        Check.Same(GraphCanvas.PlaceOfWords(new() { X = 0, Y = 20, Width = 180, Height = 540 }, new(200, 90), new(800, 600), 0), (new Vector2(0, 510), false), "where neither has room it covers the node's end");
+
         // What nobody knows keeps its sockets, and can be joined and moved as any other.
         hand.To(hand.Title("gone"));
         hand.Picture("graph-unknown");

@@ -223,14 +223,16 @@ public sealed partial class GraphCanvas
     /// <param name="held">How much room the plate of a node takes below it that is held.</param>
     private void DrawWords(PanelUi ui, float held)
     {
-        const float Below = 6, Width = 280;
+        const float LeastWidth = 200, MostWidth = 360;
         // A fault and a note are read while the node is pointed at or picked.
         var about = _pointed is { Node: { } pointed, Part: not GraphPart.Field } ? pointed : _picked.Count == 1 ? _sheet.Find(_picked.First()) : null;
         if (about is not null && (about.Node is { Fault: not null } or { Note: not null } or { IsUnknown: true } || about.Node.Signs.Any(static sign => sign.Words is not null)))
         {
-            var below = Seen(about.At, about.Size);
-            using (ui.At(below.X, below.Y + below.Height + Below + (_live?.Held?.Node == about.Node.Key ? held : 0)))
-            using (ui.Column(Width, 4))
+            var place = Seen(about.At, about.Size);
+            var width = Math.Clamp(place.Width, LeastWidth, MostWidth);
+            var (at, isAbove) = PlaceOfWords(place, new(width, HighOf(ui, about.Node, width)), new(_box.Width, _box.Height), _live?.Held?.Node == about.Node.Key ? held : 0);
+            using (ui.At(at.X, at.Y, above: isAbove))
+            using (ui.Column(width, BetweenPlates))
             {
                 if (about.Node.IsUnknown)
                     using (ui.Plate()) ui.Paragraph(Say("unknown"));
@@ -257,6 +259,35 @@ public sealed partial class GraphCanvas
             _ => null,
         };
         if (help is not null) ui.Tip(Sheet, help);
+    }
+
+    private const int BetweenPlates = 4;
+
+    /// <summary>Where words about a node stand so that all of them can be read: as wide as it is and under it, or on it where there is no room below.</summary>
+    /// <param name="held">What already stands below it.</param>
+    /// <returns>Where they hang from, or what they stand on.</returns>
+    internal static (Vector2 At, bool IsAbove) PlaceOfWords(Box node, Vector2 size, Vector2 room, float held)
+    {
+        const float Beside = 6;
+        var (left, under, over) = (Math.Clamp(node.X, 0, MathF.Max(0, room.X - size.X)), node.Y + node.Height + Beside + held, node.Y - Beside);
+        if (under + size.Y <= room.Y) return (new(left, under), false);
+        return over >= size.Y ? (new(left, over), true) : (new(left, MathF.Max(0, room.Y - size.Y)), false);
+    }
+
+    /// <summary>How high the plates are that say something about a node.</summary>
+    private float HighOf(PanelUi ui, GraphNode node, float width)
+    {
+        const float SignRoom = 24;
+        var high = 0f;
+        void Add(string? words, float beside = 0)
+        {
+            if (words is not null) high += ui.PlateHeight(words, width - beside) + BetweenPlates;
+        }
+        if (node.IsUnknown) Add(Say("unknown"));
+        foreach (var sign in node.Signs) Add(sign.Words, SignRoom);
+        Add(node.Fault);
+        Add(node.Note);
+        return high;
     }
 
     // ---- The search

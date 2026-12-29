@@ -19,6 +19,8 @@ public sealed record GraphModel(IReadOnlyList<GraphNode> Nodes, IReadOnlyList<Gr
 /// <param name="At">Its upper left, in units of the sheet.</param>
 public sealed record GraphNode(string Key, string Title, Vector2 At)
 {
+    /// <summary>What stands small after its title, as the part that a value it sets is of.</summary>
+    public string? SmallTitle { get; init; }
     /// <summary>What it is a kind of, as <c>mixing</c>: the theme has a colour for it, <c>graph.family.mixing</c>.</summary>
     public string Family { get; init; } = GraphLook.OtherFamily;
     public string? Icon { get; init; }
