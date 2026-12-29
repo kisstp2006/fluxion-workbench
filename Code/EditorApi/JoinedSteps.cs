@@ -34,6 +34,13 @@ public interface IJoinsSteps : IDocument
     bool SaveAlone();
 }
 
+/// <summary>A document was saved, and what was changed together with it as far as that could be: these files could not be written, and are not saved yet.</summary>
+/// <param name="faults">Each file with what stood in the way.</param>
+public sealed class OthersNotSavedException(IReadOnlyList<(string Path, Exception Fault)> faults) : IOException(string.Join(Environment.NewLine, faults.Select(static each => $"{each.Path}: {each.Fault.Message}")))
+{
+    public IReadOnlyList<(string Path, Exception Fault)> Faults { get; } = faults;
+}
+
 /// <summary>Has steps of several documents be one: whoever takes it back in one of them, or does it again, does so in all, and who saves one saves what was changed together with it.
 /// <code>
 /// using (var edit = scene.Edit("Rename the lamp")) { edit.Set(lamp, "name", "\"Lantern\""); edit.Commit(); }
@@ -171,14 +178,26 @@ public static class JoinedSteps
     }
 
     /// <summary>Saves a document with all that was changed together with it: what was taken out of one file and written into another is to be on the disk in both.</summary>
-    /// <remarks>Where the person is asked first of the document itself, the others wait as well.</remarks>
+    /// <remarks>Where the person is asked first of the document itself, or it cannot be written, the others wait as well.</remarks>
     /// <param name="saveAlone">Saves the document itself where that is to be done otherwise than by its <see cref="IJoinsSteps.SaveAlone"/>.</param>
+    /// <exception cref="OthersNotSavedException">Some of the others could not be written.</exception>
     public static void Save(IJoinsSteps document, Func<bool>? saveAlone = null)
     {
         ArgumentNullException.ThrowIfNull(document);
         var others = ChangedWith(document);
-        if (!(saveAlone ?? document.SaveAlone)()) return;
-        foreach (var other in others) other.SaveAlone();
+        if ((saveAlone ?? document.SaveAlone)()) SaveEach(others);
+    }
+
+    /// <summary>Saves each of them, also after one that cannot be written.</summary>
+    /// <exception cref="OthersNotSavedException">Some could not be written.</exception>
+    public static void SaveEach(IEnumerable<IJoinsSteps> documents)
+    {
+        ArgumentNullException.ThrowIfNull(documents);
+        var faults = new List<(string Path, Exception Fault)>();
+        foreach (var document in documents)
+            try { document.SaveAlone(); }
+            catch (Exception fault) { faults.Add((document.Path, fault)); }
+        if (faults.Count > 0) throw new OthersNotSavedException(faults);
     }
 
     /// <summary>What was changed together with a document since that was saved, and what was with those, as far as it is not saved.</summary>

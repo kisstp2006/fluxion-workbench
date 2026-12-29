@@ -185,6 +185,7 @@
   "shell.code.paste": "Beillesztés",
   "shell.code.remark": "Megjegyzéssé tétel vagy visszavonása",
   "shell.changed-outside.not-read": "Nem olvasható úgy, ahogy a másik program hagyta: {name}. {why}",
+  "shell.changed-outside.not-saved": "{name} nem lett elmentve: {why}",
   "shell.joined.undo-first": "Ez a lépés itt is megtörtént: {document}. Előbb ott vond vissza ezt: „{step}”.",
   "shell.joined.redo-first": "Ez a lépés itt is megtörtént: {document}. Előbb ott ismételd meg ezt: „{step}”.",
   "shell.joined.gone": "Ez a lépés itt is megtörtént: {document}, de ott azóta más történt. Már nem ismételhető meg.",

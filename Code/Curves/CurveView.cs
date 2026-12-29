@@ -113,8 +113,8 @@ public sealed partial class CurveView(Shell shell, ICurveHost host, AxisSight ti
         if (_curves.AsSpan().SequenceEqual(now as ValueCurve[] ?? [.. now])) return;
         var picks = _picksAfter ?? PickedAfter([]);
         (_curves, _picksAfter, _isOld, _pointed) = ([.. now], null, true, default);
-        // What is in the hand was measured on the curves as they were.
-        if (_hand is Hand.Keys or Hand.Handle) PutBack();
+        // What is in the hand, or about to be, was measured on the curves as they were.
+        if (IsPressed && _hand is Hand.None or Hand.Keys or Hand.Handle) PutBack();
         _shown = _curves;
         var picked = PicksAt(picks);
         if (_picked.IsAs(picked)) return;
@@ -153,6 +153,7 @@ public sealed partial class CurveView(Shell shell, ICurveHost host, AxisSight ti
 
     public void Dispose()
     {
+        GiveUp();
         _lines.Dispose();
         _marks.Dispose();
     }

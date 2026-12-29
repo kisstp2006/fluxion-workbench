@@ -18,6 +18,7 @@ public sealed record TextHome(string OwnFolder)
         KeptStep = shell.Words["fluxion.shell.kept.step"];
         Refused = fault => shell.Notify(fault.In(shell.Words), Workbench.NoticeKind.Warning);
         CannotRead = (name, why) => shell.Notify(shell.Words.Say("fluxion.shell.changed-outside.not-read", ("name", name), ("why", why)), Workbench.NoticeKind.Fault);
+        CannotSave = (name, why) => shell.Notify(shell.Words.Say("fluxion.shell.changed-outside.not-saved", ("name", name), ("why", why)), Workbench.NoticeKind.Fault);
     }
 
     /// <summary>All of its files are saved through these.</summary>
@@ -33,6 +34,8 @@ public sealed record TextHome(string OwnFolder)
     public string KeptStep { get; init; } = "Unsaved changes";
     /// <summary>Says that what another program wrote cannot be read, and why, by the name of its document.</summary>
     public Action<string, string> CannotRead { get; init; } = static (_, _) => { };
+    /// <summary>Says that what was to be written over another program's change could not be, and why, by the name of the file.</summary>
+    public Action<string, string> CannotSave { get; init; } = static (_, _) => { };
     /// <summary>Says why a step that was done in several documents at once cannot be taken back, or done again, from one of them.</summary>
     public Action<JoinedFault> Refused { get; init; } = static _ => { };
     /// <summary>What was not saved is kept so long after the last change.</summary>
@@ -359,7 +362,7 @@ public abstract class TextDocument<TText> : IJoinsSteps, IGoesBack, IDisposable 
             switch (answer)
             {
                 case OtherChange.TakeTheirs: TakeTheirs(); break;
-                case OtherChange.SaveOver: JoinedSteps.Save(this, () => Save(isSaveOver: true)); break;
+                case OtherChange.SaveOver: SaveOver(); break;
                 case OtherChange.KeepMine:
                     foreach (var (part, known) in _parts.ToArray()) _parts[part] = known with { IsUndecided = false };
                     break;
@@ -367,6 +370,16 @@ public abstract class TextDocument<TText> : IJoinsSteps, IGoesBack, IDisposable 
         }
         catch (Exception fault) when (IsBroken(fault) || fault is IOException or UnauthorizedAccessException) { Home.CannotRead(Title, fault.Message); }
         finally { _isAsking = false; }
+    }
+
+    private void SaveOver()
+    {
+        try { JoinedSteps.Save(this, () => Save(isSaveOver: true)); }
+        catch (OthersNotSavedException others)
+        {
+            foreach (var (path, fault) in others.Faults) Home.CannotSave(System.IO.Path.GetFileName(path), fault.Message);
+        }
+        catch (Exception fault) when (fault is IOException or UnauthorizedAccessException) { Home.CannotSave(Title, fault.Message); }
     }
 
     /// <summary>All of it is as the disk has it, as if it were opened anew.</summary>

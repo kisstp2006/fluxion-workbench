@@ -183,6 +183,7 @@
   "shell.code.paste": "Paste",
   "shell.code.remark": "Make it a remark, or no longer",
   "shell.changed-outside.not-read": "{name} cannot be read as another program left it: {why}",
+  "shell.changed-outside.not-saved": "{name} was not saved: {why}",
   "shell.joined.undo-first": "This step was done in {document} as well. Take back “{step}” there first.",
   "shell.joined.redo-first": "This step was done in {document} as well. Do “{step}” there again first.",
   "shell.joined.gone": "This step was done in {document} as well, which has gone on since. It cannot be done again.",
