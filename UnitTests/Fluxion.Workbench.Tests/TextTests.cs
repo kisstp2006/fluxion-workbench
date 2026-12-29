@@ -88,6 +88,7 @@ static class TextTests
         Check.Same(FreeNames.NextFile(At("Star 5.png")), At("Star 7.png"));
         Check.Same(FreeNames.NextFile(At("Star 5.png"), path => path == At("Star 7.png")), At("Star 8.png"));
         Check.Same(FreeNames.NextFile(At("Moon.png")), At("Moon.png"));
+        Check.True(AlikeNames.Of("Lamp", "lamp") == 1 && AlikeNames.Of("Lamp", "Lamps") > AlikeNames.Of("Lamp", "Ramps") && AlikeNames.Of("Lamp", "Door") == 0 && AlikeNames.Of("", "") == 0);
     }
 
     private static void Steps(string folder)
