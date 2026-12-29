@@ -98,6 +98,21 @@ public sealed record PartLook(string Part, string Title, string Icon, int Order,
     public string? Joined { get; init; }
     /// <summary>The field its icon goes by, and the icons of the values that have their own.</summary>
     public (string Field, IReadOnlyDictionary<string, string> Icons)? IconBy { get; init; }
+
+    /// <summary>Makes one field of numbers that the code keeps apart and that belong together to a person, as a place of its x and y: those that stand in <see cref="Common"/> with a comma between them.</summary>
+    public void Join(List<FieldDescription> fields)
+    {
+        foreach (var keys in (Common ?? []).Where(static wanted => wanted.Contains(',')).Select(static wanted => wanted.Split(',')))
+        {
+            var parts = keys.Select(key => fields.Find(field => field.Key == key && field.Shape is FieldShape.Number or FieldShape.Whole)).OfType<FieldDescription>().ToArray();
+            if (parts.Length != keys.Length) continue;
+            var hints = parts[0].Hints.ToDictionary();
+            if (parts[0].Shape == FieldShape.Whole) hints.TryAdd("range.step", "1");
+            var standard = "{ " + string.Join(", ", parts.Select(part => $"\"{part.Key}\": {part.Default ?? "0"}")) + " }";
+            fields[fields.IndexOf(parts[0])] = parts[0] with { Key = string.Join(", ", keys), Shape = FieldShape.Vector, Of = null, Default = standard, Hints = hints };
+            fields.RemoveAll(parts.Contains);
+        }
+    }
 }
 
 /// <summary>On any class of the plugin, or on a card: the icon of the things in a group, whatever they are else, as of the player.</summary>
@@ -247,6 +262,15 @@ public sealed class PartLooks
             Section = SectionOf(row),
         };
     }
+
+    /// <summary>A part with its fields as a person sees them, by <see cref="PartLook.Join"/>.</summary>
+    public PartDescription AsSeen(PartDescription part) => _seen.GetValue(part, part =>
+    {
+        List<FieldDescription> fields = [.. part.Fields];
+        Of(part.Name, part.IsScript).Join(fields);
+        return fields.Count == part.Fields.Count ? part : part with { Fields = fields };
+    });
+    private readonly ConditionalWeakTable<PartDescription, PartDescription> _seen = [];
 
     private (string, int)? SectionOf(PluginRow? row) =>
         row?.Text("section") is { } id && _editor.FindRow(CommandTable.Whole(row, id)) is { } section ? (section.Title(_words), section.Order) : null;
