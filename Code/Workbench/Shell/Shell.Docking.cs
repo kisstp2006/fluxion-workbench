@@ -71,6 +71,16 @@ public sealed partial class Shell
         return made;
     }
 
+    /// <summary>Goes to a panel that is open: it comes forward in its stack, and the keys are its from now on.</summary>
+    public void GoTo(DockTab tab)
+    {
+        ArgumentNullException.ThrowIfNull(tab);
+        Layout.Activate(tab);
+        MakeSeen(tab);
+        _focused = PanelOf(tab).Panel ?? _focused;
+        Redraw();
+    }
+
     public void CloseTab(DockTab tab)
     {
         if (_focused?.Tab == tab) EndTyping();
