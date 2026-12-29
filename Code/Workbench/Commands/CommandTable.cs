@@ -147,11 +147,13 @@ public sealed class CommandTable
         if (!_isOld) return _all;
         _isOld = false;
         var words = _words();
-        var states = new Dictionary<string, PluginRow>();
+        var (rows, states) = (new Dictionary<string, PluginRow>(), new Dictionary<string, PluginRow>());
+        foreach (var row in _editor.Rows<CommandAttribute>()) rows[row.Id] = row;
         foreach (var row in _editor.Rows<CommandStateAttribute>())
-            if (row.Text("command") is { } command) states.TryAdd(Whole(row, command), row);
+            // One of the plugin's own may have several parts, as "running.remove".
+            if (row.Text("command") is { } command) states.TryAdd(row.PluginId + "." + command is var own && rows.ContainsKey(own) ? own : Whole(row, command), row);
         var all = new Dictionary<string, Command>();
-        foreach (var row in _editor.Rows<CommandAttribute>()) all[row.Id] = Of(row, states.GetValueOrDefault(row.Id), words);
+        foreach (var row in rows.Values) all[row.Id] = Of(row, states.GetValueOrDefault(row.Id), words);
         foreach (var command in Following?.Invoke() ?? []) all[command.Id] = command;
         foreach (var command in _added.Values) all[command.Id] = command;
         _all = all;
