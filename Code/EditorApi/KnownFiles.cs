@@ -59,6 +59,10 @@ public abstract class KnownFiles<TKnown> : IDisposable where TKnown : class
     /// cannot be read.</summary>
     protected abstract Func<TKnown?>? Reading(string path, TKnown? before);
 
+    /// <summary>Whether the engine is needed to read one, as for what a file takes in from the engine's own. All are read again then when that is ready, and else only those
+    /// that it has another text of.</summary>
+    protected virtual bool IsReadWithEngine => true;
+
     /// <summary>What was read, and what is kept of what was known until now.</summary>
     protected virtual TKnown Joined(TKnown read, TKnown? before) => read;
 
@@ -85,8 +89,10 @@ public abstract class KnownFiles<TKnown> : IDisposable where TKnown : class
             _again.Add(path);
             return;
         }
-        var reading = Reading(path, _known[path]);
-        var read = reading is null ? null : await Task.Run(reading);
+        var known = _known[path];
+        var reading = Reading(path, known);
+        // One that was read before is another now, and somebody looks at it: it goes before those that nobody asked for yet.
+        var read = reading is null ? null : await Task.Factory.StartNew(reading, CancellationToken.None, TaskCreationOptions.DenyChildAttach, known is null ? FirstLooks.Taker : TaskScheduler.Default);
         Shell.Post(() =>
         {
             _reading.Remove(path);
@@ -144,7 +150,7 @@ public abstract class KnownFiles<TKnown> : IDisposable where TKnown : class
         _followed = application;
         application.Resources.Reloaded += FollowReloaded;
         application.Files.Laid += FollowLaid;
-        ReadAgain((IReadOnlySet<string>?)null);
+        ReadAgain(IsReadWithEngine ? null : SetOf(_known.Keys.Where(path => application.Files.IsLaid(GameFiles.ProjectScheme + path))));
     }
 
     private void LeaveEngine()
@@ -170,6 +176,15 @@ public abstract class KnownFiles<TKnown> : IDisposable where TKnown : class
         _engine.Leaving -= LeaveEngine;
         LeaveEngine();
     }
+}
+
+/// <summary>A project may have hundreds of files, each of many megabytes: as it opens those of all kinds together are looked through a few at a time, so that what is waited
+/// for meanwhile finds threads that are free.</summary>
+internal static class FirstLooks
+{
+    private const int CoresForEach = 4;
+
+    public static TaskScheduler Taker { get; } = new ConcurrentExclusiveSchedulerPair(TaskScheduler.Default, Math.Max(Environment.ProcessorCount / CoresForEach, 1)).ConcurrentScheduler;
 }
 
 /// <summary>Tells what is wrong in all of the project's files of a kind among the problems, that of a file at once and as it is now, saved or not. A plugin derives
