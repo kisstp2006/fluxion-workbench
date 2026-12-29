@@ -3,5 +3,6 @@
   <Project Path="Code/Curves/Fluxion.Workbench.Curves.csproj" />
   <Project Path="Code/Graphs/Fluxion.Workbench.Graphs.csproj" />
   <Project Path="Code/EditorApi/Fluxion.Editor.Api.csproj" />
+  <Project Path="Code/GraphPages/Fluxion.Editor.GraphPages.csproj" />
   <Project Path="UnitTests/Fluxion.Workbench.Tests/Fluxion.Workbench.Tests.csproj" />
 </Solution>

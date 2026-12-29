@@ -7,6 +7,7 @@
     <ProjectReference Include="../../Code/EditorApi/Fluxion.Editor.Api.csproj" />
     <ProjectReference Include="../../Code/Curves/Fluxion.Workbench.Curves.csproj" />
     <ProjectReference Include="../../Code/Graphs/Fluxion.Workbench.Graphs.csproj" />
+    <ProjectReference Include="../../Code/GraphPages/Fluxion.Editor.GraphPages.csproj" />
     <AssemblyMetadata Include="RepositoryRoot" Value="$(MSBuildThisFileDirectory)../../" />
   </ItemGroup>
 </Project>
