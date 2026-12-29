@@ -233,6 +233,9 @@ public sealed partial class Shell : IDisposable
     public string Counted(long count) => _ui.Counted(count);
     public float Scale => _options.Scale > 0 ? _options.Scale * (float)Looks.Theme.Choices.Scale : _screenScale * (float)Looks.Theme.Choices.Scale;
 
+    /// <summary>Whether it is a window on the screen. One that only pictures are saved of has nobody before it, and nothing is to be heard from it.</summary>
+    public bool HasWindow => _window is not null;
+
     /// <summary>Whether another frame would show the same: nothing happened since the last one and nothing moves. A program that
     /// has no window asks it before it saves a picture.</summary>
     public bool IsStill => !_needsFrame && !_thread.HasWork && WakeAt > Now;
