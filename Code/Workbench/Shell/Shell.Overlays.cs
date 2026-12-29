@@ -168,9 +168,7 @@ public sealed partial class Shell
         {
             if (PanelAtFront?.Tab is not { } tab) return;
             var tabs = tab.Stack.Tabs;
-            var next = tabs[(tabs.ToList().IndexOf(tab) + by + tabs.Count) % tabs.Count];
-            Layout.Activate(next);
-            _focused = PanelOf(next).Panel;
+            GoTo(tabs[(tabs.ToList().IndexOf(tab) + by + tabs.Count) % tabs.Count]);
         }
 
         void Add(string id, string? keys, Action run, string? icon = null, Func<CommandState>? state = null) =>

@@ -140,6 +140,9 @@ static class ShellFaultTests
         shell.Open(Side, goesThere: false);
         Frames(shell);
         Check.True(shell.Layout.Find(Side) is { IsActive: true } && shell.PanelAtFront == main, "it is seen, and the keys stay where they were");
+        shell.GoTo(shell.Layout.Find(Side)!);
+        Frames(shell);
+        Check.True(shell.PanelAtFront is SidePanel, "whoever goes to it has the keys there, though it was seen already");
 
         Begin();
         var tab = shell.Ui.BoxOf("tab." + Side)!.Value;
