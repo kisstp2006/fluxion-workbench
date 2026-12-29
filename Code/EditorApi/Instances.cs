@@ -89,6 +89,8 @@ public static class AnyThing
 
         /// <summary>Whether a thing is on by itself, whatever it hangs from is.</summary>
         public bool IsOn(Guid thing) => (owner.Json(thing, Enabled) ?? owner.Below(thing, Enabled)) != Off;
+        /// <summary>Whether it is seen to be on: a pose may have it otherwise than what is said of it.</summary>
+        public bool IsSeenOn(Guid thing) => owner.SeenOf(thing, Enabled, owner.Json(thing, Enabled) ?? owner.Below(thing, Enabled)) != Off;
     }
 
     extension(ISceneDocument scene)
