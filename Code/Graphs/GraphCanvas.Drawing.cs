@@ -181,7 +181,7 @@ public sealed partial class GraphCanvas
 
     private void DrawHeader(OwnPass pass, NodeBox box, Box header)
     {
-        const float IconAt = 16, TitleAt = 30, MarkStep = 20, MarkAt = 14, NoteSize = 14, SignRound = 3;
+        const float IconAt = 16, TitleAt = 30, MarkStep = 20, MarkAt = 14, NoteSize = 14, SignRound = 3, SmallInk = 0.72f;
         var (node, zoom, middle) = (box.Node, Sight.Zoom, header.Y + header.Height / 2);
         for (var index = 0; index < box.Signs.Length; index++)
         {
@@ -192,7 +192,11 @@ public sealed partial class GraphCanvas
         var signs = box.Signs.Length * GraphLook.SignStep;
         if (node.Icon is { } icon) pass.Icon(icon, new(header.X + (signs + IconAt) * zoom, middle), _look.OnHeader, GraphLook.IconSize * zoom);
         if (_editing?.IsTitleOf(node.Key) != true)
-            pass.Say(box.Title, header.X + (signs + (node.Icon is null ? GraphLook.WordsInset : TitleAt)) * zoom, middle, _look.OnHeader, GraphLook.TextSize * zoom, strong: true);
+        {
+            var title = header.X + (signs + (node.Icon is null ? GraphLook.WordsInset : TitleAt)) * zoom;
+            pass.Say(box.Title, title, middle, _look.OnHeader, GraphLook.TextSize * zoom, strong: true);
+            if (box.SmallTitle.Length > 0) pass.Say(box.SmallTitle, title + (box.TitleWidth + GraphLook.BeforeSmall) * zoom, middle, _look.OnHeader.WithAlpha(SmallInk), GraphLook.SmallTextSize * zoom);
+        }
         var mark = header.X + header.Width - MarkAt * zoom;
         void Mark(bool isThere, string sign, Color color)
         {

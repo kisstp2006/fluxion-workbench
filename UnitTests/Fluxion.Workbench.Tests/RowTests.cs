@@ -33,6 +33,11 @@ public sealed class ToyBox
 
     [CommandState("play")]
     public CommandState CanPlay() => _isWound ? CommandState.CanRun : CommandState.CannotRun;
+
+    [Command("tune.stop", Title = "Stop the tune", Unlisted = true)]
+    public void Stop() { }
+    [CommandState("tune.stop")]
+    public CommandState CanStop() => CommandState.CannotRun | CommandState.Hidden;
 }
 
 [FieldView("number", Shape = FieldShape.Number)]
@@ -70,6 +75,7 @@ static class RowTests
         var wind = commands.Find("toy.wind")!;
         Check.True(wind is { Title: "Wind up", In: "toys" } && wind.Keys.Single() == Chord.Parse("Ctrl+U") && commands.Find("toy.play")!.Unlisted);
         Check.True(!commands.Run("toy.play"), "it is not wound up yet");
+        Check.Same(commands.StateOf(commands.Find("toy.tune.stop")!), CommandState.CannotRun | CommandState.Hidden, "one whose id has several parts");
         Check.True(commands.Run("toy.wind") && commands.Run("toy.play"));
         var bar = Menus.Of(Menus.Bar, host.Context, commands, host.Words).Single();
         Check.Same(string.Join(' ', bar.Entries.Select(entry => entry.Title)), "Wind up More");

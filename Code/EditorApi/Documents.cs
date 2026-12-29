@@ -116,6 +116,8 @@ public interface IDocuments
     Task<IDocument?> OpenFileAsync(string path, bool inFront) => OpenFileAsync(path);
     /// <summary>Whether a plugin opens files like this one here, by its name alone.</summary>
     bool Opens(string path) => false;
+    /// <summary>Whether <see cref="ShowAsync"/> shows the places of this file.</summary>
+    bool ShowsPlacesIn(string path) => false;
     /// <summary>Opens a file here and shows a place in it, where its kind can (<see cref="IDocumentKind.ShowsPlacesIn"/>).</summary>
     /// <returns>False where nothing here does, or the file could not be opened.</returns>
     Task<bool> ShowAsync(TextPlace place) => Task.FromResult(false);

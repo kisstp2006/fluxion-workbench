@@ -571,9 +571,11 @@ public sealed unsafe partial class PanelUi : IDisposable
 
     /// <summary>Things at a place of the open part, over what is in it and without a ground; they stand about it when they are
     /// centred.</summary>
-    public Part At(float x, float y, bool centred = false)
+    /// <param name="above">They stand on the place instead of hanging from it.</param>
+    public Part At(float x, float y, bool centred = false, bool above = false)
     {
-        var place = new Floating { Attach = Attach.Parent, Offset = new Vector2(x, y), Anchor = centred ? new Anchor { ElementX = AlignX.CenterX, ElementY = AlignY.CenterY } : default, Clip = FloatClip.LikeChildren };
+        var anchor = centred ? new Anchor { ElementX = AlignX.CenterX, ElementY = AlignY.CenterY } : above ? new Anchor { ElementY = AlignY.Bottom } : default;
+        var place = new Floating { Attach = Attach.Parent, Offset = new Vector2(x, y), Anchor = anchor, Clip = FloatClip.LikeChildren };
         return Opened(new Declaration { Floating = &place, Gap = 4, AlignY = AlignY.CenterY, Passthrough = true });
     }
 
@@ -611,7 +613,27 @@ public sealed unsafe partial class PanelUi : IDisposable
     /// <summary>A plate among others, as in <see cref="PlatesAtFoot"/>: a <see cref="Paragraph"/> on it goes on in new lines where it does not fit.</summary>
     public Part Plate() => Opened(PlateLook);
 
-    private Declaration PlateLook => new() { Padding = Padding.Xy(9, 4), Gap = 8, AlignY = AlignY.CenterY, CornerRadius = Corners.All(Shades.SmallRound), BackgroundColor = Of(Shades.Plate) };
+    private const int PlateSide = 9, PlateTop = 4;
+    private Declaration PlateLook => new() { Padding = Padding.Xy(PlateSide, PlateTop), Gap = 8, AlignY = AlignY.CenterY, CornerRadius = Corners.All(Shades.SmallRound), BackgroundColor = Of(Shades.Plate) };
+
+    /// <summary>How high a plate with one <see cref="Paragraph"/> becomes, for who has to know it before the plate is laid out.</summary>
+    public float PlateHeight(string words, float width)
+    {
+        if (Faces.Length == 0) return 0;
+        var (font, room, space, lines) = (Faces[PlainFont], width - 2 * PlateSide, WidthOf(" "), 0);
+        foreach (var paragraph in words.Split('\n'))
+        {
+            var filled = 0f;
+            lines++;
+            foreach (var word in paragraph.Split(' '))
+            {
+                var its = WidthOf(word);
+                if (filled > 0 && filled + space + its > room) (filled, lines) = (0, lines + 1);
+                filled += (filled > 0 ? space : 0) + its;
+            }
+        }
+        return lines * font.LineHeight(font.ScaleFor(Shades.TextSize)) + 2 * PlateTop;
+    }
 
     /// <summary>A pile of plates that stands on the foot of the open part, as over a picture.</summary>
     /// <param name="width">So wide its plates may become.</param>

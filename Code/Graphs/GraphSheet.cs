@@ -19,6 +19,10 @@ internal sealed class NodeBox
     /// <summary>The node, which is another object once it was moved.</summary>
     public required GraphNode Node { get; set; }
     public required string Title { get; init; }
+    /// <summary>What stands small after its title, cut to its room; "" where nothing does.</summary>
+    public string SmallTitle { get; init; } = "";
+    /// <summary>How wide its title is on the sheet.</summary>
+    public float TitleWidth { get; init; }
     public required NodeRow[] Rows { get; init; }
     public required Vector2 Size { get; init; }
     /// <summary>The signs that stand before its title; a stop is on its edge.</summary>
@@ -226,7 +230,7 @@ internal sealed class GraphSheet
 
     private NodeBox Measured(GraphNode node, bool isOpen, int seen, PanelUi ui)
     {
-        const float BesideTitle = 34, MarkRoom = 20, BesideField = 8;
+        const float BesideTitle = 34, MarkRoom = 20, BesideField = 8, BeforeSmall = GraphLook.BeforeSmall, LeastSmall = 24;
         if (node.IsBend)
         {
             NodeRow[] ends = [new(RowKind.Output, 0, "", [], 0, true), new(RowKind.Input, 0, "", [], 0, true)];
@@ -236,7 +240,8 @@ internal sealed class GraphSheet
         var marks = (node.IsWatched ? 1 : 0) + (node.Note is null ? 0 : 1) + (node.Fault is null ? 0 : 1);
         GraphSign[] signs = [.. node.Signs.Where(static sign => sign.Kind != GraphSignKind.Stop)];
         var beside = BesideTitle + (marks + signs.Length) * MarkRoom;
-        var width = ui.WidthOf(node.Title, strong: true) + beside;
+        var small = node.SmallTitle is { Length: > 0 } words ? BeforeSmall + ui.WidthOf(words) * GraphLook.SmallTextSize / GraphLook.TextSize : 0;
+        var width = ui.WidthOf(node.Title, strong: true) + small + beside;
         for (var index = 0; index < node.Inputs.Count; index++)
             if (node.Inputs[index].IsFlow) AddInput(index);
         for (var index = 0; index < node.Outputs.Count; index++)
@@ -256,9 +261,13 @@ internal sealed class GraphSheet
             rows[row] = rows[row] with { Title = Cut(rows[row].Title, room, ui) };
         }
         var top = GraphLook.Header + (node.HasPicture ? GraphLook.PictureInset * 2 + GraphLook.PictureHeight : GraphLook.Foot / 2);
+        var title = Cut(node.Title, width - beside, ui, strong: true);
+        var titleWidth = ui.WidthOf(title, strong: true);
+        // The title itself goes first: what is small has the room that is left.
+        var left = (width - beside - titleWidth - BeforeSmall) * GraphLook.TextSize / GraphLook.SmallTextSize;
         return new()
         {
-            Node = node, Title = Cut(node.Title, width - beside, ui, strong: true), Rows = [.. rows],
+            Node = node, Title = title, TitleWidth = titleWidth, SmallTitle = small > 0 && left >= LeastSmall ? Cut(node.SmallTitle!, left, ui) : "", Rows = [.. rows],
             Size = new(width, top + rows.Count * GraphLook.Row + GraphLook.Foot), RowsTop = top, Seen = seen, IsOpen = isOpen,
             Signs = signs, Stop = node.Signs.FirstOrDefault(static sign => sign.Kind == GraphSignKind.Stop), IsWrong = node.Fault is not null || Array.Exists(signs, static sign => sign.Kind == GraphSignKind.Fault),
         };
@@ -290,7 +299,9 @@ internal sealed class GraphSheet
                 var said = SaidOf(number.Value, number.Look, MostWords - BesideWords, ui);
                 return ([said], MathF.Max(LeastNumber, ui.WidthOf(said) + BesideWords));
             case GraphNumbers numbers:
-                string[] parts = [.. numbers.Values.Take(MostFieldParts).Select(value => SaidOf(value, numbers.Look with { Unit = null }, LeastPart - 6, ui))];
+                // Only a unit that is a mere sign has room in fields so narrow.
+                var look = numbers.Look.Unit is "°" or "%" ? numbers.Look : numbers.Look with { Unit = null };
+                string[] parts = [.. numbers.Values.Take(MostFieldParts).Select(value => SaidOf(value, look, LeastPart - 6, ui))];
                 return (parts, parts.Length * LeastPart + (parts.Length - 1) * BetweenParts);
             case GraphColor: return ([""], LeastNumber);
             case GraphTick: return ([""], Tick);

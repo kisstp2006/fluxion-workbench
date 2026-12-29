@@ -13,7 +13,7 @@ internal sealed class GraphLook(Theme theme)
 
     // The sizes of a node, in units of the sheet.
     public const float Cell = 12, GridStep = 24, StrongStep = 5, Header = 26, Row = 23, Round = 6, LeastWidth = 180, MostWidth = 264;
-    public const float PictureHeight = 92, PictureInset = 6, Foot = 4, WordsInset = 11, FieldInset = 7, FieldHeight = 18, FieldRound = 4, TextSize = 12, IconSize = 16;
+    public const float PictureHeight = 92, PictureInset = 6, Foot = 4, WordsInset = 11, FieldInset = 7, FieldHeight = 18, FieldRound = 4, TextSize = 12, SmallTextSize = 10, BeforeSmall = 7, IconSize = 16;
     public const float Socket = 12, SocketReach = 11, Bend = 12;
     /// <summary>A stop on the left end of a title, how far from its middle it is taken, and how wide each sign before the title is.</summary>
     public const float StopSize = 14, StopReach = 9, SignStep = 20, SignInset = 3;
