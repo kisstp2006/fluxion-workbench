@@ -321,6 +321,9 @@ public interface ISceneDocument : IDocument, IThingOwner
     bool IsPosed => false;
     /// <summary>Has the world be as the text says while something is read out of it that is to be written into a text.</summary>
     T AtRest<T>(Func<T> read) => read();
+    /// <summary>Has the world be as it was seen last while something is read out of it, though a pose is another by now: for what a field was before the change that is just being made, which else
+    /// would have the pose be laid anew for each of a thousand things.</summary>
+    T AsLastSeen<T>(Func<T> read) => read();
 
     /// <summary>Has what is changed in it from now on be given to somebody else, until what is given here is let go of. One can do so at a time.</summary>
     /// <returns>Null where another one is given it, while the scene is still being opened, and in the midst of a change.</returns>
