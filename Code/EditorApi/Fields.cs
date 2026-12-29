@@ -247,6 +247,8 @@ public abstract class InspectorPage : IDisposable
     /// <summary>Whether there is something to show now; else the next page is asked, and then the picked things are shown.</summary>
     public abstract bool Fits();
     public abstract void Draw(PanelUi ui);
+    /// <summary>What it shows of a file that is picked says more than the small picture of it, which is left out then.</summary>
+    public virtual bool IsThePicture => false;
     public virtual void Dispose() { }
 }
 
