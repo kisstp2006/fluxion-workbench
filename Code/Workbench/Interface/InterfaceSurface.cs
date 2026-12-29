@@ -87,8 +87,8 @@ internal sealed unsafe class InterfaceSurface : IDisposable
     }
 
     /// <summary>Has what panels draw by themselves drawn, where the window was laid out last.</summary>
-    /// <param name="only">Those of these tabs alone; the others stay as they were.</param>
-    public void Fill(IReadOnlySet<DockTab>? only = null)
+    /// <param name="only">Those that this fits alone; the others stay as they were.</param>
+    public void Fill(Func<IOwnDrawing, DockTab?, bool>? only = null)
     {
         var commands = new ReadOnlySpan<UiCommand>(_laid, _laidCount);
         if (Panel.OwnDrawings.Count > 0) commands = Panel.OwnPass.Filled(commands, Panel, only);

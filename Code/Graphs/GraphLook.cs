@@ -15,6 +15,8 @@ internal sealed class GraphLook(Theme theme)
     public const float Cell = 12, GridStep = 24, StrongStep = 5, Header = 26, Row = 23, Round = 6, LeastWidth = 180, MostWidth = 264;
     public const float PictureHeight = 92, PictureInset = 6, Foot = 4, WordsInset = 11, FieldInset = 7, FieldHeight = 18, FieldRound = 4, TextSize = 12, IconSize = 16;
     public const float Socket = 12, SocketReach = 11, Bend = 12;
+    /// <summary>A stop on the left end of a title, how far from its middle it is taken, and how wide each sign before the title is.</summary>
+    public const float StopSize = 14, StopReach = 9, SignStep = 20, SignInset = 3;
 
     private readonly Dictionary<string, Color> _colors = [];
     private readonly Dictionary<string, Corners> _shapes = [];
@@ -28,6 +30,7 @@ internal sealed class GraphLook(Theme theme)
     public Color OnHeader { get; } = theme["graph.header.text"];
     public Color Pill { get; } = theme["graph.pill"];
     public Color Group { get; } = theme["graph.group"];
+    public Color Stop { get; } = theme["graph.stop"];
 
     public Color OfFamily(string family) => Named(Families, family);
     public Color OfType(string type) => Named(Types, type);

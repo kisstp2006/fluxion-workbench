@@ -341,6 +341,7 @@ public sealed partial class Shell : IDisposable
         {
             var first = _drawsOwn.Count > 0 ? 0 : double.PositiveInfinity;
             foreach (var at in _pictures.Values) first = Math.Min(first, at);
+            foreach (var at in _drawingsAt.Values) first = Math.Min(first, at);
             return first;
         }
     }
@@ -353,6 +354,16 @@ public sealed partial class Shell : IDisposable
     private readonly HashSet<DockTab> _drawsOwn = [];
 
     internal void DrawOwnAgain(Panel panel) => _drawsOwn.Add(panel.Tab);
+
+    /// <summary>Single own drawings that are to be drawn anew, and when.</summary>
+    private readonly Dictionary<IOwnDrawing, double> _drawingsAt = [];
+
+    /// <summary>Has one thing that a panel draws by itself (<see cref="PanelUi.Own"/>) drawn anew after so many seconds, and all else in the window left as it was, what the same panel draws beside it too:
+    /// for what lies over a large drawing and changes often. It is for once, and nothing is done for one that is not in sight. To be called on the window's thread.</summary>
+    public void DrawAgain(IOwnDrawing drawing, double seconds = 0)
+    {
+        if (_ui.OwnDrawings.Exists(each => each.Drawing == drawing)) _drawingsAt[drawing] = Math.Min(_drawingsAt.GetValueOrDefault(drawing, double.PositiveInfinity), Now + seconds);
+    }
 
     private void DrawWanted()
     {
@@ -377,9 +388,11 @@ public sealed partial class Shell : IDisposable
                     return true;
                 });
             }
+            var drawn = _drawingsAt.Where(each => each.Value <= now).Select(static each => each.Key).ToHashSet();
             // The words of all those times are let go of when the window is laid out.
-            if (_needsFrame || _drawsOwn.Count > 0 && _ui.HasManyWords) return false;
-            if (_drawsOwn.Count > 0) _surface.Fill(_drawsOwn);
+            if (_needsFrame || _drawsOwn.Count + drawn.Count > 0 && _ui.HasManyWords) return false;
+            foreach (var drawing in drawn) _drawingsAt.Remove(drawing);
+            if (_drawsOwn.Count + drawn.Count > 0) _surface.Fill((drawing, tab) => drawn.Contains(drawing) || tab is not null && _drawsOwn.Contains(tab));
             _drawsOwn.Clear();
             if (_needsFrame) return false;
             Show();

@@ -19,20 +19,21 @@ public sealed class FieldWords(PartLooks looks, ICode? code = null, IAssets? ass
 
     /// <summary>What a path of a thing leads to: the name of the part, and the field; null for the part itself, and where the code does not have it.</summary>
     /// <param name="path">With the scripts by their types (<see cref="PartOf.ByType"/>).</param>
-    public (string Part, FieldDescription? Field) At(string path)
+    /// <param name="script">What a script there goes by, where that is another thing than its type (<see cref="ICode.NameOf"/>).</param>
+    public (string Part, FieldDescription? Field) At(string path, string? script = null)
     {
-        if (PartOf.ScriptIn(path) is { } script) return (script.Type, script.Field.Length == 0 ? null : code?.Find(script.Type)?.FieldAt(script.Field.Split('/')));
+        if (PartOf.ScriptIn(path) is { } at) return (script ?? at.Type, at.Field.Length == 0 ? null : code?.Find(script ?? at.Type)?.FieldAt(at.Field.Split('/')));
         var steps = path.Split('/');
         return (steps[0], steps.Length == 1 ? null : code?.Find(steps[0])?.FieldAt(steps.AsSpan(1)));
     }
 
     /// <summary>What the last step of a path is called: a field, or the part itself.</summary>
-    public string TitleOf(string path) => At(path) is (var part, { Key.Length: > 0 } field) ? looks.TitleOf(part, field) : looks.TitleOf(path) is var whole && whole.LastIndexOf(": ", StringComparison.Ordinal) is > 0 and var end ? whole[(end + 2)..] : whole;
+    public string TitleOf(string path, string? script = null) => At(path, script) is (var part, { Key.Length: > 0 } field) ? looks.TitleOf(part, field) : looks.TitleAt(path, script) is var whole && whole.LastIndexOf(": ", StringComparison.Ordinal) is > 0 and var end ? whole[(end + 2)..] : whole;
 
     /// <summary>A value in words.</summary>
     /// <param name="ui">For what is called by the program's own words, as a colour.</param>
     /// <param name="unit">Whether the unit stands behind a number.</param>
-    public string Of(PanelUi ui, string path, string? json, bool unit = true) => At(path) is var (part, field) ? Of(ui, part, field, json, unit, nameOf) : Nothing;
+    public string Of(PanelUi ui, string path, string? json, bool unit = true, string? script = null) => At(path, script) is var (part, field) ? Of(ui, part, field, json, unit, nameOf) : Nothing;
 
     /// <summary>The value of a field that is only to be read; nothing where it is another on some of its things.</summary>
     public string Of(PanelUi ui, FieldRow row) => row.Value.IsMixed ? Nothing
@@ -64,7 +65,7 @@ public sealed class FieldWords(PartLooks looks, ICode? code = null, IAssets? ass
     }
 
     /// <summary>Both values of a change, the unit once where it is that of both: "1200 → 1850 lm".</summary>
-    public string Of(PanelUi ui, string path, string? was, string? now) => $"{Of(ui, path, was, unit: !IsNumber(SceneJson.Read(was)) || !IsNumber(SceneJson.Read(now)))} → {Of(ui, path, now)}";
+    public string Of(PanelUi ui, string path, string? was, string? now, string? script = null) => $"{Of(ui, path, was, !IsNumber(SceneJson.Read(was)) || !IsNumber(SceneJson.Read(now)), script)} → {Of(ui, path, now, script: script)}";
 
     private static bool IsNumber(JsonNode? value) => value is JsonValue one && one.GetValueKind() == JsonValueKind.Number;
     private static string Rounded(double number) => (Math.Round(number, 3) + 0.0).ToString("0.###", CultureInfo.InvariantCulture);

@@ -34,9 +34,10 @@ public sealed partial class GraphCanvas
 
     private IReadOnlyList<MenuItem> MenuAt(in Pointed on) => on.Part switch
     {
-        GraphPart.Wire => shell.MenuOf(WireMenu),
+        GraphPart.Plate => KeepMenu(on),
+        GraphPart.Wire => Both(KeepMenu(on), shell.MenuOf(WireMenu)),
         GraphPart.Group or GraphPart.GroupGrip => shell.MenuOf(GroupMenu),
-        _ when on.Node is { } box => Both(Host.MenuOf(box.Node.Key, on.Row >= 0 && box.Rows[on.Row].Kind == RowKind.Input ? box.SocketAt(on.Row)!.Name : null), shell.MenuOf(NodeMenu)),
+        _ when on.Node is { } box => Both(Both(KeepMenu(on), Host.MenuOf(box.Node.Key, on.Row >= 0 && box.Rows[on.Row].Kind == RowKind.Input ? box.SocketAt(on.Row)!.Name : null)), shell.MenuOf(NodeMenu)),
         _ => Both(Host.MenuOf(null, null), shell.MenuOf(GroundMenu)),
     };
 

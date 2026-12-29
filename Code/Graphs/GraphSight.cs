@@ -24,6 +24,8 @@ public sealed class GraphSight
     public bool IsKnown { get; set; }
     /// <summary>The nodes that show their seldom inputs.</summary>
     public HashSet<string> Opened { get; } = [];
+    /// <summary>The sockets whose last value stays in sight while the graph runs.</summary>
+    public HashSet<GraphEnd> Kept { get; } = [];
     /// <summary>What was put on a sheet last, by the ids of the offers, the newest first.</summary>
     public List<string> Recent { get; } = [];
 
@@ -64,22 +66,23 @@ public sealed class GraphSight
 
     // ---- As a text, to be kept
 
-    private sealed record Kept(float X, float Y, float Zoom, bool Map, string[] Opened, string[] Recent);
+    private sealed record Written(float X, float Y, float Zoom, bool Map, string[] Opened, string[] Recent, GraphEnd[]? Kept);
 
-    public override string ToString() => JsonSerializer.Serialize(new Kept(At.X, At.Y, Zoom, HasMap, [.. Opened], [.. Recent]));
+    public override string ToString() => JsonSerializer.Serialize(new Written(At.X, At.Y, Zoom, HasMap, [.. Opened], [.. Recent], Kept.Count > 0 ? [.. Kept] : null));
 
     /// <summary>One that was kept; a new one where the text is none.</summary>
     public static GraphSight Of(string? text)
     {
         var sight = new GraphSight();
         if (text is null) return sight;
-        Kept? kept;
-        try { kept = JsonSerializer.Deserialize<Kept>(text); }
+        Written? kept;
+        try { kept = JsonSerializer.Deserialize<Written>(text); }
         catch (JsonException) { return sight; }
         if (kept is not { Zoom: > 0 }) return sight;
         (sight.At, sight.Zoom, sight.HasMap, sight.IsKnown) = (new(kept.X, kept.Y), Math.Clamp(kept.Zoom, Stops[0], Stops[^1]), kept.Map, true);
         sight.Opened.UnionWith(kept.Opened ?? []);
         sight.Recent.AddRange(kept.Recent ?? []);
+        sight.Kept.UnionWith(kept.Kept ?? []);
         return sight;
     }
 }

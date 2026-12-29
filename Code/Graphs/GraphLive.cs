@@ -26,7 +26,7 @@ public sealed class GraphLive(Func<double>? seconds = null)
     private readonly Func<double> _seconds = seconds ?? (static () => Stopwatch.GetTimestamp() / (double)Stopwatch.Frequency);
     private readonly Dictionary<string, Runs> _nodes = [];
     private readonly Dictionary<GraphWire, Runs> _wires = [];
-    private readonly Dictionary<GraphEnd, GraphValue> _values = [];
+    private readonly Dictionary<GraphEnd, LiveValue> _values = [];
     private bool _isTold;
 
     /// <summary>Raised once after something of it became another, until that was drawn.</summary>
@@ -41,7 +41,7 @@ public sealed class GraphLive(Func<double>? seconds = null)
     public void Took(GraphWire wire, int times = 1) => Count(_wires, wire, times);
 
     /// <summary>What went last through a socket: through an output, or into an input that no wire comes to. Null where that is no longer known.</summary>
-    public void Say(GraphEnd end, GraphValue? value)
+    public void Say(GraphEnd end, LiveValue? value)
     {
         if (_values.GetValueOrDefault(end) == value) return;
         if (value is null) _values.Remove(end);
@@ -98,7 +98,7 @@ public sealed class GraphLive(Func<double>? seconds = null)
     /// <summary>It is about to be drawn as it is now.</summary>
     internal void Seen() => _isTold = false;
 
-    internal IReadOnlyDictionary<GraphEnd, GraphValue> Values => _values;
+    internal IReadOnlyDictionary<GraphEnd, LiveValue> Values => _values;
 
     /// <summary>All nodes, and then all wires, that are lit now: how bright, from 0 to 1, and in how many seconds that is another. Those that have faded are left out.</summary>
     internal IEnumerable<(string Node, float Strength, double Waits)> LitNodes(double now) => Lit(_nodes, now);
@@ -126,7 +126,7 @@ public sealed class GraphLive(Func<double>? seconds = null)
 
 /// <summary>What went through a socket last, as it is shown.</summary>
 /// <param name="Words">As "yes" or "3.2 m", in full: it is cut where it has no room.</param>
-public sealed record GraphValue(string Words)
+public sealed record LiveValue(string Words)
 {
     /// <summary>A colour, shown as such before the words.</summary>
     public Color? Color { get; init; }

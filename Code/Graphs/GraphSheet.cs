@@ -21,6 +21,12 @@ internal sealed class NodeBox
     public required string Title { get; init; }
     public required NodeRow[] Rows { get; init; }
     public required Vector2 Size { get; init; }
+    /// <summary>The signs that stand before its title; a stop is on its edge.</summary>
+    public GraphSign[] Signs { get; init; } = [];
+    /// <summary>It is stopped at, where that is so.</summary>
+    public GraphSign? Stop { get; init; }
+    /// <summary>It cannot run: its edge says so.</summary>
+    public bool IsWrong { get; init; }
     public required float RowsTop { get; init; }
     /// <summary>What it was measured with: it is as it was while this is the same.</summary>
     public required int Seen { get; init; }
@@ -91,6 +97,38 @@ internal sealed class GraphSheet
     public int Version { get; private set; }
 
     public NodeBox? Find(string key) => _byKey.GetValueOrDefault(key);
+
+    /// <summary>Which wire goes from one end to another, and which one comes to an input.</summary>
+    private readonly Dictionary<(GraphEnd From, GraphEnd To), int> _wireAt = [];
+    private readonly Dictionary<GraphEnd, int> _wireInto = [];
+    private int _wiresKnown = -1;
+
+    /// <summary>A wire of the graph as it is laid; null where there is none any more. For what is asked often.</summary>
+    public WireBox? Find(GraphWire wire)
+    {
+        KnowWires();
+        return _wireAt.TryGetValue((wire.From, wire.To), out var index) ? Wires[index] : null;
+    }
+
+    /// <summary>The wire that comes to an input; the last of several.</summary>
+    public WireBox? WireInto(GraphEnd input)
+    {
+        KnowWires();
+        return _wireInto.TryGetValue(input, out var index) ? Wires[index] : null;
+    }
+
+    private void KnowWires()
+    {
+        if (_wiresKnown == Version) return;
+        _wiresKnown = Version;
+        _wireAt.Clear();
+        _wireInto.Clear();
+        for (var index = 0; index < Wires.Count; index++)
+        {
+            var wire = Wires[index].Wire;
+            (_wireAt[(wire.From, wire.To)], _wireInto[wire.To]) = (index, index);
+        }
+    }
 
     /// <summary>Where the nodes were put that nobody had placed; null where the graph says it itself.</summary>
     public IReadOnlyDictionary<string, Vector2>? Arranged => _arranged;
@@ -194,29 +232,21 @@ internal sealed class GraphSheet
             NodeRow[] ends = [new(RowKind.Output, 0, "", [], 0, true), new(RowKind.Input, 0, "", [], 0, true)];
             return new() { Node = node, Title = "", Rows = ends, Size = new(GraphLook.Bend), RowsTop = 0, Seen = seen, IsOpen = isOpen };
         }
-        var rows = new List<NodeRow>(node.Inputs.Count + node.Outputs.Count + 1);
+        var (rows, hidden) = (new List<NodeRow>(node.Inputs.Count + node.Outputs.Count + 1), 0);
         var marks = (node.IsWatched ? 1 : 0) + (node.Note is null ? 0 : 1) + (node.Fault is null ? 0 : 1);
-        var width = ui.WidthOf(node.Title, strong: true) + BesideTitle + marks * MarkRoom;
+        GraphSign[] signs = [.. node.Signs.Where(static sign => sign.Kind != GraphSignKind.Stop)];
+        var beside = BesideTitle + (marks + signs.Length) * MarkRoom;
+        var width = ui.WidthOf(node.Title, strong: true) + beside;
+        for (var index = 0; index < node.Inputs.Count; index++)
+            if (node.Inputs[index].IsFlow) AddInput(index);
         for (var index = 0; index < node.Outputs.Count; index++)
         {
             var output = node.Outputs[index];
             rows.Add(new(RowKind.Output, index, output.Title, [], 0, _joined.Contains(new(node.Key, output.Name, true))));
             width = MathF.Max(width, ui.WidthOf(output.Title) + 2 * GraphLook.WordsInset);
         }
-        var hidden = 0;
         for (var index = 0; index < node.Inputs.Count; index++)
-        {
-            var input = node.Inputs[index];
-            var isJoined = _joined.Contains(new(node.Key, input.Name, false));
-            if (input.IsSeldom && !isJoined && !isOpen)
-            {
-                hidden++;
-                continue;
-            }
-            var (words, field) = isJoined ? ([], 0) : FieldOf(input, ui);
-            rows.Add(new(RowKind.Input, index, input.Title, words, field, isJoined));
-            width = MathF.Max(width, ui.WidthOf(input.Title) + GraphLook.WordsInset + (field > 0 ? BesideField + field + GraphLook.FieldInset : GraphLook.WordsInset));
-        }
+            if (!node.Inputs[index].IsFlow) AddInput(index);
         if (hidden > 0 || isOpen && node.Inputs.Any(static input => input.IsSeldom)) rows.Add(new(RowKind.More, hidden, "", [], 0, false));
         // As wide as whole squares of the sheet are, so that nodes below each other often are alike.
         width = Math.Clamp(MathF.Ceiling(width / GraphLook.Cell) * GraphLook.Cell, GraphLook.LeastWidth, GraphLook.MostWidth);
@@ -228,9 +258,24 @@ internal sealed class GraphSheet
         var top = GraphLook.Header + (node.HasPicture ? GraphLook.PictureInset * 2 + GraphLook.PictureHeight : GraphLook.Foot / 2);
         return new()
         {
-            Node = node, Title = Cut(node.Title, width - BesideTitle - marks * MarkRoom, ui, strong: true), Rows = [.. rows],
+            Node = node, Title = Cut(node.Title, width - beside, ui, strong: true), Rows = [.. rows],
             Size = new(width, top + rows.Count * GraphLook.Row + GraphLook.Foot), RowsTop = top, Seen = seen, IsOpen = isOpen,
+            Signs = signs, Stop = node.Signs.FirstOrDefault(static sign => sign.Kind == GraphSignKind.Stop), IsWrong = node.Fault is not null || Array.Exists(signs, static sign => sign.Kind == GraphSignKind.Fault),
         };
+
+        void AddInput(int index)
+        {
+            var input = node.Inputs[index];
+            var isJoined = _joined.Contains(new(node.Key, input.Name, false));
+            if (input.IsSeldom && !isJoined && !isOpen)
+            {
+                hidden++;
+                return;
+            }
+            var (words, field) = isJoined ? ([], 0) : FieldOf(input, ui);
+            rows.Add(new(RowKind.Input, index, input.Title, words, field, isJoined));
+            width = MathF.Max(width, ui.WidthOf(input.Title) + GraphLook.WordsInset + (field > 0 ? BesideField + field + GraphLook.FieldInset : GraphLook.WordsInset));
+        }
     }
 
     /// <summary>What a field says and how wide it is.</summary>
@@ -250,12 +295,14 @@ internal sealed class GraphSheet
             case GraphColor: return ([""], LeastNumber);
             case GraphTick: return ([""], Tick);
             case GraphChoice choice: return Said(choice.Choices.FirstOrDefault(each => each.Value == choice.Value).Title ?? choice.Value, IconRoom);
-            case GraphText text: return Said(text.Value);
-            case GraphAsset asset: return Said(asset.Title ?? "", asset.Icon is null ? 0 : IconRoom);
+            case GraphText text: return Said(text.IsLong ? FirstLineOf(text.Value) : text.Value);
+            case GraphChosen chosen: return Said(chosen.Title ?? "", chosen.Icon is null ? 0 : IconRoom);
             case GraphWords words: return Said(words.Words);
             default: return ([], 0);
         }
     }
+
+    private static string FirstLineOf(string words) => words.AsSpan().IndexOfAny("\r\n") is >= 0 and var end ? words[..end] + "…" : words;
 
     /// <summary>A number with as many places as it has room for.</summary>
     private static string SaidOf(double value, NumberLook look, float room, PanelUi ui)

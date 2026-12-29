@@ -9,9 +9,10 @@ namespace Fluxion.Editor.Api;
 
 /// <summary>What the project's files become in a scene, wherever they are dropped: in a view, in the tree or in the inspector. A row of
 /// <see cref="DroppedAsAttribute"/> says it for a kind of file, and a file of code gives a thing the scripts and components that are
-/// written in it.</summary>
+/// written in it, or the one script that a plugin says it is (<see cref="IPartDescriber"/>).</summary>
 public sealed class SceneDrops(IEditorContext editor)
 {
+    private PartDescribers? Described => editor.FindService<ICode>()?.Described;
     private const string Instance = "instance", Asset = "$asset", Surface = "$surface", Scene = "scene";
 
     private PartLooks? _looks;
@@ -23,9 +24,10 @@ public sealed class SceneDrops(IEditorContext editor)
     private IEnumerable<PluginRow> RowsFor(AssetEntry asset, string? look, bool onSurface = false) => editor.Rows<DroppedAsAttribute>().Where(row => row.Text("asset") == asset.Kind
         && row.Yes("onSurface") == onSurface && (look is null || row.Text("looks") is not { } looks || looks.Split(' ').Contains(look)) && FieldHints.HasEnding(asset.Path, row.Text("endings")));
 
-    /// <summary>The scripts and components of the game that are written in a file of code.</summary>
+    /// <summary>The scripts and components of the game that are written in a file of code, or the script that the file is.</summary>
     public IReadOnlyList<PartDescription> PartsIn(AssetEntry asset)
     {
+        if (Described?.Find(asset.Id.ToString()) is { } whole) return [whole];
         if (editor.FindService<ICode>() is not { Description: { } described } code || editor.FindService<IProject>() is not { IsOpen: true } project) return [];
         var file = Path.GetFullPath(Path.Combine(project.Folder, asset.Path));
         return [.. described.Parts.Where(part => part is { OfTheGame: true, CanCreate: true } && code.PlaceOf(part.Name) is { } place && Path.GetFullPath(place.File).Equals(file, StringComparison.OrdinalIgnoreCase))];
@@ -227,15 +229,17 @@ public sealed class SceneDrops(IEditorContext editor)
     }
 
     /// <summary>Adds a component or a script to a thing, and before it those it does nothing without.</summary>
+    /// <param name="part">Its name, or what a script goes by that a plugin describes (<see cref="ICode.NameOf"/>).</param>
     /// <param name="json">Its fields; the standard ones where they are left out.</param>
     public void Add(IFieldEdit edit, IThingOwner owner, Guid thing, string part, bool isScript, string? json = null)
     {
         if (isScript)
         {
-            json ??= $"{{ \"{PartOf.ScriptType}\": {SceneJson.Text(part)} }}";
+            json ??= Described?.JsonOf(part) ?? $"{{ \"{PartOf.ScriptType}\": {SceneJson.Text(part)} }}";
+            var type = Described?.Knows(part)?.Type ?? part;
             var scripts = owner.PartsOf(thing).Where(each => each is { IsScript: true, IsTakenOff: false }).ToList();
             // What a scene says of an instance goes by the scripts' types, and what a thing of its own has is a list.
-            if (!owner.HasScriptPlaces(thing)) edit.Set(thing, PartOf.ByType(part, scripts.Count(each => each.Name == part)), json);
+            if (!owner.HasScriptPlaces(thing)) edit.Set(thing, PartOf.ByType(type, scripts.Count(each => each.Name == type)), json);
             else if (scripts.Count > 0) edit.Set(thing, $"{PartOf.Scripts}/{scripts.Count}", json);
             else edit.Set(thing, PartOf.Scripts, $"[{json}]");
             return;
