@@ -207,7 +207,7 @@ public sealed partial class GraphCanvas
 
     private const float PointedSign = 0.25f;
 
-    private static string IconOf(GraphSignKind sign) => sign switch { GraphSignKind.Fault => Icons.WarningTriangle, GraphSignKind.Warning => Icons.WarningCircle, _ => Icons.Record };
+    private static string IconOf(GraphSignKind sign) => sign switch { GraphSignKind.Fault => Icons.CrossCircle, GraphSignKind.Warning => Icons.WarningTriangle, _ => Icons.Record };
 
     /// <summary>A stop: a filled dot with a ring on the left end of the title, hollow while it is off. Where one can be set it is seen faintly when the pointer is there.</summary>
     private void DrawStop(OwnPass pass, NodeBox box, Box whole)

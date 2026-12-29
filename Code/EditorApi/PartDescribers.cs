@@ -37,7 +37,10 @@ public interface IPartDescriber
     /// <summary>Where it is written, or a field, a message or a method of it: what opens there is shown by <see cref="TextPlaces"/>.</summary>
     TextPlace? PlaceOf(string value, string? member = null);
 
-    /// <summary>One of them is another, came or went.</summary>
+    /// <summary>All of them were read by now. Until then one that is not known is no fault yet.</summary>
+    bool IsReady => true;
+
+    /// <summary>One of them is another, came or went, or all are read.</summary>
     event Action? Changed;
 }
 
@@ -102,6 +105,9 @@ public sealed class PartDescribers : IDisposable
     /// <summary>The types whose scripts are described one by one, each with the key that says which one it is.</summary>
     public IEnumerable<(string Type, string Key)> Types => InUse.Select(static each => (each.Type, KeyOf(each.By)));
 
+    /// <summary>All of all were read, so that one which is not known is not there.</summary>
+    public bool IsReady => InUse.All(static each => PluginCalls.Ask(each.By, Doing, true, () => each.By.IsReady));
+
     /// <summary>What a script goes by: what its key says, where a describer of its type knows that, and else its type.</summary>
     /// <param name="jsonOf">What the script has at a key.</param>
     public string NameOf(string type, Func<string, string?> jsonOf)
@@ -130,7 +136,13 @@ public sealed class PartDescribers : IDisposable
     public IEnumerable<(string Type, PartChoice Choice)> Choices => InUse.SelectMany(static each => ChoicesOf(each).Values.Select(choice => (each.Type, choice)));
 
     /// <summary>A new script of a name as a scene has it, <c>{ "type": …, "sheet": … }</c>: that of a class is its type alone.</summary>
-    public string JsonOf(string name) => "{ " + string.Join(", ", KeysOf(name).Select(static key => $"{SceneJson.Text(key.Key)}: {SceneJson.Of(key.Value)}")) + " }";
+    public string JsonOf(string name) => JsonOf(KeysOf(name));
+
+    /// <summary>The same for one that was made this moment, which no describer may know yet.</summary>
+    public string JsonOf(string type, string value) =>
+        JsonOf(Types.FirstOrDefault(each => each.Type == type) is { Key: { } key } ? new JsonObject { [PartOf.ScriptType] = type, [key] = value } : new JsonObject { [PartOf.ScriptType] = type });
+
+    private static string JsonOf(JsonObject keys) => "{ " + string.Join(", ", keys.Select(static key => $"{SceneJson.Text(key.Key)}: {SceneJson.Of(key.Value)}")) + " }";
 
     /// <summary>What says of a script which one it is: its type, and for one that is described its value too.</summary>
     public JsonObject KeysOf(string name)
