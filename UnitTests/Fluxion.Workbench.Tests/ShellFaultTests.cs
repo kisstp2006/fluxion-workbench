@@ -15,7 +15,7 @@ static class ShellFaultTests
     private const string Main = "test.main", Side = "test.side", Bottom = "test.bottom";
     private const int Size = 4;
 
-    private sealed class MainPanel : Panel
+    private sealed class Maothers : Panel
     {
         public string Name = "old";
         public float Broken = float.NaN;
@@ -60,7 +60,7 @@ static class ShellFaultTests
         using (var shell = Opened(folder))
         {
             Check.True(File.Exists(layoutFile + ".broken"), "a layout that cannot be read is put aside");
-            var main = new MainPanel();
+            var main = new Maothers();
             shell.AddPanel(Main, "Cube", () => main);
             shell.AddPanel(Side, "Globe", () => new SidePanel());
             shell.AddPanel(Bottom, "Globe", () => throw new InvalidOperationException("cannot be made"));
@@ -75,6 +75,7 @@ static class ShellFaultTests
             KeysFollowTheTab(shell, main);
             Unfolds(shell, main);
             ButtonsAndKeys(shell, main);
+            GoesOn(shell, main);
             FieldMenu(shell, main);
             SearchEntered(shell, main);
             Pictures(shell, main, Path.Combine(folder, "picture.png"));
@@ -132,7 +133,7 @@ static class ShellFaultTests
     });
 
     /// <summary>A tab that is clicked has the keys, also one whose panel was never seen; one that opens by itself has them not.</summary>
-    private static void KeysFollowTheTab(Shell shell, MainPanel main)
+    private static void KeysFollowTheTab(Shell shell, Maothers main)
     {
         var before = shell.Layout;
         Begin();
@@ -163,13 +164,13 @@ static class ShellFaultTests
     }
 
     /// <summary>What stands in a section that is folded in is brought into sight from outside: a thing by its id, and a field by its name.</summary>
-    private static void Unfolds(Shell shell, MainPanel main)
+    private static void Unfolds(Shell shell, Maothers main)
     {
         Unfolds(shell, main, static (ui, sought) => ui.Button(sought, "Sought"), static (ui, sought) => ui.NumberOf(sought));
         Unfolds(shell, main, static (ui, sought) => ui.Field(sought).Dispose(), static (ui, sought) => ui.NumberOfField(sought));
     }
 
-    private static void Unfolds(Shell shell, MainPanel main, Action<PanelUi, string> draw, Func<PanelUi, string, ulong> numberOf)
+    private static void Unfolds(Shell shell, Maothers main, Action<PanelUi, string> draw, Func<PanelUi, string, ulong> numberOf)
     {
         const string List = "long", Card = "card", Sought = "sought";
         const int Above = 60;
@@ -199,7 +200,7 @@ static class ShellFaultTests
         Frames(shell);
     }
 
-    private static void TypingCounts(Shell shell, MainPanel main)
+    private static void TypingCounts(Shell shell, Maothers main)
     {
         // Keys that do something, and questions, count what was typed first.
         var seen = "";
@@ -244,7 +245,7 @@ static class ShellFaultTests
         Frames(shell);
     }
 
-    private static void FaultsAreTold(Shell shell, MainPanel main)
+    private static void FaultsAreTold(Shell shell, Maothers main)
     {
         main.HintsThrow = true;
         shell.Redraw();
@@ -276,7 +277,42 @@ static class ShellFaultTests
         Check.True(question.Wait(1000) && question.Result == Shell.NoAnswer, "a question whose fields fail can be left");
     }
 
-    private static void ButtonsAndKeys(Shell shell, MainPanel main)
+    /// <summary>A panel that has the mouse itself is in the midst of something for all of the window, and keys can count wherever the work is.</summary>
+    private static void GoesOn(Shell shell, Maothers main)
+    {
+        const string Going = "test.going";
+        var (isEditing, ended, others) = (false, 0, 0);
+        main.Also = ui => isEditing = ui.IsEditing;
+        main.Takes = static input => input.Kind == PanelInputKind.Pressed;
+        var at = Middle(shell, main, "tiles");
+        shell.PointerMoved(at.X, at.Y);
+        foreach (var isDown in (bool[])[true, false])
+        {
+            shell.PointerButton(MouseButton.Left, isDown);
+            shell.Frame();
+            Check.Same(isEditing, isDown, "a drag of its own");
+        }
+        (main.Also, main.Takes) = (null, null);
+
+        using var end = shell.Commands.Add(new("test.end", "End", () => ended++) { Keys = [Chord.Parse("Esc")], In = Going });
+        using var everywhere = shell.Commands.Add(new("test.others", "Others", () => others++) { Keys = [Chord.Parse("Esc")] });
+        void Press()
+        {
+            shell.KeyTurned(Key.Escape, KeyAction.Press);
+            shell.KeyTurned(Key.Escape, KeyAction.Release);
+            shell.Frame();
+        }
+        Press();
+        using (shell.CountKeysFirst(Going))
+        {
+            Check.Same(shell.KeyPlacesNow[0], Going);
+            Press();
+        }
+        Press();
+        Check.Same((ended, others), (1, 2), "the key ends what goes on, and is that of others before and after");
+    }
+
+    private static void ButtonsAndKeys(Shell shell, Maothers main)
     {
         var told = new List<string>();
         main.Takes = input =>
@@ -310,7 +346,7 @@ static class ShellFaultTests
         shell.Frame();
     }
 
-    private static void FieldMenu(Shell shell, MainPanel main)
+    private static void FieldMenu(Shell shell, Maothers main)
     {
         var (asked, name) = (0, "Door");
         main.Also = ui =>
@@ -332,7 +368,7 @@ static class ShellFaultTests
     }
 
     /// <summary>Enter in a field that looks for something is told once, with all that was typed.</summary>
-    private static void SearchEntered(Shell shell, MainPanel main)
+    private static void SearchEntered(Shell shell, Maothers main)
     {
         var (wanted, taken, isNew) = ("", new List<string>(), true);
         main.Also = ui =>
@@ -366,7 +402,7 @@ static class ShellFaultTests
         public void Draw(OwnPass pass) => pass.Picture(picture, new() { Width = PartSize, Height = PartSize }, new() { Width = 1, Height = 0.5f });
     }
 
-    private static void Pictures(Shell shell, MainPanel main, string file)
+    private static void Pictures(Shell shell, Maothers main, string file)
     {
         // A texture of the device is shown without its alpha, in its place and nowhere else.
         var pixels = new byte[Size * Size * 4];
@@ -412,7 +448,7 @@ static class ShellFaultTests
         }
     }
 
-    private static void Lists(Shell shell, MainPanel main)
+    private static void Lists(Shell shell, Maothers main)
     {
         // One frame after the window has another size, the tiles are as many as fit there.
         var before = main.TilesDrawn;

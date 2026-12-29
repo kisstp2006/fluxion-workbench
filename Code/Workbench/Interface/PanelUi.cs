@@ -27,7 +27,11 @@ public readonly struct Part : IDisposable
 }
 
 /// <summary>What the pointer and the keys did since the last frame.</summary>
-internal readonly record struct FrameInput(Vector2 Pointer, bool Down, bool Pressed, bool Released, bool RightPressed, bool DoubleClicked, bool Escape, bool Enter);
+internal readonly record struct FrameInput(Vector2 Pointer, bool Down, bool Pressed, bool Released, bool RightPressed, bool DoubleClicked, bool Escape, bool Enter)
+{
+    /// <summary>A panel has the mouse itself, as for a drag in a view, and no field or button knows of it.</summary>
+    public bool IsTaken { get; init; }
+}
 
 /// <summary>What a panel draws with: words, buttons, fields and rows, laid out one after the other and drawn anew each
 /// time. A thing that is used has an id, which is its own within the scope that is open: two panels of a kind do not clash,
@@ -144,9 +148,9 @@ public sealed unsafe partial class PanelUi : IDisposable
     public bool Control { get; internal set; }
     public bool Shift { get; internal set; }
     public bool Alt { get; internal set; }
-    /// <summary>Whether something is still being changed: the button is held, or a field is typed in. What is changed until
+    /// <summary>Whether something is still being changed: a button is held, in whichever panel, or a field is typed in. What is changed until
     /// then is one step to undo.</summary>
-    public bool IsEditing => PointerDown || _typing != 0;
+    public bool IsEditing => PointerDown || _input.IsTaken || _typing != 0;
     /// <summary>When the window is to be drawn again though nothing happens.</summary>
     internal double WakeAt { get; private set; }
 

@@ -424,10 +424,6 @@ public interface IViewOverlay
 
     /// <summary>What it says on plates in the corner of the view, over those of the look. It is asked in every frame.</summary>
     IReadOnlyList<ViewNote> Notes(IView view) => [];
-
-    /// <summary>Where keys are looked up in this view while it goes on, before those of the tool and of the view, as <c>Esc</c> that ends a recording; null while
-    /// there is nothing of the kind. A drag is given up by Esc before that.</summary>
-    string? KeyPlace(IView view) => null;
 }
 
 /// <summary>On any class of the plugin, or on a card: what a file becomes that is dropped into a view.

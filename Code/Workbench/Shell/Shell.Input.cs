@@ -282,7 +282,7 @@ public sealed partial class Shell
     /// <summary>What happened since the last frame, answered by the next one.</summary>
     private FrameInput TakeInput()
     {
-        var input = _pending with { Pointer = _pointer / Scale, Down = _leftDown };
+        var input = _pending with { Pointer = _pointer / Scale, Down = _leftDown, IsTaken = _taken.Count > 0 };
         _pending = default;
         (_ui.Control, _ui.Shift, _ui.Alt) = (Held.HasFlag(Mods.Control), Held.HasFlag(Mods.Shift), Held.HasFlag(Mods.Alt));
         return input;
@@ -300,8 +300,19 @@ public sealed partial class Shell
     private IEnumerable<string> PluginsWithKeysIn(string place) => Commands.All.Where(command => command.In == place).Select(command => command.PluginId)
         .Concat(Editor.Rows<PanelAttribute>().Where(row => row.Text("keyPlace") == place).Select(row => row.PluginId));
 
+    private readonly List<string> _firstPlaces = [];
+    /// <summary>Has the keys of a place count before those of the panel in front, whichever that is: as the one that ends what all of the window is in the midst of. What a panel takes itself, as
+    /// <c>Esc</c> in a drag, comes before that.</summary>
+    /// <returns>To be let go of once they are to count no more.</returns>
+    public IDisposable CountKeysFirst(string place)
+    {
+        _firstPlaces.Insert(0, place);
+        return new Undoing(() => _firstPlaces.Remove(place));
+    }
+
     private IEnumerable<string> KeyPlaces()
     {
+        foreach (var place in _firstPlaces) yield return place;
         if (PanelAtFront is not { } front) yield break;
         IReadOnlyList<string> own = [];
         Guarded(front, panel => (own = panel.KeyPlaces).Count > 0);
