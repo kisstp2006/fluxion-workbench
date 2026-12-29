@@ -212,7 +212,7 @@ static class OwnDrawingTests
         Check.True(shell.Ui.BoxOf("own") is null && shell.Ui.BoxOf("again") is not null, "it can be tried again in its place");
     }
 
-    private static Vector2 PlaceOf(Shell shell, Panel panel)
+    public static Vector2 PlaceOf(Shell shell, Panel panel)
     {
         using var scope = shell.Ui.Scope(panel.Tab.Key);
         return shell.Ui.BoxOf("own") is { } box ? new(box.X, box.Y) : throw new Exception("nothing was drawn");
