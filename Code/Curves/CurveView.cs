@@ -63,7 +63,7 @@ public sealed partial class CurveView(Shell shell, ICurveHost host, AxisSight ti
     internal Vector2 Corner => new(_box.X, _box.Y);
     internal TimeLook? Look => _look;
     /// <summary>Where a key is in the window.</summary>
-    internal Vector2 InWindow(double seconds, double value) => Corner + OnPart(seconds, value);
+    public Vector2 InWindow(double seconds, double value) => Corner + OnPart(seconds, value);
 
     private ValueCurve? Find(string id)
     {

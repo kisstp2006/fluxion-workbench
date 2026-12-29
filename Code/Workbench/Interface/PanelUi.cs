@@ -338,6 +338,8 @@ public sealed unsafe partial class PanelUi : IDisposable
 
     internal bool IsOver(ulong id) => Drag.Payload is null && Asked(id, within: false);
     internal bool IsWithin(ulong id) => Asked(id, within: true);
+    /// <summary>Whether the pointer is over something that was drawn, or over what is in it. A panel that keeps what is under the pointer by itself is not told that the pointer left it, and asks this.</summary>
+    public bool IsPointerWithin(string id) => IsWithin(IdOf(id));
 
     /// <summary>Whether the pointer is over a thing of the last frame, or over something in it.</summary>
     public bool IsPointedAt(string id) => IsWithin(IdOf(id));
