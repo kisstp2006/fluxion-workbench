@@ -381,6 +381,7 @@ public sealed partial class CurveView
         });
     }
 
+    /// <summary>The picked keys where they are taken to. In a small one they are the numbers of one vector: they stay at one time, and each has a value of its own.</summary>
     private IReadOnlyList<CurveChange> Placed(Func<CurveKey, CurveKey> place)
     {
         var changes = new List<CurveChange>();
@@ -391,6 +392,7 @@ public sealed partial class CurveView
             foreach (var key in keys)
             {
                 var to = place(curve.Keys[key]);
+                if (IsSmall && _hand == Hand.Keys && curve.Id != _lead.Curve) to = to with { Value = curve.Keys[key].Value };
                 if (to == curve.Keys[key]) continue;
                 changes.Add(new CurveChange.Set(curve.Id, key, to));
                 taken.Add(to.Time);

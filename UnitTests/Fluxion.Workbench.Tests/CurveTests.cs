@@ -512,7 +512,7 @@ static class CurveTests
         Check.True(trial.Of("e").Keys.Count == 1 && Near(trial.Of("e").Keys[0].Value, place.Y, 0.05), string.Join(' ', trial.Of("e").Keys));
     }
 
-    /// <summary>The key of a vector is on the curve of each of its numbers, and all of them are in sight.</summary>
+    /// <summary>The key of a vector is on the curve of each of its numbers, and all of them are in sight, and one that is dragged takes only its time to the others.</summary>
     private static void ShowsAllNumbers(TrialCurves trial, HandOn hand)
     {
         trial.Curves = [new("a", "X", new Color(0, 0, 1), [new(0, 0), new(1, 1), new(2, 0)]), new("b", "Y", new Color(1, 0, 0), [new(0, 500), new(1, 900), new(2, -300)])];
@@ -530,6 +530,9 @@ static class CurveTests
             var seen = picture[(int)at.X, (int)at.Y];
             Check.True(Vector3.Distance(seen, color) < 0.3f, $"the line at {seconds} s and {value} is {seen}");
         }
+        hand.Drag(new(1, 900), new(1.5f, 500));
+        var (x, y) = (trial.Of("a").Keys[1], trial.Of("b").Keys[1]);
+        Check.True(Near(y.Time, 1.5, 0.05) && Near(y.Value, 500, 20) && x == new CurveKey(y.Time, 1) && trial.Steps.Count == 1, $"{y} beside {x}");
     }
 
     private static void BendsSmall(TrialCurves trial, HandOn hand)
