@@ -89,6 +89,7 @@ static class ShellTests
         Check.Same(string.Join("; ", QuickMatch.Best(["Show in Explorer", "Sort by name"], "sne", static name => name)), "Show in Explorer; Sort by name");
         Check.Same(string.Join("; ", QuickMatch.Best(["Close other tabs", "Scooter"], "cot", static name => name)), "Close other tabs");
         Check.Same(string.Join("; ", QuickMatch.Best(["Street Lamp", "Lamp"], "lamp street", static name => name)), "Street Lamp");
+        Check.Same(string.Join("; ", QuickMatch.Best(["Shadows", "Café door", "Drop here", "Door"], "do", static name => name)), "Door; Café door; Shadows");
 
         using var shell = new Shell(new ShellOptions { Title = "Test", Offscreen = true, Software = true, Width = 1000, Height = 700, UserFolder = folder });
         var panel = new TestPanel();

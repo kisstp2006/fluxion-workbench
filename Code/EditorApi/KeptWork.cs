@@ -24,7 +24,7 @@ public sealed record KeptWork(string Kept, string Kind, string Path, int Steps, 
 
 /// <summary>What would be another than on the disk, were work given back.</summary>
 /// <param name="Added">By their names, as the others; those without one are empty.</param>
-/// <param name="Changed">With the parts that differ, where it has such.</param>
+/// <param name="Changed">With the parts that differ, where it has such: their titles are read by the window's thread while the person is asked, whatever the comparing was done by.</param>
 public sealed record KeptLook(IReadOnlyList<string> Added, IReadOnlyList<string> Deleted, IReadOnlyList<(string Name, IReadOnlyList<string> Parts)> Changed)
 {
     /// <summary>For what was not compared.</summary>
