@@ -24,6 +24,8 @@ public abstract class OpenTexts<TText, TDocument> : IDisposable where TText : cl
     private readonly HashSet<string> _toGive = new(StringComparer.OrdinalIgnoreCase);
     /// <summary>Those that say something else since <see cref="Rested"/> was raised for them.</summary>
     private readonly HashSet<string> _resting = new(StringComparer.OrdinalIgnoreCase);
+    /// <summary>What the engine does not get as it is, as <see cref="MayGive"/> has it.</summary>
+    private readonly HashSet<string> _withheld = new(StringComparer.OrdinalIgnoreCase);
     private GameApplication? _givenTo;
     private long _changedLast;
 
@@ -63,6 +65,9 @@ public abstract class OpenTexts<TText, TDocument> : IDisposable where TText : cl
     public event Action<string>? Rested;
 
     protected IReadOnlyList<TDocument> Open => _open;
+
+    /// <summary>The text that the engine was given of a file, and with it each running game; null where they read the file itself.</summary>
+    public TText? GivenOf(string path) => _given.GetValueOrDefault(path);
 
     /// <summary>The open document of a file, by its path from the project's folder; null for one that is not open here.</summary>
     public TDocument? Of(string path) => _open.Find(document => Inside(document).Equals(path, StringComparison.OrdinalIgnoreCase));
@@ -158,6 +163,17 @@ public abstract class OpenTexts<TText, TDocument> : IDisposable where TText : cl
         Shell.Post(() => GiveNow(null));
     }
 
+    /// <summary>Whether the engine and the running games may have this text. Where not they go on with the one they have, until <see cref="GiveAgain"/>.</summary>
+    protected virtual bool MayGive(string path, TText text) => true;
+
+    /// <summary>What may be given now that could not before, is.</summary>
+    protected void GiveAgain(string path)
+    {
+        if (!_withheld.Remove(path)) return;
+        _toGive.Add(path);
+        GiveNow(null);
+    }
+
     private TText? Wanted(string path) => Of(path) is { IsGone: false } document && (GivesFromTheStart || document.IsChanged) ? document.TextOf(TextDocument<TText>.Own) : null;
 
     /// <param name="closed">One whose file is given back to the disk.</param>
@@ -182,7 +198,13 @@ public abstract class OpenTexts<TText, TDocument> : IDisposable where TText : cl
         foreach (var path in paths)
         {
             var (wanted, given) = (Wanted(path), _given.GetValueOrDefault(path));
+            _withheld.Remove(path);
             if (ReferenceEquals(wanted, given)) continue;
+            if (wanted is not null && !MayGive(path, wanted))
+            {
+                _withheld.Add(path);
+                continue;
+            }
             var asset = GameFiles.ProjectScheme + path;
             application.Files.Lay(asset, wanted is null ? null : (Of(path)?.ToBytes ?? throw new InvalidOperationException("a text that is given has no bytes"))());
             // What was saved is on the disk as it was given.
@@ -216,6 +238,7 @@ public abstract class OpenTexts<TText, TDocument> : IDisposable where TText : cl
         _told.Clear();
         _toGive.Clear();
         _resting.Clear();
+        _withheld.Clear();
         _given.Clear();
     }
 
