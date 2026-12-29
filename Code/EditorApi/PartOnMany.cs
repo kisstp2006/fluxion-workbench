@@ -30,6 +30,8 @@ public sealed class PartOnMany
 
     private readonly IFieldOwner _owner;
     private readonly string _holder;
+    /// <summary>Where it is on each of them, for a part that does not stand at the same place on all.</summary>
+    internal Func<Guid, string>? PlaceOn { get; }
     /// <summary>In the order they were found; null where the things have to be asked one by one.</summary>
     private readonly List<Member>? _members;
     /// <summary>What is seen of some of them in the place of that, as at a time of an animation.</summary>
@@ -40,9 +42,10 @@ public sealed class PartOnMany
     /// <param name="holder">The path of the part: <c>SpotLight3D</c>, <c>scripts/0</c>.</param>
     /// <param name="tellsAll">What a thing has in the part tells what is below that too, as a file says itself what it goes on from: two that have the
     /// same are the same in every field.</param>
-    public PartOnMany(IFieldOwner owner, IReadOnlyList<Guid> things, string holder, bool tellsAll = false)
+    /// <param name="placeOn">Where it is on each of them, for a part that does not stand at the same place on all: then <paramref name="holder"/> is that of the first.</param>
+    public PartOnMany(IFieldOwner owner, IReadOnlyList<Guid> things, string holder, bool tellsAll = false, Func<Guid, string>? placeOn = null)
     {
-        (_owner, _holder, _things) = (owner, holder, things.Count);
+        (_owner, _holder, _things, PlaceOn) = (owner, holder, things.Count, placeOn);
         if (things.Count < 2)
         {
             Unlike = things;
@@ -53,6 +56,7 @@ public sealed class PartOnMany
         for (var index = 0; index < things.Count; index++)
         {
             if (index % InOneTurn == 0) WorkInTurns.MayPause();
+            if (placeOn is not null) holder = placeOn(things[index]);
             var own = owner.Json(things[index], holder);
             var isBelow = owner.Below(things[index], holder) is not null;
             isPlain &= own is not null && !isBelow;
@@ -76,7 +80,9 @@ public sealed class PartOnMany
 
     /// <summary>The names of all that the things have in the part, and the first value of each.</summary>
     public IEnumerable<(string Name, string Json)> Written() => _members is { } known ? known.Select(member => (member.Text, member.First))
-        : Unlike.SelectMany(thing => new[] { _owner.Json(thing, _holder), _owner.Below(thing, _holder) }).OfType<string>().Distinct().SelectMany(NamesIn).DistinctBy(member => member.Name);
+        : Unlike.SelectMany(thing => new[] { _owner.Json(thing, HolderOn(thing)), _owner.Below(thing, HolderOn(thing)) }).OfType<string>().Distinct().SelectMany(NamesIn).DistinctBy(member => member.Name);
+
+    private string HolderOn(Guid thing) => PlaceOn?.Invoke(thing) ?? _holder;
 
     private static IEnumerable<(string Name, string Json)> NamesIn(string json) => Read([json])?.Select(member => (member.Text, member.First)) ?? [];
 

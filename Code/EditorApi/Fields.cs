@@ -312,6 +312,7 @@ public sealed class FieldRow
     {
         (Owner, Entities, Holder, Field, _within, _unlike) = (owner, entities, holder, field, within, unlike);
         (_json, _below, _shown) = (owner.Json, owner.Below, owner.Shown);
+        _placeOn = part is not null ? part.PlaceOn : within?._placeOn is { } place ? entity => Within(place(entity), within.Field.Key) : null;
         _keys = field.Key.Split(BetweenKeys);
         // A component whose keys are written small had its former ones so too.
         _formerKeys = _keys.Length > 1 ? [] : field.Key == field.Member ? [.. field.FormerNames] : [.. field.FormerNames.Select(SmallKeyOf)];
@@ -323,7 +324,12 @@ public sealed class FieldRow
     /// <summary>The scene it is of; null for a field of something else, as of a file's settings.</summary>
     public ISceneDocument? Scene => Owner.Scene;
     public IReadOnlyList<Guid> Entities { get; }
+    /// <summary>The path of what it is in, on the first of the entities where that is not the same on all.</summary>
     public string Holder { get; }
+    /// <summary>The same on one of them: two may have the same script at other places.</summary>
+    public string HolderOn(Guid entity) => _placeOn?.Invoke(entity) ?? Holder;
+    /// <summary>Null where <see cref="Holder"/> is so on all.</summary>
+    private readonly Func<Guid, string>? _placeOn;
     public FieldDescription Field { get; }
     /// <summary>What is seen: what the document says, or what is seen in the place of that for now (<see cref="IFieldOwner.Shown"/>).</summary>
     public FieldValue Value { get; }
@@ -333,11 +339,11 @@ public sealed class FieldRow
     private FieldValue? _said;
 
     /// <summary>Something else than what the document says is seen on one of the entities.</summary>
-    public bool IsSeenOtherwise => _isSeenOtherwise ??= _within?.IsSeenOtherwise == true || _unlike.Any(entity => _keys.Any(key => Owner.Shown(entity, PathOf(key)) is not null));
+    public bool IsSeenOtherwise => _isSeenOtherwise ??= _within?.IsSeenOtherwise == true || _unlike.Any(entity => _keys.Any(key => Owner.Shown(entity, PathOn(entity, key)) is not null));
     private bool? _isSeenOtherwise;
 
     /// <summary>What a person is told who would change it while something else says what it is; null where it can be changed.</summary>
-    public string? WhyItStays => IsSeenOtherwise ? (_whyItStays ??= new(_unlike.SelectMany(entity => _keys.Select(key => Owner.WhyItStays(entity, PathOf(key)))).FirstOrDefault(static why => why is not null) ?? _within?.WhyItStays)).Value : null;
+    public string? WhyItStays => IsSeenOtherwise ? (_whyItStays ??= new(_unlike.SelectMany(entity => _keys.Select(key => Owner.WhyItStays(entity, PathOn(entity, key)))).FirstOrDefault(static why => why is not null) ?? _within?.WhyItStays)).Value : null;
     /// <summary>What was found out: it is asked in each frame, and where nothing stays each of the entities was asked.</summary>
     private System.Runtime.CompilerServices.StrongBox<string?>? _whyItStays;
 
@@ -452,14 +458,14 @@ public sealed class FieldRow
         _within?.MakePlace(edit, entity);
         if (_keys.Length == 1)
         {
-            edit.Set(entity, PathOf(Field.Key), json);
+            edit.Set(entity, PathOn(entity, Field.Key), json);
             RemoveFormer(edit, entity);
             return;
         }
         // Only the numbers that are others are written.
         var (before, now) = (Members(ValueOn(entity)), Members(json));
         foreach (var key in _keys)
-            if (now?[key] is { } value && !JsonNode.DeepEquals(before?[key], value)) edit.Set(entity, PathOf(key), SceneJson.Of(value));
+            if (now?[key] is { } value && !JsonNode.DeepEquals(before?[key], value)) edit.Set(entity, PathOn(entity, key), SceneJson.Of(value));
     }
 
     /// <summary>Gives all the entities a value, as a step of its own.</summary>
@@ -521,7 +527,7 @@ public sealed class FieldRow
         foreach (var entity in Entities)
         {
             MakePlace(edit, entity);
-            edit.Remove(entity, PathOf(Field.Key) + "/" + Json(index));
+            edit.Remove(entity, PathOn(entity, Field.Key) + "/" + Json(index));
         }
     }
 
@@ -565,7 +571,7 @@ public sealed class FieldRow
 
     public void PutBack(IFieldEdit edit, Guid entity)
     {
-        foreach (var key in _keys) edit.Remove(entity, PathOf(key));
+        foreach (var key in _keys) edit.Remove(entity, PathOn(entity, key));
         RemoveFormer(edit, entity);
     }
 
@@ -598,7 +604,9 @@ public sealed class FieldRow
     private double? Number(string hint) => double.TryParse(Field.Hints.GetValueOrDefault(hint), NumberStyles.Float, CultureInfo.InvariantCulture, out var number) ? number : null;
 
     /// <summary>A key may have a slash of its own, as the value "On/off" of a script has.</summary>
-    private string PathOf(string key) => Holder.Length == 0 ? ScenePath.Of(key) : Holder + "/" + ScenePath.Of(key);
+    private static string Within(string holder, string key) => holder.Length == 0 ? ScenePath.Of(key) : holder + "/" + ScenePath.Of(key);
+    private string PathOf(string key) => Within(Holder, key);
+    private string PathOn(Guid entity, string key) => Within(HolderOn(entity), key);
 
     private void SetNumber(IFieldEdit edit, Guid entity, string? value, int index, double number)
     {
@@ -671,16 +679,16 @@ public sealed class FieldRow
     private void MakePlace(IFieldEdit edit, Guid entity)
     {
         _within?.MakePlace(edit, entity);
-        if (_keys.Length > 1 || Owner.Json(entity, PathOf(Field.Key)) is not null) return;
+        if (_keys.Length > 1 || Owner.Json(entity, PathOn(entity, Field.Key)) is not null) return;
         if ((WrittenOn(entity) ?? (Field.Shape == FieldShape.List ? ValueOn(entity) : null)) is not { } value) return;
-        edit.Set(entity, PathOf(Field.Key), value);
+        edit.Set(entity, PathOn(entity, Field.Key), value);
         RemoveFormer(edit, entity);
     }
 
     private void RemoveFormer(IFieldEdit edit, Guid entity)
     {
         foreach (var key in _formerKeys)
-            if (Owner.Json(entity, PathOf(key)) is not null) edit.Remove(entity, PathOf(key));
+            if (Owner.Json(entity, PathOn(entity, key)) is not null) edit.Remove(entity, PathOn(entity, key));
     }
 
     /// <summary>The least a scene can hold for the field, for one that has to be given and has no value yet.</summary>
@@ -728,9 +736,13 @@ public sealed class FieldRow
 
     /// <summary>Where a value of one key stands in a thing, as <c>scripts/0/Speed</c>.</summary>
     public string Path => PathOf(Field.Key);
+    /// <summary>The same in one of them, where the first may have it at another place.</summary>
+    public string PathOn(Guid entity) => PathOn(entity, Field.Key);
 
     /// <summary>Where its value stands in a thing: one path, <c>SpotLight3D/intensity</c>, or one for each number that has a key of its own.</summary>
     public IEnumerable<string> Paths => _keys.Select(PathOf);
+    /// <summary>The same in one of them, where the first may have it at another place.</summary>
+    public IEnumerable<string> PathsOn(Guid entity) => _keys.Select(key => PathOn(entity, key));
 
     /// <summary>All that its value may stand under: its keys now, and those it had.</summary>
     public IEnumerable<string> KeysEver => _keys.Concat(_formerKeys);
@@ -744,13 +756,13 @@ public sealed class FieldRow
     {
         if (_keys.Length == 1)
         {
-            var value = place(entity, PathOf(Field.Key));
-            for (var index = 0; value is null && index < _formerKeys.Length; index++) value = place(entity, PathOf(_formerKeys[index]));
+            var value = place(entity, PathOn(entity, Field.Key));
+            for (var index = 0; value is null && index < _formerKeys.Length; index++) value = place(entity, PathOn(entity, _formerKeys[index]));
             return value;
         }
         var there = new JsonObject();
         foreach (var key in _keys)
-            if (place(entity, PathOf(key)) is { } value) there[key] = Parsed(value);
+            if (place(entity, PathOn(entity, key)) is { } value) there[key] = Parsed(value);
         return there.Count == 0 ? null : SceneJson.Of(there);
     }
 
