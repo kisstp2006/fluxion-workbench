@@ -111,6 +111,15 @@ static partial class GraphPageTests
         // It is found by another name of it, and put on the sheet by a double click.
         Double(new(120, top + FirstRow));
         Check.Same(string.Join(' ', panel.Trial.Graph.Nodes.Select(static node => node.Title)), "Mix");
+        // Letters that begin nothing find nothing, and that is said where the first would stand.
+        shell.PointerMoved(900, top + FirstRow);
+        shell.Typed("qxz");
+        Frames();
+        var nothing = Picture.Of(shell, "nodes-none");
+        var ground = nothing[290, (int)(top + FirstRow)];
+        int Marked(float row) => Enumerable.Range(0, 280).Sum(x => Enumerable.Range(-8, 16).Count(y => (nothing[x, (int)(top + row) + y] - ground).Length() > 0.1f));
+        const float NextRow = 26;
+        Check.True(Marked(FirstRow) > 40 && Marked(FirstRow + NextRow) == 0, $"{Marked(FirstRow)} and {Marked(FirstRow + NextRow)} pixels are drawn");
     });
 
     /// <summary>The names of the words, wherever they are asked for by one that stands whole in the code.</summary>

@@ -77,7 +77,7 @@ static partial class GraphTests
     {
         GraphOffer[] offers =
         [
-            new("order", "Sorban egymás után") { Group = "Futás", OtherNames = ["Sequence", "order steps"], Help = "Minden úton végigmegy, egymás után, azonnal." }, new("orbit", "Legkisebb távolság") { Group = "Kamera", OtherNames = ["Lowest", "OrbitCamera.Lowest"] },
+            new("order", "Sorban egymás után") { Group = "Futás", OtherNames = ["Sequence", "order steps"], Help = "Minden úton végigmegy, egymás után, azonnal." }, new("orbit", "Legkisebb távolság") { Group = "Kamera", OtherGroup = "Camera", OtherNames = ["Lowest", "Orbit.Lowest"] },
             new("quit", "Billentyű") { Group = "Játék", OtherNames = ["Key", "Quit.Key"] }, new("lamp", "Kültéri lámpa") { Group = "Fény", OtherNames = ["Outdoor lamp"] }, new("open", "Ajtó nyitása") { Group = "Nyílászárók", OtherNames = ["Open the door"] },
             new("angles", "Fordulás szögekbe") { Group = "Mozgatás", OtherNames = ["Turn to angles in 3D", "Gliding3D.TurnTo", "door", "swing", "nyílik"], Help = "Lassan, ahogy egy ajtó fordul." }, new("close", "Becsukódás") { Group = "Ajtók" },
         ];
@@ -98,6 +98,7 @@ static partial class GraphTests
         Check.Same(Found("fosz"), "angles");
         Check.Same(Found("qxz"), "");
         Check.Same(Found("orb"), "orbit order");
+        Check.Same((Found("kamera"), Found("camera")), ("orbit", "orbit"));
         // Its help alone speaks of a door: such ones are counted, and wait until they are asked for.
         Check.True(GraphFound.Of("ajto", offers, [], []) is { Count: 2, All: 3 } && GraphFound.Of("lassan", offers, [], []) is { Count: 1, All: 1 });
         // Of what fits alike, that for another kind of thing comes last, also where it is for every day; what must be turned on first comes after all, under a line of its own.

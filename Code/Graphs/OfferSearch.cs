@@ -39,7 +39,7 @@ public sealed class OfferSearch
         var length = 0;
         foreach (var offer in offers)
         {
-            length += LengthOf(offer.Title) + LengthOf(offer.Group) + LengthOf(offer.Help);
+            length += LengthOf(offer.Title) + LengthOf(offer.Group) + LengthOf(offer.OtherGroup) + LengthOf(offer.Help);
             foreach (var name in offer.OtherNames) length += LengthOf(name);
         }
         (_written, _plain) = (new char[length], new char[length]);
@@ -49,7 +49,9 @@ public sealed class OfferSearch
             var offer = offers[index];
             var (title, names) = (at, Put(offer.Title));
             foreach (var name in offer.OtherNames) Put(name);
-            _texts[index] = new(title, names, at, Put(offer.Group), Put(offer.Help), (offer.IsEveryday ? Everyday : 0) + (offer.IsForOthers ? ForOthers : 0) + (offer.Lacks is null ? 0 : Lacking));
+            var group = at;
+            Put(offer.Group);
+            _texts[index] = new(title, names, group, Put(offer.OtherGroup), Put(offer.Help), (offer.IsEveryday ? Everyday : 0) + (offer.IsForOthers ? ForOthers : 0) + (offer.Lacks is null ? 0 : Lacking));
         }
         PlainLetters.Write(_written, _plain);
 

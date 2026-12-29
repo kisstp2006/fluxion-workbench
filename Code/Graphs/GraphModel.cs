@@ -167,6 +167,8 @@ public enum GraphFit
 public sealed record GraphOffer(string Id, string Title)
 {
     public string? Group { get; init; }
+    /// <summary>What its group is called too, as in another language: it is found by that as by its group.</summary>
+    public string? OtherGroup { get; init; }
     public string? Icon { get; init; }
     public string Family { get; init; } = GraphLook.OtherFamily;
     public string? Help { get; init; }
