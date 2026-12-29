@@ -53,6 +53,16 @@ static class ShellFaultTests
         public override void Draw(PanelUi ui) => ui.Text("Side");
     }
 
+    /// <summary>One with something that may not be saved, which it asks about before it is closed.</summary>
+    private sealed class UnsavedPanel : Panel
+    {
+        public bool Is;
+        public int Asked;
+        public override bool IsChanged => Is;
+        public override bool MayClose() => Asked++ > 0;
+        public override void Draw(PanelUi ui) => ui.Text("Behind");
+    }
+
     public static void Run() => Check.InFolder(folder =>
     {
         var layoutFile = Path.Combine(folder, "layout.json");
@@ -144,13 +154,19 @@ static class ShellFaultTests
         shell.GoTo(shell.Layout.Find(Side)!);
         Frames(shell);
         Check.True(shell.PanelAtFront is SidePanel, "whoever goes to it has the keys there, though it was seen already");
-        var (seen, panels) = (shell.Layout.Stacks.Select(static stack => stack.Active).ToArray(), shell.Panels.Count());
-        shell.AddPanel(Behind, "Globe", () => new SidePanel());
+        var seen = shell.Layout.Stacks.Select(static stack => stack.Active).ToArray();
+        shell.AddPanel(Behind, "Globe", () => new UnsavedPanel());
         var behind = shell.OpenBehind(Behind, "its state");
         Frames(shell);
         Check.True(behind is { IsActive: false, State: "its state" } && shell.Layout.Stacks.Select(static stack => stack.Active).SequenceEqual(seen) && shell.PanelAtFront is SidePanel, "what opens behind changes nothing that is seen");
-        Check.Same(shell.Panels.Count(), panels, "how many panels there are");
+        var unsaved = shell.Panels.OfType<UnsavedPanel>().Single();
+        var saved = LightIn(shell, behind);
+        unsaved.Is = true;
+        Check.True(LightIn(shell, behind) > saved, "its tab has a dot while it is not saved, though nobody looked at it yet");
         shell.CloseTab(behind);
+        Check.True(unsaved.Asked == 1 && shell.Layout.Tabs.Contains(behind), "it is asked before it is closed");
+        shell.CloseTab(behind);
+        Check.True(!shell.Layout.Tabs.Contains(behind), "it is closed after that");
 
         Begin();
         var tab = shell.Ui.BoxOf("tab." + Side)!.Value;
@@ -507,6 +523,19 @@ static class ShellFaultTests
     {
         foreach (var letter in words) shell.Typed(letter.ToString());
         shell.Frame();
+    }
+
+    /// <summary>How many pixels of a tab are bright, as its letters and its dot are.</summary>
+    private static int LightIn(Shell shell, DockTab tab)
+    {
+        const float Bright = 0.6f;
+        shell.Redraw();
+        Frames(shell);
+        var (box, picture, count) = (shell.Ui.BoxOf("tab." + tab.Key)!.Value, Picture.Of(shell, "tab-behind"), 0);
+        for (var y = (int)box.Y; y < box.Y + box.Height; y++)
+            for (var x = (int)box.X; x < box.X + box.Width; x++)
+                if (picture[x, y].X > Bright) count++;
+        return count;
     }
 
     private static void Frames(Shell shell)
