@@ -219,6 +219,9 @@ public interface IGraphHost
     /// <param name="onto">An input that is to take what the new one gives: only what can stand between the two is offered then.</param>
     IReadOnlyList<GraphOffer> Offers(GraphEnd? wire, GraphEnd? onto = null);
 
+    /// <summary>Another object whenever other nodes may be offered, as once the game's code was read again: a search that is open looks again then.</summary>
+    object? OfferedBy => null;
+
     /// <summary>What words that were typed stand for beside the names of the offers, as a number for one that is just that.</summary>
     IReadOnlyList<GraphOffer> OffersOf(string typed, GraphEnd? wire) => [];
 
