@@ -49,6 +49,9 @@ public sealed class GraphLive(Func<double>? seconds = null)
         Tell();
     }
 
+    /// <summary>What was said last of a socket; null where nothing was.</summary>
+    public LiveValue? Last(GraphEnd end) => _values.GetValueOrDefault(end);
+
     /// <summary>The node before which the game stands still; null while it goes on.</summary>
     public GraphHeld? Held
     {
@@ -113,9 +116,9 @@ public sealed class GraphLive(Func<double>? seconds = null)
         }
     }
 
-    /// <summary>How often a node ran, and how often it does in a second now.</summary>
-    internal (long All, double Rate) RunsOf(string node) => _nodes.TryGetValue(node, out var runs) ? RateOf(runs) : default;
-    internal (long All, double Rate) RunsOf(GraphWire wire) => _wires.TryGetValue(wire, out var runs) ? RateOf(runs) : default;
+    /// <summary>How often a node ran, or a wire was taken, and how often in a second now.</summary>
+    public (long All, double Rate) RunsOf(string node) => _nodes.TryGetValue(node, out var runs) ? RateOf(runs) : default;
+    public (long All, double Rate) RunsOf(GraphWire wire) => _wires.TryGetValue(wire, out var runs) ? RateOf(runs) : default;
 
     private (long All, double Rate) RateOf(Runs runs)
     {

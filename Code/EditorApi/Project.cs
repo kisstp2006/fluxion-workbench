@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
+using System.Globalization;
 using Fluxion.Core.Assets;
 using Fluxion.Core.Project;
 using Fluxion.Plugins.Kernel;
@@ -417,6 +418,12 @@ public static partial class NewFiles
         }
         return name.ToString();
     }
+
+    /// <summary>What a new script is called by what was typed; empty where nothing of it can be a name. A class has a name that can stand in code, and any other file one that a file can
+    /// have, with a capital.</summary>
+    /// <param name="row">What makes it: see <see cref="NewFileAttribute.Part"/>.</param>
+    public static string NameOf(PluginRow row, string typed) => row.Text("part") is null ? NameInCode(typed)
+        : FreeNames.InFiles(typed) is { Length: > 0 } name ? char.ToUpper(name[0], CultureInfo.CurrentCulture) + name[1..] : "";
 
     /// <summary>The namespace of the game's own code.</summary>
     public static string NamespaceOf(string projectFolder)
