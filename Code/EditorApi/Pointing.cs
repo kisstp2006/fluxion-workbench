@@ -69,7 +69,7 @@ public static class LinkedParts
         /// <summary>Whether a thing has a component or script, one inside an instance too.</summary>
         /// <param name="code">Knows what a script was called before.</param>
         public bool Has(Guid thing, string part, ICode? code = null) =>
-            scene.PartsOf(thing).Any(each => !each.IsTakenOff && (each.Name == part || each.IsScript && code?.Find(each.Name)?.Name == part));
+            scene.PartsOf(thing).Any(each => !each.IsTakenOff && (each.Name == part || each.IsScript && scene.PartNameOf(thing, each, code) is var name && (name == part || code?.Find(name)?.Name == part)));
 
         /// <summary>Whether a thing is in the scene, one inside an instance too.</summary>
         public bool IsThere(Guid thing) => scene.File.Find(thing) is not null || scene.InWorld(thing).IsAlive;

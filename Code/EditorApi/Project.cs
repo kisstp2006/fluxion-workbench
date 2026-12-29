@@ -123,12 +123,15 @@ public interface ICode
     TextPlace? PlaceOf(string part, string? field = null) => null;
     /// <summary>The same for a place that a description tells, as that of a field within another.</summary>
     TextPlace? PlaceOf(CodePlace place) => null;
-    /// <summary>A component or script by the name a scene gives it, by a former name too; null where the code has none.</summary>
+    /// <summary>A component or script by the name a scene gives it, by a former name too, or a script that a plugin describes by what it goes by (<see cref="NameOf"/>);
+    /// null where the code has none.</summary>
     PartDescription? Find(string part);
+    /// <summary>The scripts that plugins describe one by one, which <see cref="Description"/> has not; null where nobody asks for them.</summary>
+    PartDescribers? Described => null;
     /// <summary>What a script of a thing goes by, which <see cref="Find"/> takes: its type, or what says which one it is where a plugin describes scripts of the type one by one
     /// (<see cref="IPartDescriber"/>).</summary>
     /// <param name="jsonOf">What the script has at a key.</param>
-    string NameOf(string type, Func<string, string?> jsonOf) => type;
+    string NameOf(string type, Func<string, string?> jsonOf) => Described?.NameOf(type, jsonOf) ?? type;
     /// <summary>The errors and warnings of the code as it was saved last.</summary>
     IReadOnlyList<CodeProblem> Problems => Description?.Problems ?? [];
     /// <summary>Done when the code as it is saved now is known, or found to be wrong: how it is then. To be awaited before something needs

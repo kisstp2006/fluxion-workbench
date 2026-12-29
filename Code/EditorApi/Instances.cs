@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
+using System.Text.Json.Nodes;
 using Fluxion.Workbench;
 using Fluxion.Workbench.Interface;
 
@@ -86,6 +87,20 @@ public static class AnyThing
     {
         /// <summary>What a thing has at a path, whether the scene says it or the file of the instance it is of; null where neither does.</summary>
         public string? ValueOf(Guid thing, string path) => owner.TextOf(thing) is { } text && PartOf.PathIn(text, path) is { } at ? text.Json(at) : null;
+
+        /// <summary>What a part of a thing goes by, which <see cref="ICode.Find"/> and <see cref="PartLooks"/> take: its name, or what says which one a script is that a plugin
+        /// describes (<see cref="ICode.NameOf"/>).</summary>
+        public string PartNameOf(Guid thing, PartOf part, ICode? code) =>
+            !part.IsScript || code is null ? part.Name : code.NameOf(part.Name, key => owner.ValueOf(thing, $"{part.Path}/{key}"));
+
+        /// <summary>The same for the script that a path leads to or into: <c>scripts/0/Speed</c>, or by its type. Null where the thing has none there.</summary>
+        public string? ScriptNameAt(Guid thing, string path, ICode? code)
+        {
+            if (path.Split('/') is not [PartOf.Scripts, var place, ..]) return null;
+            var holder = $"{PartOf.Scripts}/{place}";
+            var type = PartOf.ScriptIn(holder)?.Type ?? (SceneJson.Read(owner.ValueOf(thing, $"{holder}/{PartOf.ScriptType}")) is JsonValue named && named.TryGetValue<string>(out var name) ? name : null);
+            return type is null ? null : owner.PartNameOf(thing, new(holder, type, IsScript: true), code);
+        }
 
         /// <summary>Whether a thing is on by itself, whatever it hangs from is.</summary>
         public bool IsOn(Guid thing) => (owner.Json(thing, Enabled) ?? owner.Below(thing, Enabled)) != Off;

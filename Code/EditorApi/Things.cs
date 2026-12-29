@@ -190,13 +190,17 @@ public sealed class PartLooks
 
     /// <summary>What a value of a thing is called, with its part before it: "Point light: Range".</summary>
     /// <param name="path">As <see cref="PartOf.Path"/> with the field behind it, or of a part alone.</param>
-    public string TitleOf(string path)
+    public string TitleOf(string path) => TitleAt(path, null);
+
+    /// <summary>The same where a script goes by another thing than its type (<see cref="ICode.NameOf"/>).</summary>
+    /// <param name="name">What it goes by; null for its type.</param>
+    public string TitleAt(string path, string? name)
     {
         var script = Api.PartOf.ScriptIn(path);
         var steps = path.Split('/');
-        var part = script is { } one ? Of(one.Type, true).Title : Knows(steps[0]) ? Of(steps[0]).Title : FieldRow.TitleOf(steps[0]);
+        var part = script is { } one ? Of(name ?? one.Type, true).Title : Knows(steps[0]) ? Of(steps[0]).Title : FieldRow.TitleOf(steps[0]);
         var field = script is { } its ? its.Field : steps.Length > 1 ? steps[^1] : "";
-        return field.Length == 0 ? part : $"{part}: {TitleOf(script?.Type ?? steps[0], field.Split('/')[^1])}";
+        return field.Length == 0 ? part : $"{part}: {TitleOf(script is null ? steps[0] : name ?? script.Value.Type, field.Split('/')[^1])}";
     }
 
     /// <summary>The icon of a thing of a scene, or of one inside an instance, wherever it is shown: its own where it has one, a cube for an
@@ -249,10 +253,14 @@ public sealed class PartLooks
     /// <summary>The parts whose names for people have some words in them.</summary>
     public IReadOnlyList<string> Called(string words) => [.. _rows.Keys.Where(part => Of(part).Title.Contains(words, StringComparison.CurrentCultureIgnoreCase))];
 
+    /// <param name="part">Its name, or what a script goes by that a plugin describes (<see cref="ICode.NameOf"/>).</param>
     public PartLook Of(string part, bool isScript = false)
     {
-        if (_made.TryGetValue(part, out var look)) return look;
         var row = _rows.GetValueOrDefault(part);
+        // It may be called otherwise the next time.
+        if (row is null && _editor.FindService<ICode>()?.Described?.Knows(part) is var (type, choice))
+            return new(part, choice.Title, choice.Icon ?? Of(type, isScript: true).Icon, 0, 0, null, null, IsListed: true);
+        if (_made.TryGetValue(part, out var look)) return look;
         var title = (row is null ? null : _words.Find(row.Id + ".title")) ?? FromName(part);
         return _made[part] = new(part, title, row?.Icon ?? (isScript ? ScriptIcon : OtherIcon), row?.Order ?? 0, (int)(row?.Number("rank", 0) ?? 0),
             row?.Text("common")?.Split(' ', StringSplitOptions.RemoveEmptyEntries), row?.Text("switch"), row?.Yes("unlisted") != true, row?.Yes("hidden") != true)
