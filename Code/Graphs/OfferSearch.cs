@@ -8,24 +8,35 @@ namespace Fluxion.Workbench.Graphs;
 public readonly record struct FoundOffer(GraphOffer Offer, bool IsCalledSo);
 
 /// <summary>
-/// Finds offers by what is typed: words in any order, whatever their capitals and accents. The beginning of a word goes before the inside of one, each in a title before what an offer is also
-/// called; its group comes after both, and its help last. Letters far apart count only where they begin words, as "tta" does those of "Turn to angles", and only where nothing else is found.
+/// Finds offers by what is typed: words in any order, whatever their capitals and accents. What fits in the language that is shown goes before what fits only in another one, the beginning of a
+/// word before the inside of one, and a title before what an offer is also called, of which the inside of a word tells nothing. A group comes after all names, and a help last. Letters far apart
+/// count only where they begin words, as "tta" does those of "Turn to angles", and only where nothing else is found.
 /// </summary>
 /// <remarks>All that offers are found by lies in one text, made once, so that a key that is typed goes through thousands in a small part of a frame: at the first key too, so that what goes
 /// through the letters is not left to be compiled better later.</remarks>
 public sealed class OfferSearch
 {
-    /// <summary>How well what was typed fits. What is better goes before all that is worse, whatever else is said for that.</summary>
-    private enum Fit { None, NameLetters, TitleLetters, InHelp, InGroup, WithinName, WithinTitle, StartsName, WordOfName, StartsTitle, WordOfTitle, BeginsTitle, IsTitle }
+    /// <summary>How well what was typed fits. The other names and the other title are those in another language.</summary>
+    private enum Fit
+    {
+        None, NameLetters, TitleLetters, InHelp, InGroup,
+        StartsOtherName, WordOfOtherName, StartsOtherTitle, WordOfOtherTitle, BeginsOtherTitle,
+        WithinTitle, IsOtherTitle,
+        StartsName, WordOfName, StartsTitle, WordOfTitle, BeginsTitle, IsTitle,
+    }
 
-    private const int FitWorth = 200, Everyday = 40, Newest = 16, ForOthers = -60, Lacking = -10_000;
+    /// <summary>What decides which goes first lies in one number, which is the quickest to put in order: whether it is there at all, the kind of its fit, whether it is for this kind of thing,
+    /// whether it does something, how well it fits, and last what is taken every day or was just now. Each counts only among those that are alike in all before it.</summary>
+    private const int FitPlace = 6, DoesPlace = FitPlace + FitBits, MeantPlace = DoesPlace + 1, KindPlace = MeantPlace + 1, TherePlace = KindPlace + FitBits, FitBits = 5;
+    /// <summary>Both together are less than the least step of a fit.</summary>
+    private const int Everyday = 40, Newest = 16;
     /// <summary>One letter is inside of nearly everything, two are in the help of nearly everything, and one is no beginnings of words.</summary>
     private const int LeastInside = 2, LeastInHelp = 3, LeastLetters = 2;
     /// <summary>Stands behind each name, and is in nothing that is typed.</summary>
     private const char End = '\n';
 
     /// <summary>Where the texts of an offer begin, one behind the other, and where the last ends.</summary>
-    private readonly record struct Texts(int Title, int OtherTitle, int Names, int Group, int Help, int End, int Worth);
+    private readonly record struct Texts(int Title, int Names, int OtherTitle, int OtherNames, int Group, int Help, int End, int Worth);
 
     /// <summary>All texts as they are written, and as they are compared.</summary>
     private readonly char[] _written, _plain;
@@ -41,17 +52,21 @@ public sealed class OfferSearch
         {
             length += LengthOf(offer.Title) + LengthOf(offer.OtherTitle) + LengthOf(offer.Group) + LengthOf(offer.OtherGroup) + LengthOf(offer.Help);
             foreach (var name in offer.OtherNames) length += LengthOf(name);
+            foreach (var name in offer.NamesElsewhere) length += LengthOf(name);
         }
         (_written, _plain) = (new char[length], new char[length]);
         var at = 0;
         for (var index = 0; index < _texts.Length; index++)
         {
             var offer = offers[index];
-            var (title, otherTitle, names) = (at, Put(offer.Title), Put(offer.OtherTitle));
+            var (title, names) = (at, Put(offer.Title));
             foreach (var name in offer.OtherNames) Put(name);
+            var (otherTitle, otherNames) = (at, Put(offer.OtherTitle));
+            foreach (var name in offer.NamesElsewhere) Put(name);
             var group = at;
             Put(offer.Group);
-            _texts[index] = new(title, otherTitle, names, group, Put(offer.OtherGroup), Put(offer.Help), (offer.IsEveryday ? Everyday : 0) + (offer.IsForOthers ? ForOthers : 0) + (offer.Lacks is null ? 0 : Lacking));
+            _texts[index] = new(title, names, otherTitle, otherNames, group, Put(offer.OtherGroup), Put(offer.Help),
+                (offer.Lacks is null ? 1 << TherePlace : 0) | (offer.IsForOthers ? 0 : 1 << MeantPlace) | (offer.IsValue ? 0 : 1 << DoesPlace) | (offer.IsEveryday ? Everyday : 0));
         }
         PlainLetters.Write(_written, _plain);
 
@@ -80,16 +95,19 @@ public sealed class OfferSearch
         foreach (var word in words) FitWord(word, fits);
         for (var index = 0; index < fits.Length; index++)
         {
-            if (fits[index] < Fit.StartsTitle) continue;
             var texts = _texts[index];
-            foreach (var title in (ReadOnlySpan<int>)[texts.Title, texts.OtherTitle])
-            {
-                if (fits[index] == Fit.IsTitle || !_plain.AsSpan(title, texts.Names - title).StartsWith(whole)) continue;
-                fits[index] = _plain[title + whole.Length] == End ? Fit.IsTitle : Fit.BeginsTitle;
-            }
+            if (fits[index] >= Fit.StartsTitle) FitWhole(ref fits[index], texts.Title, Fit.BeginsTitle, Fit.IsTitle);
+            else if (fits[index] >= Fit.StartsOtherTitle) FitWhole(ref fits[index], texts.OtherTitle, Fit.BeginsOtherTitle, Fit.IsOtherTitle);
         }
         if (!fits.AsSpan().ContainsAnyExcept(Fit.None) && string.Concat(words) is { Length: >= LeastLetters } letters) FitLetters(letters, fits);
         return Ranked(fits, recent);
+
+        void FitWhole(ref Fit fit, int title, Fit begins, Fit isAll)
+        {
+            if (!_plain.AsSpan(title).StartsWith(whole)) return;
+            var its = _plain[title + whole.Length] == End ? isAll : begins;
+            if (its > fit) fit = its;
+        }
     }
 
     [MethodImpl(MethodImplOptions.AggressiveOptimization)]
@@ -109,17 +127,18 @@ public sealed class OfferSearch
                 continue;
             }
             var starts = PlainLetters.StartsWord(_written, at);
-            var inside = word.Length >= LeastInside;
             var isWord = starts && (!char.IsLetterOrDigit(_plain[at + word.Length]) || PlainLetters.StartsWord(_written, at + word.Length));
-            // In a group and in what is said of an offer the inside of a word tells nothing at all.
-            var (fit, most, end) =
-                at < texts.Names ? (isWord ? Fit.WordOfTitle : starts ? Fit.StartsTitle : inside ? Fit.WithinTitle : Fit.None, Fit.WordOfTitle, texts.Names)
-                : at < texts.Group ? (isWord ? Fit.WordOfName : starts ? Fit.StartsName : inside ? Fit.WithinName : Fit.None, Fit.WordOfName, texts.Group)
-                : at < texts.Help ? (starts ? Fit.InGroup : Fit.None, Fit.InGroup, texts.Help)
-                : (starts && word.Length >= LeastInHelp ? Fit.InHelp : Fit.None, word.Length >= LeastInHelp ? Fit.InHelp : Fit.None, texts.End);
+            // The inside of a word tells something only in the title that is seen.
+            var (fit, most) =
+                at < texts.Names ? (isWord ? Fit.WordOfTitle : starts ? Fit.StartsTitle : word.Length >= LeastInside ? Fit.WithinTitle : Fit.None, Fit.WordOfTitle)
+                : at < texts.OtherTitle ? (isWord ? Fit.WordOfName : starts ? Fit.StartsName : Fit.None, Fit.WordOfName)
+                : at < texts.OtherNames ? (isWord ? Fit.WordOfOtherTitle : starts ? Fit.StartsOtherTitle : Fit.None, Fit.WordOfOtherTitle)
+                : at < texts.Group ? (isWord ? Fit.WordOfOtherName : starts ? Fit.StartsOtherName : Fit.None, Fit.WordOfOtherName)
+                : at < texts.Help ? (starts ? Fit.InGroup : Fit.None, Fit.InGroup)
+                : word.Length >= LeastInHelp ? (starts ? Fit.InHelp : Fit.None, Fit.InHelp) : (Fit.None, Fit.None);
             if (fit > best[offer]) best[offer] = fit;
-            // On to where something better can be.
-            at = best[offer] >= most ? end : at + 1;
+            // What comes further back fits less well.
+            at = best[offer] >= most ? texts.End : at + 1;
         }
         for (var index = 0; index < fits.Length; index++)
             if (best[index] < fits[index]) fits[index] = best[index];
@@ -136,7 +155,7 @@ public sealed class OfferSearch
         for (var index = 0; index < fits.Length; index++)
         {
             if (fits[index] == Fit.None) continue;
-            var score = (int)fits[index] * FitWorth + _texts[index].Worth + (places.Count > 0 ? places.GetValueOrDefault(Offers[index].Id) : 0);
+            var score = ScoreOf(fits[index], _texts[index].Worth) + (places.Count > 0 ? places.GetValueOrDefault(Offers[index].Id) : 0);
             found[count++] = (long)-score << PlaceBits | (uint)index;
         }
         Array.Sort(found, 0, count);
@@ -147,6 +166,15 @@ public sealed class OfferSearch
             ranked[index] = new(Offers[offer], fits[offer] != Fit.InHelp);
         }
         return ranked;
+    }
+
+    private static int ScoreOf(Fit fit, int worth)
+    {
+        // What it is called in one language is one kind of fit, however well that fits.
+        var kind = fit >= Fit.StartsName ? Fit.StartsName : fit is >= Fit.StartsOtherName and <= Fit.BeginsOtherTitle ? Fit.StartsOtherName : fit;
+        // Who types all of a value's title means the value.
+        if (fit is Fit.IsTitle or Fit.IsOtherTitle) worth |= 1 << DoesPlace;
+        return worth | (int)kind << KindPlace | (int)fit << FitPlace;
     }
 
     /// <summary>Finds the names whose words begin with the typed letters, one or several of each word, in their order.</summary>

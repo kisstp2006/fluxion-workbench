@@ -84,7 +84,7 @@ static partial class GraphTests
         var search = new OfferSearch(offers);
         string Found(string typed) => string.Join(' ', search.Find(typed).Select(static found => found.Offer.Id));
         // Letters far apart are nothing, the beginning of a word goes before its inside, and a title before all else.
-        Check.Same(Found("door"), "open angles lamp");
+        Check.Same(Found("door"), "open angles");
         Check.Same(Found("ajto"), "open close angles");
         Check.Same(Found("AJTÓ"), "open close angles");
         Check.Same(Found("ajto\u0301"), "open close angles");
@@ -101,15 +101,32 @@ static partial class GraphTests
         Check.Same((Found("kamera"), Found("camera")), ("orbit", "orbit"));
         // Its help alone speaks of a door: such ones are counted, and wait until they are asked for.
         Check.True(GraphFound.Of("ajto", offers, [], []) is { Count: 2, All: 3 } && GraphFound.Of("lassan", offers, [], []) is { Count: 1, All: 1 });
-        // Of what fits alike, that for another kind of thing comes last, also where it is for every day; what must be turned on first comes after all, under a line of its own.
+        // What is for another kind of thing comes behind all that is called so, also where it is for every day; what must be turned on first comes after all, under a line of its own.
         GraphOffer[] turns = [new("space", "Turn") { IsForOthers = true, IsEveryday = true }, new("off", "Turn") { Lacks = "Animation" }, new("flat", "Turn"), new("near", "Return"), new("far", "Turn on")];
         string Rows(string typed) => string.Join(' ', GraphFound.Of(typed, turns, [], ["space"]).Rows.Select(static row => row.Offer?.Id ?? "-"));
-        Check.Same(Rows("turn"), "flat space far near - off");
+        Check.Same(Rows("turn"), "flat far space near - off");
         Check.Same(Rows(""), "space flat near far");
-        // A title in another language is a title, and goes before a word for the search.
-        var spin = new OfferSearch([new("wheel", "Kerék") { OtherTitle = "Wheel", OtherNames = ["rotation"] }, new("spun", "Forgás beállítása") { OtherTitle = "Set rotation" }, new("spin", "Forgás") { OtherTitle = "Rotation" }]);
+        // In a flat game what turns a thing there goes before what turns a head in a room, even where only its other names have what was typed.
+        var flat = new OfferSearch([new("headset", "Fordulás") { IsForOthers = true }, new("angle", "Elfordítás 2D-ben") { OtherNames = ["fordul", "fordulás"] }]);
+        Check.Same(string.Join(' ', flat.Find("fordul").Select(static found => found.Offer.Id)), "angle headset");
+        // A title in another language is found as a title, and goes before a word for the search in that language.
+        var spin = new OfferSearch([new("wheel", "Kerék") { OtherTitle = "Wheel", NamesElsewhere = ["rotation"] }, new("spun", "Forgás beállítása") { OtherTitle = "Set rotation" }, new("spin", "Forgás") { OtherTitle = "Rotation" }]);
         Check.Same(string.Join(' ', spin.Find("rotation").Select(static found => found.Offer.Id)), "spin spun wheel");
         Check.Same(string.Join(' ', spin.Find("forgas").Select(static found => found.Offer.Id)), "spin spun");
+        // What fits in the language that is shown goes before what fits in another alone, and the inside of a word tells nothing but in the title that is seen.
+        var sounds = new OfferSearch([
+            new("attach", "Ráakasztás egy dologra") { OtherTitle = "Attach to a thing", NamesElsewhere = ["hang", "parent"], IsEveryday = true }, new("scene", "Másik jelenet megnyitása") { OtherTitle = "Change the scene", NamesElsewhere = ["Scenes.Change"] },
+            new("noise", "Háttérhang") { OtherTitle = "Background noise" }, new("play", "Hang lejátszása") { OtherTitle = "Play a sound" }, new("if", "Ha") { OtherTitle = "If" }, new("far", "Kifelé") { OtherTitle = "Outwards" }]);
+        Check.Same(string.Join(' ', sounds.Find("hang").Select(static found => found.Offer.Id)), "play noise attach");
+        // All of a title in another language is meant, before letters that are inside of a word here.
+        Check.Same(string.Join(' ', sounds.Find("if").Select(static found => found.Offer.Id)), "if far");
+        // What does something goes before a value that is called so, an everyday one first, unless all of the value's title is typed.
+        var turning = new OfferSearch([
+            new("follows", "Vele fordul") { IsValue = true, OtherTitle = "Top level" }, new("away", "Elfordítás oldalra") { OtherNames = ["fordul", "forgás"] }, new("slowly", "Elfordítás 3D-ben") { OtherNames = ["fordul"], IsEveryday = true },
+            new("spin", "Forgás") { IsValue = true, OtherTitle = "Rotation" }, new("set", "Forgás beállítása") { IsValue = true, OtherTitle = "Set rotation" }]);
+        Check.Same(string.Join(' ', turning.Find("fordul").Select(static found => found.Offer.Id)), "slowly away follows");
+        Check.Same(string.Join(' ', turning.Find("forgas").Select(static found => found.Offer.Id)), "spin away set");
+        Check.Same(string.Join(' ', turning.Find("rotation").Select(static found => found.Offer.Id)), "spin set");
         // The letters that were typed are marked in the title where they stand in it, and nothing is where another name was found.
         Check.Same(string.Join(' ', QuickMatch.Places("ajto", "Az ajtó", onlyMeant: true)), "3 4 5 6");
         Check.Same(string.Join(' ', QuickMatch.Places("fsz", "Fordulás szögekbe", onlyMeant: true)), "0 9 10");
@@ -126,7 +143,7 @@ static partial class GraphTests
         string[] parts = ["tu", "do", "an", "gles", "in", "3D", "play", "so", "und", "set", "co", "lour", "spe", "ed", "moz", "gat", "ás", "sző", "ge", "kbe", "aj", "tó", "he", "ly"];
         string[] words = ["Turn", "door", "ajtó", "to", "angles", .. Enumerable.Range(0, 200).Select(_ => string.Concat(random.GetItems(parts, 1 + random.Next(3))))];
         string Text(int count) => string.Join(' ', Enumerable.Range(0, count).Select(_ => words[random.Next(words.Length)]));
-        var offers = Enumerable.Range(0, Many).Select(index => new GraphOffer("offer" + index, Text(3) + " " + index) { Group = Text(1), Help = Text(12), OtherNames = [Text(4), $"Class{index}.{Text(1)}", Text(1), Text(1)], IsEveryday = index % 9 == 0 }).ToArray();
+        var offers = Enumerable.Range(0, Many).Select(index => new GraphOffer("offer" + index, Text(3) + " " + index) { Group = Text(1), Help = Text(12), OtherNames = [Text(1), Text(1)], OtherTitle = Text(3), NamesElsewhere = [$"Class{index}.{Text(1)}", Text(1), Text(1)], IsEveryday = index % 9 == 0, IsValue = index % 3 == 0 }).ToArray();
         var clock = Stopwatch.StartNew();
         var search = new OfferSearch(offers);
         var laid = clock.Elapsed.TotalMilliseconds;

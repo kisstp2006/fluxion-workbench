@@ -178,11 +178,15 @@ public sealed record GraphOffer(string Id, string Title)
     public string? Note { get; init; }
     /// <summary>What must be turned on before it can be used, as a plugin that the game has not: it is shown dim, behind all that is there.</summary>
     public string? Lacks { get; init; }
-    /// <summary>What else people call it, as "lerp".</summary>
+    /// <summary>What else people call it, as "lerp", in the language of its title.</summary>
     public IReadOnlyList<string> OtherNames { get; init; } = [];
+    /// <summary>What else it is called in the language of its other title: found by one of these it stands behind all that the language of its title has.</summary>
+    public IReadOnlyList<string> NamesElsewhere { get; init; } = [];
+    /// <summary>It is a value of something, as a field of a component is: what does something goes before it, unless all of its title is typed.</summary>
+    public bool IsValue { get; init; }
     /// <summary>It is shown before anything is typed.</summary>
     public bool IsEveryday { get; init; }
-    /// <summary>It is for another kind of thing than the graph, as one in space is in a flat game: it stands behind what fits as well.</summary>
+    /// <summary>It is for another kind of thing than the graph, as one in space is in a flat game: it stands behind all others that are called so.</summary>
     public bool IsForOthers { get; init; }
     /// <summary>What whoever made the offer knows it by.</summary>
     public object? Of { get; init; }

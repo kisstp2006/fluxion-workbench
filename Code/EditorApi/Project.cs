@@ -115,6 +115,8 @@ public interface ICode
     /// <summary>The description has what the game's own code brings, or there is no such code. Before that it has only what the engine brings, and a
     /// script it does not have is not a fault yet.</summary>
     bool KnowsTheGame => Description is not null;
+    /// <summary>What the engine brings with all of its plugins, whether the game has them on or not; null before it is known.</summary>
+    CodeDescription? OfEngine => null;
     /// <summary>It is being compiled and described just now.</summary>
     bool IsWorking { get; }
     CodeState State => IsWorking ? CodeState.Working : Description is null ? CodeState.None : CodeState.Ready;
