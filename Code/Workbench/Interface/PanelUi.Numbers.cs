@@ -294,7 +294,8 @@ public sealed unsafe partial class PanelUi
     private string TextOf(double value, in NumberLook look, bool plain = false)
     {
         var text = value.ToString(look.Places is { } places ? "F" + places : look.Unit == "°" ? "0.##" : "0.###", CultureInfo.InvariantCulture);
-        if (text is "-0") text = "0";
+        // What is rounded to nought has no sign.
+        if (text[0] == '-' && text.AsSpan(1).IndexOfAnyExcept('0', '.') < 0) text = text[1..];
         text = text.Replace(Point, DecimalSign);
         return plain ? text : text.Replace('-', '−');
     }

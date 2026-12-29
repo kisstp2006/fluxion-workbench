@@ -87,11 +87,16 @@ public static class NamedNumbers
         // One that no name stands for any more is shown as it is, and can be left so.
         if (!numbers.Contains(number)) numbers.Add(number);
         var chosen = numbers.IndexOf(number);
-        if (ui.Choice(id, ref chosen, [.. numbers.Select(NameOf)], mixed: row.Value.IsMixed)) Give(numbers[chosen]);
+        if (ui.Choice(id, ref chosen, [.. numbers.Select(each => NameOf(each, names, none))], mixed: row.Value.IsMixed)) Give(numbers[chosen]);
 
-        string NameOf(int each) => each >= 0 && each < names.Count ? names[each] : each == NoneNumber && none is not null ? none : each.ToString(CultureInfo.CurrentCulture);
         void Give(int given) => edits.Change(ui, row, (edit, _) => row.Set(edit, FieldRow.Json(given)));
     }
+
+    /// <summary>What the field says where it is only shown; null where the names are not known, or the picked entities differ.</summary>
+    public static string? WordsOf(FieldRow row, IReadOnlyList<string>? names, string? none) => names is null || row.Value.IsMixed ? null : NameOf((int)(row.NumberOn(row.Entities[0]) ?? 0), names, none);
+
+    private static string NameOf(int number, IReadOnlyList<string> names, string? none) =>
+        number >= 0 && number < names.Count ? names[number] : number == NoneNumber && none is not null ? none : number.ToString(CultureInfo.CurrentCulture);
 
     /// <summary>The one file that a field beside this one names on all the entities, by its id or by its path; null where they name several.</summary>
     /// <param name="key">The key of that field, <c>sprite_frames</c>.</param>

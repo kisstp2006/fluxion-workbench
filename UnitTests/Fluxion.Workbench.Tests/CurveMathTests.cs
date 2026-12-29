@@ -183,7 +183,7 @@ static class CurveMathTests
         Check.Same(TimeText.Of(3600 + 65, 24), "1:01:05.00");
         Check.Same(TimeText.Of(-1.5, 30), "-0:01.15");
         Check.Same(TimeText.Of(1, 8), "0:01.0");
-        foreach (var (typed, rate, seconds) in ((string, float, double)[])[("0:04.20", 30, 4 + 20 / 30d), ("4.20", 30, 4 + 20 / 30d), ("4", 30, 4), ("1:15,5", 0, 75.5), (" 1:00:00 ", 0, 3600), (".15", 30, 0.5), ("-0:01.15", 30, -1.5), ("4.5", 0, 4.5)])
+        foreach (var (typed, rate, seconds) in ((string, float, double)[])[("0:04.20", 30, 4 + 20 / 30d), ("4.20", 30, 4 + 20 / 30d), ("4", 30, 4), ("1:15,5", 0, 75.5), (" 1:00:00 ", 0, 3600), (".15", 30, 0.5), ("-0:01.15", 30, -1.5), ("4.5", 0, 4.5), ("1,5", 30, 1.5), ("0:01,25", 24, 1.25), ("-2,5", 30, -2.5)])
             Check.True(TimeText.Read(typed, rate) is { } read && Near(read, seconds, 1e-9), $"{typed} is {TimeText.Read(typed, rate)}");
         foreach (var typed in (string[])["", "x", "1:x", "1:2:3:4", "1.2.3", ".", "1e5", "+4", "1::2"]) Check.Same(TimeText.Read(typed, 30), null, typed);
         for (var frame = 0; frame < 5000; frame += 7) Check.True(Near(TimeText.Read(TimeText.Of(frame / 23.976, 23.976f), 23.976f)!.Value, frame / 23.976, 1e-3), $"frame {frame}");

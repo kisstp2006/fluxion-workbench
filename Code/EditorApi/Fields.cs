@@ -40,6 +40,10 @@ public abstract class FieldView
     /// (<see cref="Core.Assets.MultipliesAttribute"/>). Else such a field has a line of its own.</summary>
     public virtual bool CanBeSmall => false;
     public virtual void DrawSmall(PanelUi ui, string id, FieldRow row) => Draw(ui, id, row);
+
+    /// <summary>The value in words, where it is only shown, as while an animation moves it: the name that a number stands for. Null where the value
+    /// tells enough by itself.</summary>
+    public virtual string? WordsOf(FieldRow row) => null;
 }
 
 /// <summary>On an <see cref="IStandIn"/>: the field that it tells of, by its component and the keys of the row.</summary>

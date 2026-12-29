@@ -184,7 +184,7 @@ public sealed unsafe partial class PanelUi
         if (enabled && Clicks(number)) OpenPicker(number, color);
         using (FieldBox(number, _popup == number, 0, FieldHeight, !enabled, false, Cursor.PointingHand))
         {
-            Raw.Empty(new Declaration { Width = Sizing.Fixed(30), Height = Sizing.Fixed(12), CornerRadius = Corners.All(2), BackgroundColor = Of(mixed ? Shades.Hover : color with { A = 1 }) });
+            Raw.Empty(new Declaration { Width = Sizing.Fixed(30), Height = Sizing.Fixed(12), CornerRadius = Corners.All(2), BackgroundColor = Of(mixed ? Shades.Hover : color with { A = 1 }), Border = new Border { Color = Of(Shades.Line), Width = Padding.All(1) } });
             Fitting(mixed ? MixedMark : words ?? WordsOf(color, isLight), Shades.Text);
         }
         return PickerBelow(number, ref color, alpha, isLight);
