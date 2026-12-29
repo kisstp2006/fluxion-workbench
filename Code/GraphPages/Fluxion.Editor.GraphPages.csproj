@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>Fluxion.Editor.GraphPages</RootNamespace>
+    <Description>The page around the sheets of a document that is nodes, for plugins that have a kind of graph: its bar, the list of the nodes there are, and how each sheet was looked at last.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <Using Include="Fluxion.Core.Graphics.Color" Alias="Color" />
+    <ProjectReference Include="../EditorApi/Fluxion.Editor.Api.csproj" />
+    <ProjectReference Include="../Graphs/Fluxion.Workbench.Graphs.csproj" />
+  </ItemGroup>
+</Project>

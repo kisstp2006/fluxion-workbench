@@ -6,6 +6,8 @@ The window of a tool that is made of plugins, and what the writer of a plugin fo
 |---|---|
 | `Code/Workbench` | `Fluxion.Workbench`: a window with docked panels, commands, menus, keys, settings, themes, and the widgets panels are drawn with. It knows no scene and no asset, so any tool can stand on it. |
 | `Code/EditorApi` | `Fluxion.Editor.Api`: the project, open scenes, what is picked, assets, views with their tools and handles, fields, problems, output and play, as interfaces and rows. |
+| `Code/Curves`, `Code/Graphs` | Two sheets that know no file: values that change along a line, and nodes with their wires. |
+| `Code/GraphPages` | `Fluxion.Editor.GraphPages`: the page around the sheets of a document that is nodes, for plugins that have a kind of graph. |
 | `Data` | Themes, sets of keys and layouts. It is a plugin without code, and lies beside each program as `Basics`. |
 | `UnitTests` | One program: all tests, or those whose names it is given. |
 
