@@ -5,6 +5,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using Fluxion.Plugins.Kernel;
 using Fluxion.Plugins.Scripting;
+using Fluxion.SceneText;
 using Fluxion.Workbench;
 using Fluxion.Workbench.Interface;
 
@@ -342,7 +343,9 @@ public sealed class FieldRow
 
     /// <summary>The name for people, made of the one in code: <c>MaxSpeed</c> is "Max speed".</summary>
     public string Title => TitleOf(Field);
-    public static string TitleOf(FieldDescription field) => field.Hints.GetValueOrDefault("displayName") ?? TitleOf(field.Member.Length > 0 ? field.Member : field.Key);
+    public static string TitleOf(FieldDescription field) => field.Hints.GetValueOrDefault(TitleHint) ?? TitleOf(field.Member.Length > 0 ? field.Member : field.Key);
+    /// <summary>The hint with the very title of a field, as .NET's <c>[DisplayName]</c> gives it.</summary>
+    public const string TitleHint = "displayName";
     public string? Tip => Field.Doc;
     public string? Unit => UnitOf(Field);
     public static string? UnitOf(FieldDescription field) => field.Hints.GetValueOrDefault("unit");
@@ -367,7 +370,10 @@ public sealed class FieldRow
     /// <summary>What a shown number is times the kept one: an angle is kept in radians and shown in degrees, and so is how fast one turns. A cone is
     /// kept from its middle to its edge and shown from edge to edge, as it is seen.</summary>
     public double Shown => ShownOf(Field);
-    public static double ShownOf(FieldDescription field) => UnitOf(field) is "°" or "°/s" ? HalfTurn / Math.PI * (field.Hints.GetValueOrDefault("handle") == "Cone" ? 2 : 1) : 1;
+    public static double ShownOf(FieldDescription field) => UnitOf(field) is "°" or "°/s" && !field.Hints.ContainsKey(HeldAsShown) ? HalfTurn / Math.PI * (field.Hints.GetValueOrDefault("handle") == "Cone" ? 2 : 1) : 1;
+
+    /// <summary>The hint that a number is kept in the unit it is shown in, an angle too: as by scripts that count in degrees.</summary>
+    public const string HeldAsShown = "heldAsShown";
 
     /// <summary>What the code puts it under, by .NET's <c>[Category]</c>; empty where it says none.</summary>
     public string Category => Field.Hints.GetValueOrDefault("category") ?? "";
@@ -573,7 +579,7 @@ public sealed class FieldRow
         return ((float)Math.Clamp(number, float.MinValue, float.MaxValue)).ToString("R", CultureInfo.InvariantCulture);
     }
 
-    /// <summary><c>MaxSpeed</c>, <c>max_speed</c> and <c>_maxSpeed</c> are "Max speed".</summary>
+    /// <summary><c>MaxSpeed</c>, <c>max_speed</c> and <c>_maxSpeed</c> are "Max speed"; "Max Speed" is what somebody wrote for people.</summary>
     public static string TitleOf(string name)
     {
         var title = new System.Text.StringBuilder();
@@ -583,7 +589,7 @@ public sealed class FieldRow
             var letter = name[index];
             if (letter == '_') title.Append(' ');
             else if (index == 0) title.Append(char.ToUpperInvariant(letter));
-            else if (char.IsUpper(letter) && !char.IsUpper(name[index - 1])) title.Append(' ').Append(index + 1 < name.Length && char.IsUpper(name[index + 1]) ? letter : char.ToLowerInvariant(letter));
+            else if (char.IsUpper(letter) && name[index - 1] is not ' ' and var before && !char.IsUpper(before)) title.Append(' ').Append(index + 1 < name.Length && char.IsUpper(name[index + 1]) ? letter : char.ToLowerInvariant(letter));
             else title.Append(letter);
         }
         return title.ToString();
@@ -591,7 +597,8 @@ public sealed class FieldRow
 
     private double? Number(string hint) => double.TryParse(Field.Hints.GetValueOrDefault(hint), NumberStyles.Float, CultureInfo.InvariantCulture, out var number) ? number : null;
 
-    private string PathOf(string key) => Holder.Length == 0 ? key : Holder + "/" + key;
+    /// <summary>A key may have a slash of its own, as the value "On/off" of a script has.</summary>
+    private string PathOf(string key) => Holder.Length == 0 ? ScenePath.Of(key) : Holder + "/" + ScenePath.Of(key);
 
     private void SetNumber(IFieldEdit edit, Guid entity, string? value, int index, double number)
     {
@@ -718,6 +725,9 @@ public sealed class FieldRow
 
     /// <summary>Whether the document itself has the value for one of the entities, under any name the field ever had.</summary>
     public bool IsWrittenOn(Guid entity) => WrittenOn(entity) is not null;
+
+    /// <summary>Where a value of one key stands in a thing, as <c>scripts/0/Speed</c>.</summary>
+    public string Path => PathOf(Field.Key);
 
     /// <summary>Where its value stands in a thing: one path, <c>SpotLight3D/intensity</c>, or one for each number that has a key of its own.</summary>
     public IEnumerable<string> Paths => _keys.Select(PathOf);

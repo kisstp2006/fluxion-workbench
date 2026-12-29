@@ -12,7 +12,7 @@ internal sealed class AssetAndMore(FieldRow whole) : IFieldOwner
 
     private readonly FieldRow _whole = whole;
     private readonly FieldDescription _said = whole.Field.Fields[0];
-    private readonly string _at = whole.Holder.Length == 0 ? whole.Field.Key : whole.Holder + "/" + whole.Field.Key;
+    private readonly string _at = whole.Path;
 
     public static (FieldRow Asset, FieldRow? More) Of(FieldRow row)
     {

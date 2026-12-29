@@ -34,9 +34,10 @@ static class FieldTests
         ReadsBelow();
         SaysMoreOfAssets();
         TellsWhatIsUsed();
+        TakesAnyKey();
         WritesLetters();
         ListsParts();
-        foreach (var (name, title) in ((string, string)[])[("MaxSpeed", "Max speed"), ("max_speed", "Max speed"), ("_isOn", "Is on"), ("UVScale", "UVScale"), ("X", "X"), ("", "")]) Check.Same(FieldRow.TitleOf(name), title);
+        foreach (var (name, title) in ((string, string)[])[("MaxSpeed", "Max speed"), ("max_speed", "Max speed"), ("_isOn", "Is on"), ("UVScale", "UVScale"), ("X", "X"), ("Max Speed", "Max Speed"), ("On/off", "On/off"), ("", "")]) Check.Same(FieldRow.TitleOf(name), title);
     }
 
     private static FieldDescription Field(string key, FieldShape shape, string? standard, Dictionary<string, string>? hints = null, params FieldDescription[] fields) =>
@@ -112,6 +113,7 @@ static class FieldTests
         // An angle and how fast one turns are both kept in radians, and both are shown in degrees.
         foreach (var unit in (string[])["°", "°/s"])
             Check.True(Math.Abs(new FieldRow(scene, both, "Lamp", Field("turning", FieldShape.Number, "0", new() { ["unit"] = unit })).Shown - 180 / Math.PI) < 1e-9, unit);
+        Check.Same(new FieldRow(scene, both, "Lamp", Field("turning", FieldShape.Number, "0", new() { ["unit"] = "°", [FieldRow.HeldAsShown] = "true" })).Shown, 1.0, "unless whoever describes it keeps it in degrees");
         string?[] from = [.. both.Select(power.ValueOn)];
         using (var edit = scene.Edit("drag"))
         {
@@ -361,6 +363,25 @@ static class FieldTests
         public void Commit() { }
         public void Cancel() { }
         public void Dispose() { }
+    }
+
+    /// <summary>A key is one step of a path whatever stands in it: people give names to the values of their scripts.</summary>
+    private static void TakesAnyKey()
+    {
+        const string Thing = "44444444-4444-4444-8444-444444444444";
+        var scene = new Scene_($$"""{ "fluxion_scene": 3, "entities": [ { "uuid": "{{Thing}}", "Lamp": { "On/off": true, "On": { "off": 1 } } } ] }""");
+        FieldRow Row(string key, FieldShape shape = FieldShape.Switch, string standard = "false") => new(scene, [new(Thing)], "Lamp", Field(key, shape, standard));
+        var row = Row("On/off");
+        Check.Same((row.Value, row.Path), (new("true", false, true), "Lamp/On~1off"));
+        row.Set("false", "off");
+        Row("a~b", FieldShape.Number, "0").Set("2", "a number");
+        Check.Same(scene.File.Find(new(Thing))!.Json("Lamp"), """{ "On/off": false, "On": { "off": 1 }, "a~b": 2 }""");
+        using (var edit = scene.Edit("put back"))
+        {
+            Row("On/off").PutBack(edit);
+            edit.Commit();
+        }
+        Check.True(!Row("On/off").Value.IsWritten && Row("a~b", FieldShape.Number, "0").Value.Json == "2");
     }
 
     private static void PicksTopmost()
