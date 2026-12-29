@@ -22,6 +22,8 @@ public abstract class OpenTexts<TText, TDocument> : IDisposable where TText : cl
     /// <summary>What the engine was given in place of files on the disk.</summary>
     private readonly Dictionary<string, TText> _given = new(StringComparer.OrdinalIgnoreCase);
     private readonly HashSet<string> _toGive = new(StringComparer.OrdinalIgnoreCase);
+    /// <summary>Those that say something else since <see cref="Rested"/> was raised for them.</summary>
+    private readonly HashSet<string> _resting = new(StringComparer.OrdinalIgnoreCase);
     private GameApplication? _givenTo;
     private long _changedLast;
 
@@ -47,7 +49,7 @@ public abstract class OpenTexts<TText, TDocument> : IDisposable where TText : cl
     protected abstract TDocument Made(TextHome home, string path, TText? text);
     /// <summary>Reads a file's text, beside the window.</summary>
     protected abstract TText Read(byte[] bytes, string path);
-    /// <summary>So long nothing is changed before the engine is given it. Nought gives it with the next frame.</summary>
+    /// <summary>So long nothing is changed before the engine is given it, and <see cref="Rested"/> is raised. Nought does both with the next frame.</summary>
     protected virtual TimeSpan LeftAlone => TimeSpan.Zero;
     /// <summary>The engine is given a file from when it is opened on, and not only what is not saved: it makes something else of one that is being worked on.</summary>
     protected virtual bool GivesFromTheStart => false;
@@ -56,6 +58,9 @@ public abstract class OpenTexts<TText, TDocument> : IDisposable where TText : cl
 
     /// <summary>What a file says is another, or it was closed; with its path from the project's folder.</summary>
     public event Action<string>? Changed;
+    /// <summary>The same once nothing was changed for <see cref="LeftAlone"/>, for who makes something of a file that takes longer: while something is dragged it is not told.
+    /// The engine was given the text by then.</summary>
+    public event Action<string>? Rested;
 
     protected IReadOnlyList<TDocument> Open => _open;
 
@@ -105,6 +110,7 @@ public abstract class OpenTexts<TText, TDocument> : IDisposable where TText : cl
         if (!_told.TryGetValue(path, out var told) || !document.IsSame(told, text))
         {
             _told[path] = text;
+            _resting.Add(path);
             Changed.Tell(path);
         }
         GiveSoon(path);
@@ -129,6 +135,7 @@ public abstract class OpenTexts<TText, TDocument> : IDisposable where TText : cl
     private void LetGoOf(string path, TDocument? closed)
     {
         _told.Remove(path);
+        _resting.Add(path);
         Changed.Tell(path);
         _toGive.Add(path);
         GiveNow(closed);
@@ -144,7 +151,7 @@ public abstract class OpenTexts<TText, TDocument> : IDisposable where TText : cl
 
     private async void GiveSoon(string path)
     {
-        if (_given.GetValueOrDefault(path) == Wanted(path)) return;
+        if (_given.GetValueOrDefault(path) == Wanted(path) && !_resting.Contains(path)) return;
         _changedLast = Stopwatch.GetTimestamp();
         if (!_toGive.Add(path) || _toGive.Count > 1) return;
         while (LeftAlone - Stopwatch.GetElapsedTime(_changedLast) is { Ticks: > 0 } still) await Task.Delay(still);
@@ -156,8 +163,15 @@ public abstract class OpenTexts<TText, TDocument> : IDisposable where TText : cl
     /// <param name="closed">One whose file is given back to the disk.</param>
     private void GiveNow(TDocument? closed)
     {
-        string[] paths = [.. _toGive];
+        string[] paths = [.. _toGive], rested = [.. _resting];
         _toGive.Clear();
+        _resting.Clear();
+        GiveEngine(paths, closed);
+        foreach (var path in rested) Rested.Tell(path);
+    }
+
+    private void GiveEngine(string[] paths, TDocument? closed)
+    {
         if (IsGone || _engine is not { IsReady: true, Application: { } application }) return;
         if (application != _givenTo)
         {
@@ -201,6 +215,7 @@ public abstract class OpenTexts<TText, TDocument> : IDisposable where TText : cl
         _open.Clear();
         _told.Clear();
         _toGive.Clear();
+        _resting.Clear();
         _given.Clear();
     }
 
