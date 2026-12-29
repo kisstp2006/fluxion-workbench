@@ -40,6 +40,7 @@ static class JoinedTests
     {
         Check.InFolder(OverKinds);
         Check.InFolder(SavedOverKinds);
+        Check.InFolder(SavedAsFarAsItCanBe);
         Check.InFolder(TakenBackAfterSaving);
         Check.InFolder(WithoutTheClosed);
         Check.InFolder(AskedFirst);
@@ -48,14 +49,14 @@ static class JoinedTests
     }
     private const int Rounds = 30, StepsInRound = 60;
 
-    private static TextHome Home(string folder, List<JoinedFault>? refused = null, Func<OtherChange>? ask = null) => new(Path.Combine(folder, "own"))
-        { KeepsAfter = TimeSpan.FromDays(1), Refused = fault => refused?.Add(fault), AskOfOther = (_, _) => Task.FromResult(ask?.Invoke() ?? OtherChange.NotNow) };
+    private static TextHome Home(string folder, List<JoinedFault>? refused = null, Func<OtherChange>? ask = null, List<string>? notSaved = null) => new(Path.Combine(folder, "own"))
+        { KeepsAfter = TimeSpan.FromDays(1), Refused = fault => refused?.Add(fault), AskOfOther = (_, _) => Task.FromResult(ask?.Invoke() ?? OtherChange.NotNow), CannotSave = (name, _) => notSaved?.Add(name) };
 
-    private static Values ValuesIn(string folder, string name, List<JoinedFault>? refused = null, Func<OtherChange>? ask = null)
+    private static Values ValuesIn(string folder, string name, List<JoinedFault>? refused = null, Func<OtherChange>? ask = null, List<string>? notSaved = null)
     {
         var own = Directory.CreateDirectory(Path.Combine(folder, name)).FullName;
         File.WriteAllText(Path.Combine(own, "values.json"), FirstJson);
-        return new(own, Home(own, refused, ask));
+        return new(own, Home(own, refused, ask, notSaved));
     }
 
     private static Letter LetterIn(string folder, string name, List<JoinedFault>? refused = null)
@@ -111,6 +112,35 @@ static class JoinedTests
     }
 
     /// <summary>A step that is saved, taken back and written over by another is still what both files have and the documents have not.</summary>
+    /// <summary>One of the files is held by another program: it is told by its own name, and all the others are saved.</summary>
+    private static void SavedAsFarAsItCanBe(string folder)
+    {
+        using var values = ValuesIn(folder, "held");
+        using var held = LetterIn(folder, "held-letter");
+        using var free = LetterIn(folder, "free-letter");
+        foreach (var each in (INumbered[])[values, held, free]) each.Give("1", "All");
+        JoinedSteps.JoinLast(values, held, free);
+        IReadOnlyList<(string Path, Exception Fault)> told = [];
+        using (new FileStream(held.Path, FileMode.Open, FileAccess.Read, FileShare.Read))
+            try { values.Save(); }
+            catch (OthersNotSavedException fault) { told = fault.Faults; }
+        Check.Same(string.Join(' ', told.Select(static each => each.Path)), held.Path);
+        Check.Same((values.OnDisk, held.OnDisk, free.OnDisk), ("1", "0", "1"));
+        Check.Same((values.IsChanged, held.IsChanged, free.IsChanged), (false, true, false));
+        held.Save();
+        Check.Same((held.OnDisk, held.IsChanged), ("1", false));
+
+        // Where the document itself cannot be written, nothing is: what belongs together stays together.
+        foreach (var each in (INumbered[])[values, held, free]) each.Give("2", "All");
+        JoinedSteps.JoinLast(values, held, free);
+        var isRefused = false;
+        using (new FileStream(values.Path, FileMode.Open, FileAccess.Read, FileShare.Read))
+            try { values.Save(); }
+            catch (Exception fault) when (fault is not OthersNotSavedException) { isRefused = true; }
+        Check.True(isRefused);
+        Check.Same((values.OnDisk, held.OnDisk, free.OnDisk, values.IsChanged, held.IsChanged, free.IsChanged), ("1", "1", "1", true, true, true));
+    }
+
     private static void TakenBackAfterSaving(string folder)
     {
         using var values = ValuesIn(folder, "one");
@@ -157,8 +187,8 @@ static class JoinedTests
 
     private static void AskedFirst(string folder)
     {
-        var answer = OtherChange.NotNow;
-        using var values = ValuesIn(folder, "one", ask: () => answer);
+        var (answer, notSaved) = (OtherChange.NotNow, new List<string>());
+        using var values = ValuesIn(folder, "one", ask: () => answer, notSaved: notSaved);
         using var letter = LetterIn(folder, "letter");
         values.Give("1", "Both");
         letter.Give("1", "Both");
@@ -169,6 +199,14 @@ static class JoinedTests
         answer = OtherChange.SaveOver;
         values.Save();
         Check.True(values.OnDisk == "1" && letter.OnDisk == "1" && !values.IsChanged && !letter.IsChanged, "all are, once they said so");
+
+        values.Give("2", "Both");
+        letter.Give("2", "Both");
+        JoinedSteps.JoinLast(values, letter);
+        File.WriteAllText(values.Path, "{ \"speed\": 9 }");
+        using (new FileStream(letter.Path, FileMode.Open, FileAccess.Read, FileShare.Read)) values.Save();
+        Check.Same(string.Join(' ', notSaved), "letter.txt");
+        Check.True(values.OnDisk == "2" && !values.IsChanged && letter.IsChanged, "the one that could be");
     }
 
     /// <summary>One that is joined already brings those along that it is one with.</summary>
