@@ -68,13 +68,14 @@ public sealed partial class Shell
         return made;
     }
 
-    /// <summary>Opens one more of a kind of panel behind the one that is seen in its stack, which goes on as if nothing were. The panel itself is made once somebody looks at it.</summary>
+    /// <summary>Opens one more of a kind of panel behind the one that is seen in its stack, which goes on as if nothing were. Its tab says at once whether something in it is not saved.</summary>
     /// <returns>Its tab. Where it has the stack for itself it is seen at once.</returns>
     public DockTab OpenBehind(string panel, string? state = null)
     {
         var seen = Layout.Stacks.Select(static stack => stack.Active).OfType<DockTab>().ToArray();
         var tab = TabFor(panel, another: true, state);
         if (seen.FirstOrDefault(front => front.Stack == tab.Stack) is { } before) Layout.Activate(before);
+        PanelOf(tab);
         Redraw();
         return tab;
     }
@@ -101,12 +102,14 @@ public sealed partial class Shell
     public void CloseTab(DockTab tab)
     {
         if (_focused?.Tab == tab) EndTyping();
-        if (_panels.TryGetValue(tab, out var open) && open.Panel is { } panel && Guarded(panel, each => !each.MayClose())) return;
-        KeepState(open?.Panel);
+        // One that nobody looked at yet may have something to ask as well.
+        var open = PanelOf(tab);
+        if (Guarded(open.Panel, static each => !each.MayClose())) return;
+        KeepState(open.Panel);
         _closed.Push((tab.Panel, tab.State));
         Layout.Close(tab);
         _besideOthers.Remove(tab);
-        if (_panels.Remove(tab, out open)) Dispose(open);
+        if (_panels.Remove(tab)) Dispose(open);
     }
 
     private void CloseTabAtPointer()
