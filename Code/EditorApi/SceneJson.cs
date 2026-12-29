@@ -20,15 +20,16 @@ public static class SceneJson
     public static string Of(JsonNode? node) => node is null ? "null" : WithLetters(node.ToJsonString(Relaxed));
 
     /// <summary>A thing as scenes are written: a line for each of its components.</summary>
-    public static string OfThing(JsonObject thing) => $"{{\n{string.Join(",\n", thing.Select(member => $"{ThingIndent}  {Text(member.Key)}: {OnOneLine(member.Value)}"))}\n{ThingIndent}}}";
+    public static string OfThing(JsonObject thing) => $"{{\n{string.Join(",\n", thing.Select(member => $"{ThingIndent}  {Text(member.Key)}: {OneLine(member.Value)}"))}\n{ThingIndent}}}";
 
     /// <summary>How far in a thing stands in a scene's file.</summary>
     private const string ThingIndent = "    ";
 
-    private static string OnOneLine(JsonNode? value) => value switch
+    /// <summary>All of a value on one line, with a space within its brackets as people write it.</summary>
+    public static string OneLine(JsonNode? value) => value switch
     {
-        JsonObject { Count: > 0 } members => $"{{ {string.Join(", ", members.Select(member => $"{Text(member.Key)}: {OnOneLine(member.Value)}"))} }}",
-        JsonArray { Count: > 0 } items => $"[{string.Join(", ", items.Select(OnOneLine))}]",
+        JsonObject { Count: > 0 } members => $"{{ {string.Join(", ", members.Select(member => $"{Text(member.Key)}: {OneLine(member.Value)}"))} }}",
+        JsonArray { Count: > 0 } items => $"[{string.Join(", ", items.Select(OneLine))}]",
         _ => Of(value),
     };
 
