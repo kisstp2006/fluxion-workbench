@@ -27,6 +27,7 @@ public sealed partial class CurveView
             if (ui.BoxOf(id) is { } box) TakeRoom(box, ui);
             GoOnAtEdge(ui);
         }
+        if (_press is null && !ui.IsPointerWithin(id)) _pointed = default;
         ui.PointerShape ??= ShapeOfPointer();
     }
 

@@ -101,6 +101,17 @@
       "fluxion.curves.nearer": "Ctrl+Wheel",
       "fluxion.curves.taller": "Alt+Wheel"
     },
+    // A line of time with its tracks. Its commands say their own keys; these are for the pointer.
+    "timeline": {
+      "fluxion.timeline.slide": ["MiddleDrag", "RightDrag"],
+      "fluxion.timeline.slide-down": "Wheel",
+      "fluxion.timeline.slide-across": "Shift+Wheel",
+      "fluxion.timeline.nearer": "Ctrl+Wheel",
+      "fluxion.timeline.move": "LeftDrag",
+      "fluxion.timeline.move-freely": "Ctrl+LeftDrag",
+      "fluxion.timeline.stretch": "Shift+LeftDrag",
+      "fluxion.timeline.leave-copies": "Alt+LeftDrag"
+    },
     "view.tiles": {
       "fluxion.tiles.brush": "1",
       "fluxion.tiles.rectangle": "2",

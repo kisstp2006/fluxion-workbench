@@ -248,7 +248,8 @@ public sealed partial class Shell : IDisposable
     public event Action? FrontChanged;
     private Panel? _toldFront;
 
-    private double Now => _options.Clock ?? _clock.Elapsed.TotalSeconds;
+    /// <summary>The seconds since it was opened, which all that goes on by itself goes by.</summary>
+    public double Now => _options.Clock ?? _clock.Elapsed.TotalSeconds;
 
     /// <summary>Has the window drawn again, from any thread. Several calls before the next frame make one frame.</summary>
     public void Redraw()
