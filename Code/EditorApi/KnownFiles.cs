@@ -109,6 +109,9 @@ public abstract class KnownFiles<TKnown> : IDisposable where TKnown : class
         if (_known.ContainsKey(path)) Read(path);
     }
 
+    /// <summary>All are read again, as where what they are read with is another.</summary>
+    protected void ReadAgain() => ReadAgain((IReadOnlySet<string>?)null);
+
     private void ReadAgain(IReadOnlySet<string>? others)
     {
         foreach (var path in _known.Where(each => others is null || IsTouched(each.Key, each.Value, others)).Select(static each => each.Key).ToArray()) Read(path);
