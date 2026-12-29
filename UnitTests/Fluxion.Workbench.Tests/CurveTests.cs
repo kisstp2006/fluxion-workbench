@@ -61,7 +61,16 @@ static class CurveTests
             using (ui.Column(gap: 8, padding: 12)) View.Draw(ui, "small", 316, 180);
         }
 
-        public override bool Handle(in PanelInput input) => View.Handle(input);
+        /// <summary>The keys that the view had no use for, which may be those of commands.</summary>
+        public List<Key> Passed { get; } = [];
+
+        public override bool Handle(in PanelInput input)
+        {
+            var isTaken = View.Handle(input);
+            if (!isTaken && input.Kind == PanelInputKind.Key) Passed.Add(input.Key);
+            return isTaken;
+        }
+
         public void GoTo(double seconds) => Now = seconds;
         public void InHand(IReadOnlyList<CurveChange> changes) => Held.Add(changes);
 
@@ -163,7 +172,7 @@ static class CurveTests
             On(scale, theme, small: false, (trial, hand) => IsDrawn(trial, hand, $"{scale}-{theme[8..]}", scale));
             On(scale, theme, small: true, (trial, hand) => IsDrawnSmall(trial, hand, $"{scale}-{theme[8..]}", scale));
         }
-        foreach (var test in (Action<TrialCurves, HandOn>[])[PicksAndMoves, SnapsAndStretches, Bends, HasMenus, GoesAbout, FollowsItsHost, IsQuickWithMany]) On(1, "fluxion.dark", small: false, test);
+        foreach (var test in (Action<TrialCurves, HandOn>[])[PicksAndMoves, SnapsAndStretches, Bends, HasMenus, GoesAbout, FollowsItsHost, HoldsOneThing, IsQuickWithMany]) On(1, "fluxion.dark", small: false, test);
         On(1, "fluxion.dark", small: true, BendsSmall);
         On(1, "fluxion.dark", small: true, ShowsAllNumbers);
     }
@@ -510,6 +519,29 @@ static class CurveTests
         var place = new Vector2((float)trial.View.Time.At(300), (float)trial.View.Values.At(200));
         hand.Click(place, isDouble: true);
         Check.True(trial.Of("e").Keys.Count == 1 && Near(trial.Of("e").Keys[0].Value, place.Y, 0.05), string.Join(' ', trial.Of("e").Keys));
+    }
+
+    /// <summary>While a key of a curve is in the hand those of the keyboard do nothing, and whoever shows the curves can have it let go.</summary>
+    private static void HoldsOneThing(TrialCurves trial, HandOn hand)
+    {
+        Anew(trial, hand);
+        var before = trial.Of("x").Keys.ToArray();
+        hand.Hold(new(5, -20), new(5.5f, 0));
+        trial.Passed.Clear();
+        foreach (var key in (Key[])[Key.Delete, Key.C]) hand.Key(key);
+        Check.Same(string.Join(' ', trial.Passed), "");
+        hand.Turn(false);
+        hand.Key(Key.C);
+        Check.Same(string.Join(' ', trial.Passed), "C");
+        Check.True(!trial.View.IsPressed && trial.Steps.Count == 1 && Near(trial.Of("x").Keys[2].Time, 5.5, 0.1), $"{string.Join(' ', trial.Steps)} {trial.Of("x").Keys[2]}");
+
+        Anew(trial, hand);
+        hand.Hold(new(5, -20), new(5.5f, 0));
+        trial.View.GiveUp();
+        Check.True(!trial.View.IsPressed && trial.Held[^1].Count == 0);
+        hand.To(new(6, 30));
+        hand.Turn(false);
+        Check.True(trial.Steps.Count == 0 && trial.Of("x").Keys.SequenceEqual(before), string.Join(' ', trial.Steps));
     }
 
     /// <summary>The key of a vector is on the curve of each of its numbers, and all of them are in sight, and one that is dragged takes only its time to the others.</summary>

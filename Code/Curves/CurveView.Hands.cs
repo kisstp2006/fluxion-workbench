@@ -40,6 +40,15 @@ public sealed partial class CurveView
     private string? DoneBy(PointerAct act, Mods held) =>
         shell.Keys.Map.Find(new Chord(act, held), KeyPlace) is { } command && command.StartsWith(Commands, StringComparison.Ordinal) ? command[Commands.Length..] : null;
 
+    /// <summary>A button went down here that has not come up yet: that is to be told here, wherever the pointer is by then and whatever is seen.</summary>
+    public bool IsPressed => _press is not null;
+
+    /// <summary>Lets go of the button that is held, for whoever shows the curves no more: what was dragged is where it was.</summary>
+    public void GiveUp()
+    {
+        if (IsPressed) PutBack();
+    }
+
     /// <summary>Told of all the pointer does, and of the key that puts back what is in the hand.</summary>
     /// <returns>Whether that was all it was for.</returns>
     public bool Handle(in PanelInput input)
@@ -67,6 +76,10 @@ public sealed partial class CurveView
                 return true;
             case PanelInputKind.Key when input.Key == Key.Escape && _hand is not (Hand.None or Hand.Slide or Hand.Now):
                 PutBack();
+                return true;
+            // What is held counts at once, and nothing else is done with the keys while something is in the hand or about to be.
+            case PanelInputKind.Key or PanelInputKind.KeyUp when IsPressed && _hand is Hand.None or Hand.Keys or Hand.Handle:
+                if (_hand != Hand.None) Carry();
                 return true;
             default: return false;
         }
