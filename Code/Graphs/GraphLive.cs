@@ -27,6 +27,8 @@ public sealed class GraphLive(Func<double>? seconds = null)
     private readonly Dictionary<string, Runs> _nodes = [];
     private readonly Dictionary<GraphWire, Runs> _wires = [];
     private readonly Dictionary<GraphEnd, LiveValue> _values = [];
+    /// <summary>The nodes at which something waits, or did: until when. Endless for one at which it still does.</summary>
+    private readonly Dictionary<string, double> _waits = [];
     private bool _isTold;
 
     /// <summary>Raised once after something of it became another, until that was drawn.</summary>
@@ -39,6 +41,17 @@ public sealed class GraphLive(Func<double>? seconds = null)
 
     /// <summary>What runs took a wire, or a value went through it.</summary>
     public void Took(GraphWire wire, int times = 1) => Count(_wires, wire, times);
+
+    /// <summary>All the nodes at which something waits now, whenever that began: they are lit until it goes on, and fade then.</summary>
+    public void WaitAt(IReadOnlyCollection<string> nodes)
+    {
+        var now = _seconds();
+        string[] gone = [.. _waits.Where(each => double.IsPositiveInfinity(each.Value) && !nodes.Contains(each.Key)).Select(static each => each.Key)];
+        string[] came = [.. nodes.Where(node => !double.IsPositiveInfinity(_waits.GetValueOrDefault(node)))];
+        foreach (var node in gone) _waits[node] = now;
+        foreach (var node in came) _waits[node] = double.PositiveInfinity;
+        if (gone.Length + came.Length > 0) Tell();
+    }
 
     /// <summary>What went last through a socket: through an output, or into an input that no wire comes to. Null where that is no longer known.</summary>
     public void Say(GraphEnd end, LiveValue? value)
@@ -70,6 +83,7 @@ public sealed class GraphLive(Func<double>? seconds = null)
         _nodes.Clear();
         _wires.Clear();
         _values.Clear();
+        _waits.Clear();
         Held = null;
         Tell();
     }
@@ -104,14 +118,16 @@ public sealed class GraphLive(Func<double>? seconds = null)
     internal IReadOnlyDictionary<GraphEnd, LiveValue> Values => _values;
 
     /// <summary>All nodes, and then all wires, that are lit now: how bright, from 0 to 1, and in how many seconds that is another. Those that have faded are left out.</summary>
-    internal IEnumerable<(string Node, float Strength, double Waits)> LitNodes(double now) => Lit(_nodes, now);
-    internal IEnumerable<(GraphWire Wire, float Strength, double Waits)> LitWires(double now) => Lit(_wires, now);
+    internal IEnumerable<(string Node, float Strength, double Waits)> LitNodes(double now) =>
+        Lit(_nodes.Select(each => (each.Key, Math.Max(each.Value.Last, _waits.GetValueOrDefault(each.Key, double.NegativeInfinity)))).Concat(_waits.Where(each => !_nodes.ContainsKey(each.Key)).Select(static each => (each.Key, each.Value))), now);
+    internal IEnumerable<(GraphWire Wire, float Strength, double Waits)> LitWires(double now) => Lit(_wires.Select(static each => (each.Key, each.Value.Last)), now);
 
-    private static IEnumerable<(T Which, float Strength, double Waits)> Lit<T>(Dictionary<T, Runs> all, double now) where T : notnull
+    /// <param name="all">When each was at its brightest last.</param>
+    private static IEnumerable<(T Which, float Strength, double Waits)> Lit<T>(IEnumerable<(T Which, double Last)> all, double now)
     {
-        foreach (var (which, runs) in all)
+        foreach (var (which, last) in all)
         {
-            var fading = now - runs.Last - Stays;
+            var fading = now - last - Stays;
             if (fading < Fades) yield return (which, fading <= 0 ? 1 : (float)(1 - fading / Fades), Math.Max(0, -fading));
         }
     }

@@ -205,6 +205,22 @@ static partial class GraphTests
         for (var turn = 0; turn < 10; turn++) shell.Turn();
         Check.True(shell.IsStill && shell.FramesDrawn == frames, "at rest again");
 
+        // A node at which something waits is as bright all the while, which costs nothing, and fades once it goes on.
+        live.WaitAt(["near"]);
+        _seconds += 60;
+        Rest(hand);
+        frames = shell.FramesDrawn;
+        for (var turn = 0; turn < 10; turn++) shell.Turn();
+        Check.True(MathF.Abs(LitAt(edge) - bright) < 0.02f && shell.IsStill && shell.FramesDrawn == frames, "it stays lit, and nothing is drawn for that");
+        live.WaitAt(["near"]);
+        Check.True(shell.IsStill, "the same again is nothing new");
+        live.WaitAt([]);
+        shell.Turn();
+        Check.True(MathF.Abs(LitAt(edge) - bright) < 0.02f, "as bright as it goes on");
+        _seconds += 2;
+        Rest(hand);
+        Check.True(MathF.Abs(LitAt(edge)) < 0.05f, "faded again");
+
         // What runs ten times a second and more is always as bright, and that costs no more than a few frames.
         frames = shell.FramesDrawn;
         for (var tick = 0; tick < 20; tick++)
