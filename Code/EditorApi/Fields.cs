@@ -5,6 +5,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using Fluxion.Plugins.Kernel;
 using Fluxion.Plugins.Scripting;
+using Fluxion.Workbench;
 using Fluxion.Workbench.Interface;
 
 namespace Fluxion.Editor.Api;
@@ -208,6 +209,9 @@ public interface IInspectorSection
     /// <summary>Whether there is something to show for what is picked. It is asked in every frame.</summary>
     bool Fits(ISceneDocument scene, IReadOnlyList<Guid> picked) => true;
     void Draw(PanelUi ui, ISceneDocument scene, IReadOnlyList<Guid> picked);
+    /// <summary>What the pointer and the keys do in the inspector while the section is seen, for one that draws something of its own.</summary>
+    /// <returns>Whether it was for the section, and for nobody else then.</returns>
+    bool Handle(in PanelInput input) => false;
 }
 
 /// <summary>On an <see cref="IFieldMark"/>: a small button at the end of the lines of fields, as the key of an animation.
@@ -247,6 +251,8 @@ public abstract class InspectorPage : IDisposable
     /// <summary>Whether there is something to show now; else the next page is asked, and then the picked things are shown.</summary>
     public abstract bool Fits();
     public abstract void Draw(PanelUi ui);
+    /// <summary>As <see cref="IInspectorSection.Handle"/>.</summary>
+    public virtual bool Handle(in PanelInput input) => false;
     /// <summary>What it shows of a file that is picked says more than the small picture of it, which is left out then.</summary>
     public virtual bool IsThePicture => false;
     public virtual void Dispose() { }
