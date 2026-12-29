@@ -198,6 +198,8 @@
   "graph.none": "Nincs találat",
   "graph.found": "{count} találat",
   "graph.found-fitting": "{count} illik ide",
+  "graph.found.best": "A legjobb találatok elöl  ·",
+  "graph.found.all": "Mind a {count}",
   "graph.group.new": "Csoport",
   "graph.choose": "Keresés...",
   "graph.unknown": "Kikapcsolt bővítményből való",

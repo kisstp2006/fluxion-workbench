@@ -47,7 +47,7 @@ static partial class GraphTests
     {
         GraphOffer[] offers =
         [
-            new("sharpen", "Colour mixer") { Group = "Mixing" }, new("mix", "Mix") { Group = "Mixing", IsEveryday = true, OtherNames = ["Lerp"] }, new("noise", "Cloudy noise") { Group = "Noise", IsEveryday = true },
+            new("sharpen", "Colour mixer") { Group = "Mixing" }, new("mix", "Mix") { Group = "Mixing", IsEveryday = true, OtherNames = ["Lerp"] }, new("noise", "Cloudy noise") { Group = "Noise", IsEveryday = true, Help = "Spots like those of smoke or a mixture" },
             .. Enumerable.Range(0, 20).Select(static index => new GraphOffer("rare" + index, "Rare " + index) { Group = "Rare" }),
         ];
         string Found(string typed, params string[] recent) => string.Join(' ', GraphFound.Of(typed, offers, [], recent).Rows.Select(static row => row.Offer?.Id ?? $"[{row.Group}]").Take(5));
@@ -61,6 +61,13 @@ static partial class GraphTests
         Check.Same(Found("nothing like it"), "");
         var number = GraphFound.Of("0.5", offers, [new("number", "0.5")], []);
         Check.True(number is { Count: 1, FirstOffer: 0 });
+        // What is not shown is counted, and seen when it is asked for: rare ones, and those that only their help speaks of.
+        Check.Same(Found("smoke"), "noise");
+        Check.Same(Found("moke"), "");
+        Check.True(GraphFound.Of("", offers, [], []) is { Count: 2, All: 23 } && GraphFound.Of("", offers, [], [], showsAll: true) is { Count: 23, All: 23 });
+        var mix = GraphFound.Of("mix", offers, [], []);
+        Check.True(mix is { Count: 2, All: 3 }, $"{mix.Count} of {mix.All}");
+        Check.Same(string.Join(' ', GraphFound.Of("mix", offers, [], [], showsAll: true).Rows.Select(static row => row.Offer!.Id)), "mix sharpen noise");
     }
 
     private static void KeepsItsSight()

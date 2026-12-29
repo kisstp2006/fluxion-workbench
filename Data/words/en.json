@@ -196,6 +196,8 @@
   "graph.none": "Nothing found",
   "graph.found": { "one": "{count} found", "other": "{count} found" },
   "graph.found-fitting": { "one": "{count} fits", "other": "{count} fit" },
+  "graph.found.best": "Best fits first  ·",
+  "graph.found.all": "Show all {count}",
   "graph.group.new": "Group",
   "graph.choose": "Find...",
   "graph.unknown": "From a plugin that is off",

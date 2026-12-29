@@ -270,6 +270,8 @@ public sealed partial class GraphCanvas
         /// <summary>It looks for a node that is there already.</summary>
         public bool IsForNodes { get; } = isForNodes;
         public string Typed = "";
+        /// <summary>Nothing is left out of what was found.</summary>
+        public bool ShowsAll;
         public bool IsOpen;
         public GraphFound? Found;
     }
@@ -316,9 +318,10 @@ public sealed partial class GraphCanvas
         {
             var isOther = ui.Search(FieldId, ref asked.Typed, Say(asked.IsForNodes ? "find" : "search"), Width - 2 * Edge);
             if (!asked.IsOpen) ui.TypeInto(FieldId);
+            asked.ShowsAll &= !isOther;
             if (isOther || asked.Found is null)
             {
-                asked.Found = GraphFound.Of(asked.Typed, asked.Offers, asked.IsForNodes ? [] : Host.OffersOf(asked.Typed, asked.Wire), Sight.Recent);
+                asked.Found = GraphFound.Of(asked.Typed, asked.Offers, asked.IsForNodes ? [] : Host.OffersOf(asked.Typed, asked.Wire), Sight.Recent, asked.ShowsAll);
                 ui.PutKeysAt(asked.Found.FirstOffer);
             }
             asked.IsOpen = true;
@@ -333,7 +336,12 @@ public sealed partial class GraphCanvas
                     foreach (var index in ui.Rows(ListId, found.Rows.Count))
                         if (DrawFound(ui, found.Rows[index], asked.Typed, index == marked, index)) taken = found.Rows[index].Offer;
             using (ui.Row(row, padding: 8))
-                ui.Text(Say(asked.Wire is null ? "found" : "found-fitting", ("count", found.Count)), ui.Shades.Off, size: ui.Shades.SmallTextSize);
+                if (found.Count < found.All)
+                {
+                    ui.Text(Say("found.best"), ui.Shades.Quiet, size: ui.Shades.SmallTextSize);
+                    if (ui.WordLink("asked.all", Say("found.all", ("count", found.All)))) (asked.ShowsAll, asked.Found) = (true, null);
+                }
+                else ui.Text(Say(asked.Wire is null ? "found" : "found-fitting", ("count", found.Count)), ui.Shades.Off, size: ui.Shades.SmallTextSize);
         }
         if (taken is null) return;
         ui.ClosePopup();
