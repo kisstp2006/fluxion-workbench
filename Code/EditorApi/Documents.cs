@@ -121,6 +121,8 @@ public interface IDocuments
     /// <summary>Opens a file here and shows a place in it, where its kind can (<see cref="IDocumentKind.ShowsPlacesIn"/>).</summary>
     /// <returns>False where nothing here does, or the file could not be opened.</returns>
     Task<bool> ShowAsync(TextPlace place) => Task.FromResult(false);
+    /// <summary>What a link to a place says: the word <c>.place</c> of the kind of its file where it has one, as "Show the node", else the file's name and the line.</summary>
+    string LinkTo(TextPlace place) => TextPlaces.NameOf(place);
     /// <summary>Whether <see cref="OpenFileAsync"/> is reading this file and its document is not there yet.</summary>
     bool IsReading(string path) => false;
     /// <summary>The whole paths of what <see cref="OpenFileAsync"/> is reading and whose documents are not there yet.</summary>

@@ -240,6 +240,9 @@ public sealed partial class Shell : IDisposable
     /// has no window asks it before it saves a picture.</summary>
     public bool IsStill => !_needsFrame && !_thread.HasWork && WakeAt > Now;
 
+    /// <summary>Whether anything of the window can be seen: who asks for something only to show it asks for nothing while not.</summary>
+    public bool IsInSight => _window is not { IsIconified: true };
+
     internal PanelUi Ui => _ui;
     /// <summary>Whether something is still to be drawn.</summary>
     internal bool WantsFrame => _needsFrame || !double.IsPositiveInfinity(WakeAt);

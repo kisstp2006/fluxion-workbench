@@ -134,4 +134,6 @@ public interface IPlay
     PlayPhase PhaseOf(IPlayedGame game) => Phase;
     /// <summary>It is played, held, or ended; another game came, left or was chosen; or one says otherwise how it stands (<see cref="LiveGame.State"/>).</summary>
     event Action? Changed;
+    /// <summary>A running game has read files again that are others now, saved or not: those that it could, by their paths in the game, and those that it could not.</summary>
+    event Action<IPlayedGame, LiveFiles>? FilesRead { add { } remove { } }
 }
