@@ -144,6 +144,8 @@ public interface IDocuments
     /// <summary>Takes in and shows one that a plugin made in its own way, as out of work that was not saved.</summary>
     /// <param name="kind">The whole id of its kind.</param>
     void Take(string kind, IDocument document);
+    /// <summary>The same for one that is not to come forward, as it is changed together with the document that is worked on.</summary>
+    void TakeBehind(string kind, IDocument document) => Take(kind, document);
     /// <summary>Takes in several at once, as where one value was given to many files. The last is the one worked on.</summary>
     void Take(string kind, IReadOnlyList<IDocument> documents)
     {
@@ -400,12 +402,27 @@ public interface ISceneDocument : IDocument, IThingOwner
     /// one of these is made anew.</summary>
     event Action<SceneChange>? SceneChanged;
 
+    /// <summary>Things are about to be called otherwise, to hang elsewhere, to come or to go, and can be asked as they are for the last time: for who keeps names of theirs in a file of its own. It is
+    /// told with the things whose children it is about, <see cref="Guid.Empty"/> for those that hang from nothing, and with null where it may be all, as when another program wrote the file. Of a step
+    /// that is taken back or done again it is not told, as what was done because of it is taken back with it (<see cref="JoinedSteps"/>).</summary>
+    event Action<IReadOnlyCollection<Guid>?>? Reshaping { add { } remove { } }
+
+    /// <summary>A change that <see cref="Reshaping"/> told of is about to be a step, and the world is as it will be: what is changed by its edit now is of the same step.</summary>
+    event Action<ReshapedScene>? Reshaped { add { } remove { } }
+
     /// <summary>The entity in the world; one that is not alive where there is none, as while its instance's file is missing.</summary>
     Entity InWorld(Guid entity);
 
     /// <summary>The UUID of an entity of the world. One inside an instance has one too, though the scene's text has it not.</summary>
     Guid? Of(EntityId entity);
 }
+
+/// <summary>A change of a scene that is about to be a step.</summary>
+/// <param name="Edit">It can still be gone on with. It is not to be ended.</param>
+/// <param name="CalledNow">For each time that things were copied, added, taken into a file or put in the place of others: what one is called now, by what the one was called that it is of. What stands
+/// in a file of these can so be said of those. Null for one that it is not about.</param>
+/// <param name="Added">The same as names alone, for what is in no instance: all that was put in, by what each is of.</param>
+public sealed record ReshapedScene(ISceneEdit Edit, IReadOnlyList<Func<Guid, Guid?>> CalledNow, IReadOnlyList<IReadOnlyDictionary<Guid, Guid>> Added);
 
 /// <summary>An open change of a scene, seen in the world at once. Let go of without a commit it leaves nothing.</summary>
 public interface ISceneEdit : IFieldEdit

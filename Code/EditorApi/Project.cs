@@ -242,6 +242,8 @@ public interface IAssets
     /// <summary>Where an asset is named, for it to be told before it is deleted. They are looked for beside the window, and
     /// <see cref="Changed"/> is raised when more are known.</summary>
     IReadOnlyList<AssetUse> UsedBy(AssetId id) => [];
+    /// <summary>Whether all that name an asset are known by now, so that <see cref="UsedBy"/> leaves none of them out.</summary>
+    bool KnowsUses => true;
 
     /// <summary>A small picture of it. One that is not made yet is <see cref="PictureId.IsNone"/>, and <see cref="Changed"/> is
     /// raised when it is.</summary>

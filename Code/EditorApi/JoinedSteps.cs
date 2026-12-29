@@ -151,6 +151,16 @@ public static class JoinedSteps
         return true;
     }
 
+    /// <summary>Takes back the next step of a document, or does it again, in that one alone, as where another that it was one with was closed and is as its file again.</summary>
+    /// <returns>False where nothing was done.</returns>
+    public static bool TurnWithoutOthers(IJoinsSteps document, bool isForth)
+    {
+        ArgumentNullException.ThrowIfNull(document);
+        if (!document.EndsChange() || (isForth ? document.StepToRedo : document.StepToUndo) is not { } step || !document.TurnAlone(isForth)) return false;
+        if (OfStep.TryGetValue(step, out var joint) && joint.Of(document) is { } own) TurnSaved(joint, own);
+        return true;
+    }
+
     /// <summary>What was saved with a step is another than its file once that is taken back, and the same again once it is done again.</summary>
     private static void TurnSaved(Joint joint, Part part)
     {
@@ -180,6 +190,10 @@ public static class JoinedSteps
                 if (part is { IsUnsaved: true, Document: { IsChanged: true } other } && !found.Contains(other)) found.Add(other);
         return found[1..];
     }
+
+    /// <summary>Whether a document is another than its file by a step: the step was done since it was saved, or was saved and is taken back. A document that is closed can still be asked.</summary>
+    /// <param name="step">As any of the documents has it that it is one in.</param>
+    public static bool IsUnsaved(IJoinsSteps document, object step) => Unsaved.TryGetValue(document, out var joints) && OfStep.TryGetValue(step, out var joint) && joints.Contains(joint);
 
     /// <summary>Its file has all that the document has.</summary>
     public static void Saved(IJoinsSteps document)

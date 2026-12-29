@@ -41,6 +41,7 @@ static class JoinedTests
         Check.InFolder(OverKinds);
         Check.InFolder(SavedOverKinds);
         Check.InFolder(TakenBackAfterSaving);
+        Check.InFolder(WithoutTheClosed);
         Check.InFolder(AskedFirst);
         Check.InFolder(JoinedAgain);
         for (var round = 0; round < Rounds; round++) Check.InFolder(folder => AtRandom(folder, new(round), round));
@@ -123,6 +124,35 @@ static class JoinedTests
         Check.True(values.IsChanged && letter.IsChanged);
         values.Save();
         Check.True(!values.IsChanged && !letter.IsChanged && letter.OnDisk == "0", "what was taken back together is saved together");
+    }
+
+    /// <summary>One is closed unsaved, so its file has nothing of what was done since: the other can go back to that by itself.</summary>
+    private static void WithoutTheClosed(string folder)
+    {
+        using var values = ValuesIn(folder, "one");
+        using var letter = LetterIn(folder, "letter");
+        void Both(string number)
+        {
+            values.Give(number, "Both");
+            letter.Give(number, "Both");
+            JoinedSteps.JoinLast(values, letter);
+        }
+
+        Both("1");
+        values.Save();
+        var saved = letter.StepToUndo!;
+        Both("2");
+        var since = letter.StepToUndo!;
+        Check.True(!JoinedSteps.IsUnsaved(values, saved) && JoinedSteps.IsUnsaved(values, since));
+        values.Leave();
+        Check.True(values.IsGone && JoinedSteps.IsUnsaved(values, since), "it can be asked once it is closed");
+        Check.True(JoinedSteps.TurnWithoutOthers(letter, isForth: false) && letter.Number == "1" && !letter.IsChanged);
+        Check.True(!JoinedSteps.IsUnsaved(letter, since) && JoinedSteps.IsUnsaved(values, since), "only one of them was turned");
+        Check.True(JoinedSteps.TurnWithoutOthers(letter, isForth: true) && letter.Number == "2" && JoinedSteps.IsUnsaved(letter, since));
+        Check.True(!JoinedSteps.TurnWithoutOthers(letter, isForth: true), "there is nothing left");
+        letter.Give("3", "Alone");
+        Check.True(!JoinedSteps.IsUnsaved(letter, letter.StepToUndo!), "it is one with nothing");
+        Check.True(JoinedSteps.TurnWithoutOthers(letter, isForth: false) && letter.Number == "2");
     }
 
     private static void AskedFirst(string folder)
