@@ -297,7 +297,9 @@ public sealed partial class GraphCanvas
         public Vector2 At { get; } = at;
         public GraphEnd? Wire { get; } = wire;
         public GraphEnd? Onto { get; } = onto;
-        public OfferSearch Search { get; } = search;
+        public OfferSearch Search { get; set; } = search;
+        /// <summary>What <see cref="IGraphHost.OfferedBy"/> was when they were asked for.</summary>
+        public object? OfferedBy { get; set; }
         /// <summary>It looks for a node that is there already.</summary>
         public bool IsForNodes { get; } = isForNodes;
         public string Typed = "";
@@ -310,15 +312,14 @@ public sealed partial class GraphCanvas
     private Asked? _asked;
     /// <summary>What was asked last: a host gives the same offers as long as nothing is changed.</summary>
     private OfferSearch? _search;
+    private OfferSearch SearchIn(IReadOnlyList<GraphOffer> offers) => _search?.Offers == offers ? _search : _search = new(offers);
 
     /// <summary>Opens the search for a node at a place of the sheet.</summary>
     /// <param name="wire">The end that it is to be joined with; only what fits is offered then.</param>
     /// <param name="onto">An input that is to take what the new one gives.</param>
     public void Ask(Vector2 at, GraphEnd? wire = null, GraphEnd? onto = null)
     {
-        var offers = Host.Offers(wire, onto);
-        if (_search?.Offers != offers) _search = new(offers);
-        _asked = new(at, wire, onto, _search, false);
+        _asked = new(at, wire, onto, SearchIn(Host.Offers(wire, onto)), false) { OfferedBy = Host.OfferedBy };
         shell.Redraw();
     }
 
@@ -354,6 +355,8 @@ public sealed partial class GraphCanvas
             var isOther = ui.Search(FieldId, ref asked.Typed, Say(asked.IsForNodes ? "find" : "search"), Width - 2 * Edge);
             if (!asked.IsOpen) ui.TypeInto(FieldId);
             asked.ShowsAll &= !isOther;
+            // The game's code may be read again while somebody types: what is new is found with the same words.
+            if (!asked.IsForNodes && Host.OfferedBy is var by && !ReferenceEquals(by, asked.OfferedBy)) (asked.OfferedBy, asked.Search, asked.Found) = (by, SearchIn(Host.Offers(asked.Wire, asked.Onto)), null);
             if (isOther || asked.Found is null)
             {
                 asked.Found = GraphFound.Of(asked.Typed, asked.Search, asked.IsForNodes ? [] : Host.OffersOf(asked.Typed, asked.Wire), Sight.Recent, asked.ShowsAll);

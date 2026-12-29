@@ -60,15 +60,32 @@ public sealed partial class Shell
     /// <returns>The panel; null where nobody gives it or it could not be made.</returns>
     public Panel? Open(string panel, bool another = false, string? state = null, bool goesThere = true)
     {
-        var row = Editor.FindRow(panel);
-        var tab = Layout.Open(PanelPlace(panel), row?.Choice("home", DockHome.Middle) ?? DockHome.Middle, another && row?.Yes("several") == true, row?.Text("below") is { } below ? PanelPlace(below) : null);
-        if (state is not null) tab.State = state;
-        _besideOthers.Remove(tab);
+        var tab = TabFor(panel, another, state);
         MakeSeen(tab);
         var made = PanelOf(tab).Panel;
         if (goesThere) _focused = made ?? _focused;
         Redraw();
         return made;
+    }
+
+    /// <summary>Opens one more of a kind of panel behind the one that is seen in its stack, which goes on as if nothing were. The panel itself is made once somebody looks at it.</summary>
+    /// <returns>Its tab. Where it has the stack for itself it is seen at once.</returns>
+    public DockTab OpenBehind(string panel, string? state = null)
+    {
+        var seen = Layout.Stacks.Select(static stack => stack.Active).OfType<DockTab>().ToArray();
+        var tab = TabFor(panel, another: true, state);
+        if (seen.FirstOrDefault(front => front.Stack == tab.Stack) is { } before) Layout.Activate(before);
+        Redraw();
+        return tab;
+    }
+
+    private DockTab TabFor(string panel, bool another, string? state)
+    {
+        var row = Editor.FindRow(panel);
+        var tab = Layout.Open(PanelPlace(panel), row?.Choice("home", DockHome.Middle) ?? DockHome.Middle, another && row?.Yes("several") == true, row?.Text("below") is { } below ? PanelPlace(below) : null);
+        if (state is not null) tab.State = state;
+        _besideOthers.Remove(tab);
+        return tab;
     }
 
     /// <summary>Goes to a panel that is open: it comes forward in its stack, and the keys are its from now on.</summary>
