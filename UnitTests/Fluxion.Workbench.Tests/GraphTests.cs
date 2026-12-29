@@ -106,6 +106,10 @@ static partial class GraphTests
         string Rows(string typed) => string.Join(' ', GraphFound.Of(typed, turns, [], ["space"]).Rows.Select(static row => row.Offer?.Id ?? "-"));
         Check.Same(Rows("turn"), "flat space far near - off");
         Check.Same(Rows(""), "space flat near far");
+        // A title in another language is a title, and goes before a word for the search.
+        var spin = new OfferSearch([new("wheel", "Kerék") { OtherTitle = "Wheel", OtherNames = ["rotation"] }, new("spun", "Forgás beállítása") { OtherTitle = "Set rotation" }, new("spin", "Forgás") { OtherTitle = "Rotation" }]);
+        Check.Same(string.Join(' ', spin.Find("rotation").Select(static found => found.Offer.Id)), "spin spun wheel");
+        Check.Same(string.Join(' ', spin.Find("forgas").Select(static found => found.Offer.Id)), "spin spun");
         // The letters that were typed are marked in the title where they stand in it, and nothing is where another name was found.
         Check.Same(string.Join(' ', QuickMatch.Places("ajto", "Az ajtó", onlyMeant: true)), "3 4 5 6");
         Check.Same(string.Join(' ', QuickMatch.Places("fsz", "Fordulás szögekbe", onlyMeant: true)), "0 9 10");

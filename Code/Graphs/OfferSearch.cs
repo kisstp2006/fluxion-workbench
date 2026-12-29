@@ -25,7 +25,7 @@ public sealed class OfferSearch
     private const char End = '\n';
 
     /// <summary>Where the texts of an offer begin, one behind the other, and where the last ends.</summary>
-    private readonly record struct Texts(int Title, int Names, int Group, int Help, int End, int Worth);
+    private readonly record struct Texts(int Title, int OtherTitle, int Names, int Group, int Help, int End, int Worth);
 
     /// <summary>All texts as they are written, and as they are compared.</summary>
     private readonly char[] _written, _plain;
@@ -39,7 +39,7 @@ public sealed class OfferSearch
         var length = 0;
         foreach (var offer in offers)
         {
-            length += LengthOf(offer.Title) + LengthOf(offer.Group) + LengthOf(offer.OtherGroup) + LengthOf(offer.Help);
+            length += LengthOf(offer.Title) + LengthOf(offer.OtherTitle) + LengthOf(offer.Group) + LengthOf(offer.OtherGroup) + LengthOf(offer.Help);
             foreach (var name in offer.OtherNames) length += LengthOf(name);
         }
         (_written, _plain) = (new char[length], new char[length]);
@@ -47,11 +47,11 @@ public sealed class OfferSearch
         for (var index = 0; index < _texts.Length; index++)
         {
             var offer = offers[index];
-            var (title, names) = (at, Put(offer.Title));
+            var (title, otherTitle, names) = (at, Put(offer.Title), Put(offer.OtherTitle));
             foreach (var name in offer.OtherNames) Put(name);
             var group = at;
             Put(offer.Group);
-            _texts[index] = new(title, names, group, Put(offer.OtherGroup), Put(offer.Help), (offer.IsEveryday ? Everyday : 0) + (offer.IsForOthers ? ForOthers : 0) + (offer.Lacks is null ? 0 : Lacking));
+            _texts[index] = new(title, otherTitle, names, group, Put(offer.OtherGroup), Put(offer.Help), (offer.IsEveryday ? Everyday : 0) + (offer.IsForOthers ? ForOthers : 0) + (offer.Lacks is null ? 0 : Lacking));
         }
         PlainLetters.Write(_written, _plain);
 
@@ -80,8 +80,13 @@ public sealed class OfferSearch
         foreach (var word in words) FitWord(word, fits);
         for (var index = 0; index < fits.Length; index++)
         {
-            if (fits[index] < Fit.StartsTitle || _texts[index] is var texts && !_plain.AsSpan(texts.Title, texts.Names - texts.Title).StartsWith(whole)) continue;
-            fits[index] = _plain[texts.Title + whole.Length] == End ? Fit.IsTitle : Fit.BeginsTitle;
+            if (fits[index] < Fit.StartsTitle) continue;
+            var texts = _texts[index];
+            foreach (var title in (ReadOnlySpan<int>)[texts.Title, texts.OtherTitle])
+            {
+                if (fits[index] == Fit.IsTitle || !_plain.AsSpan(title, texts.Names - title).StartsWith(whole)) continue;
+                fits[index] = _plain[title + whole.Length] == End ? Fit.IsTitle : Fit.BeginsTitle;
+            }
         }
         if (!fits.AsSpan().ContainsAnyExcept(Fit.None) && string.Concat(words) is { Length: >= LeastLetters } letters) FitLetters(letters, fits);
         return Ranked(fits, recent);

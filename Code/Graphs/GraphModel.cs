@@ -166,6 +166,8 @@ public enum GraphFit
 /// <param name="Title">What it is found by.</param>
 public sealed record GraphOffer(string Id, string Title)
 {
+    /// <summary>Its title in another language, by which it is found as by its own.</summary>
+    public string? OtherTitle { get; init; }
     public string? Group { get; init; }
     /// <summary>What its group is called too, as in another language: it is found by that as by its group.</summary>
     public string? OtherGroup { get; init; }
