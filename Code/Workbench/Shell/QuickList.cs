@@ -47,7 +47,8 @@ public static class QuickMatch
             score += LetterWorth + (found == before + 1 ? SideBySide : 0) + (StartsWord(name, found) ? WordStart : 0) + (found == 0 ? NameStart : 0);
             (before, at) = (found, found + 1);
         }
-        return isMeant || name.Contains(typed, StringComparison.CurrentCultureIgnoreCase) ? score + Meant + (isMeant ? 0 : WholeWord) : score;
+        var isThere = name.Contains(typed, StringComparison.CurrentCultureIgnoreCase);
+        return isMeant || isThere ? score + Meant + (isThere ? WholeWord : 0) : score;
     }
 
     /// <summary>Where each of several typed words stands in the name; null where one does not, and for one word.</summary>
