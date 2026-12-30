@@ -293,6 +293,16 @@ public abstract class ViewLook : IDisposable
     /// <summary>What the game is seen through from its start; null for a scene without a camera of this look.</summary>
     public virtual Guid? GameCamera(IView view) => null;
 
+    /// <summary>The camera of the scene that all is seen through, as <see cref="ChosenCamera{TCamera}"/> has it; null while the look has its own, which is moved by hand.</summary>
+    public virtual Guid? SeenThrough(IView view) => null;
+
+    /// <summary>Has all be seen through a camera of the scene from now on, wherever that goes, or null through the look's own again.</summary>
+    /// <returns>False where the thing is no camera of this look.</returns>
+    public virtual bool SeeThrough(IView view, Guid? camera) => false;
+
+    /// <summary>Whether a thing is a camera of this look.</summary>
+    public virtual bool IsCamera(IView view, Guid thing) => false;
+
     /// <summary>What a new thing that is put at a point hangs from; null for nothing.</summary>
     public virtual Guid? HolderAt(IView view, Vector2 point) => null;
 
