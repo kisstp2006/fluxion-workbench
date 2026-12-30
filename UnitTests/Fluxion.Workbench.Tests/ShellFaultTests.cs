@@ -253,6 +253,29 @@ static class ShellFaultTests
         shell.Frame();
         Check.True(asked.Wait(1000) && asked.Result == 1 && name == "Lamp", $"Enter in a field answers: {name}");
 
+        // Who types on at once after the key that opens a field does not have to wait for it.
+        (name, begins) = ("", true);
+        using var opening = shell.Commands.Add(new("test.open", "Open", () => asked = shell.Ask(new("Name it", null, "Cancel", "Name")
+        {
+            Body = ui =>
+            {
+                ui.TextField("quickly", ref name);
+                if (begins) ui.TypeInto("quickly");
+                begins = false;
+            },
+        })) { Keys = [Chord.Parse("Ctrl+Shift+F8")] });
+        shell.KeyTurned(Key.F8, KeyAction.Press, Mods.Control | Mods.Shift);
+        shell.KeyTurned(Key.F8, KeyAction.Release, Mods.Control | Mods.Shift);
+        foreach (var (key, letter) in new[] { (Key.O, "O"), (Key.A, "a"), (Key.K, "k") })
+        {
+            shell.KeyTurned(key, KeyAction.Press);
+            shell.Typed(letter);
+            shell.KeyTurned(key, KeyAction.Release);
+        }
+        shell.KeyTurned(Key.Enter, KeyAction.Press);
+        shell.Frame();
+        Check.True(asked.Wait(1000) && asked.Result == 1 && name == "Oak", $"no letter is lost: {name}");
+
         // Lines go on with Enter.
         var lines = "";
         main.Also = ui => ui.TextField("lines", ref lines, new() { Lines = true, Height = 60 });

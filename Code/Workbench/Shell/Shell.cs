@@ -479,7 +479,7 @@ public sealed partial class Shell : IDisposable
     private void Lay()
     {
         if (_isLaying) return;
-        _isLaying = true;
+        (_isLaying, _mayHaveOpened) = (true, false);
         try
         {
             var now = Now;

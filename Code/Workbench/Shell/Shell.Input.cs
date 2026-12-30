@@ -205,6 +205,8 @@ public sealed partial class Shell
             return;
         }
         Redraw();
+        // Who types on at once finds the field that the key before has opened.
+        if (_mayHaveOpened && action == KeyAction.Press) Lay();
         if (_ui.IsMenuOpen && key != Key.Escape)
         {
             _dropsLetter = key == Key.Space;
@@ -242,14 +244,22 @@ public sealed partial class Shell
         if (!_ui.IsTyping && PanelAtFront is { } front)
         {
             _keysOf[key] = front;
-            if (Guarded(front, panel => panel.Handle(new(PanelInputKind.Key, _pointer / Scale, held, Key: key, Repeats: action == KeyAction.Repeat)))) return;
+            if (Guarded(front, panel => panel.Handle(new(PanelInputKind.Key, _pointer / Scale, held, Key: key, Repeats: action == KeyAction.Repeat))))
+            {
+                _mayHaveOpened = true;
+                return;
+            }
         }
         if (Keys.Map.Find(chord, [.. KeyPlaces()]) is not { } command) return;
         _dropsLetter = true;
         // What stands in a text that is worked in counts already, and the caret stays there.
         if (_ui.CodeAtKeys is null) EndTyping();
         Commands.Run(command);
+        _mayHaveOpened = true;
     }
+
+    /// <summary>A key did something since the window was laid out: what it opened is not there yet.</summary>
+    private bool _mayHaveOpened;
 
     /// <summary>Is given the next keys that are pressed, once, in place of the command they do: to choose keys for one.</summary>
     public Action<Chord>? NextChord { get; set; }
