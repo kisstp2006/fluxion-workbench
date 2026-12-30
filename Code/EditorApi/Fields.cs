@@ -288,7 +288,7 @@ public readonly record struct FieldValue(string? Json, bool IsMixed, bool IsWrit
 public sealed class FieldRow
 {
     /// <summary>Between the names of a vector that a scene has under a name for each number, <c>x, y</c>.</summary>
-    private const string BetweenKeys = ", ";
+    internal const string BetweenKeys = ", ";
     private const double HalfTurn = 180;
 
     private readonly string[] _keys;
@@ -352,6 +352,7 @@ public sealed class FieldRow
     public static string TitleOf(FieldDescription field) => field.Hints.GetValueOrDefault(TitleHint) ?? TitleOf(field.Member.Length > 0 ? field.Member : field.Key);
     /// <summary>The hint with the very title of a field, as .NET's <c>[DisplayName]</c> gives it.</summary>
     public const string TitleHint = "displayName";
+    /// <summary>What its code says of it; <see cref="Looks.TipOf"/> has it in the language of the editor.</summary>
     public string? Tip => Field.Doc;
     public string? Unit => UnitOf(Field);
     public static string? UnitOf(FieldDescription field) => field.Hints.GetValueOrDefault("unit");

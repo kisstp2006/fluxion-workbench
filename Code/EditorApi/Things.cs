@@ -321,6 +321,22 @@ public sealed class PartLooks
     public string TitleOf(string part, FieldDescription field) => _rows.GetValueOrDefault(part) is { } row
         && (_words.Find($"{row.Id}.{field.Key}") ?? _words.Find($"{row.PluginId}.field.{field.Key}")) is { } title ? title : FieldRow.TitleOf(field);
 
+    /// <summary>What a field is for, in the language of the editor where a plugin has a text, or as its code says.</summary>
+    public string? TipOf(FieldRow row) => HelpOf(row.Holder, row.Field);
+
+    /// <summary>The same for a field by its place: the text of the plugin that shows the part, <c>RigidBody3D.linear_damp.help</c>. Numbers that
+    /// stand in one line have theirs below each other.</summary>
+    /// <param name="holder">The part, and the way to the field in it: "Material3D", "material3d/toon".</param>
+    public string? HelpOf(string holder, FieldDescription field)
+    {
+        var steps = holder.Split('/');
+        if (_rows.GetValueOrDefault(steps[0]) is not { } look) return field.Doc;
+        // The place of an item in its list is no part of a text's name.
+        var place = string.Join('.', steps.Skip(1).Where(static step => !int.TryParse(step, out _)).Prepend(look.Id));
+        var help = string.Join('\n', field.Key.Split(FieldRow.BetweenKeys).Select(key => _words.Find($"{place}.{key}.help")).OfType<string>().Distinct());
+        return help.Length > 0 ? help : field.Doc;
+    }
+
     /// <summary>What a group of fields is called (<see cref="FieldRow.Category"/>).</summary>
     public string GroupTitleOf(string part, string category) =>
         (_rows.GetValueOrDefault(part) is { } row ? _words.Find($"{row.PluginId}.group.{category.ToLowerInvariant().Replace(' ', '-')}") : null) ?? category;

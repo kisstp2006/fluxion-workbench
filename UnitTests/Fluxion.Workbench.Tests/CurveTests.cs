@@ -417,16 +417,18 @@ static class CurveTests
         Picture.Of(hand.Shell, "curves-menu");
         hand.Choose("F");
         Check.True(trial.Of("y").Keys[1] is { In: not null, Out: not null } && trial.View.TurnOf(CurveSides.In) == CurveTurn.Free);
-        // One side alone, and by a way that has a name and stands in a menu of its own.
+        // One side alone, and by a way that has a name and stands in a menu of its own. Both sides begin with one letter, which marks the first.
         hand.Click(new(3, 20), button: MouseButton.Right);
-        hand.Choose("CES");
+        hand.Shell.Typed("T");
+        hand.Key(Key.Enter);
+        hand.Choose("ES");
         hand.Frames();
         Check.True(trial.View.TurnWords(CurveSides.In) == "Slow at last" && trial.View.TurnWords(CurveSides.Out) == "Free", trial.View.TurnWords(CurveSides.In));
         hand.Click(new(3, 20), button: MouseButton.Right);
         hand.Choose("D");
         Check.True(trial.Of("y").Keys.Count == 3 && trial.View.Picked.Count == 0);
         hand.Click(new(4.5f, 85), button: MouseButton.Right);
-        hand.Choose("K");
+        hand.Choose("A");
         Check.True(trial.Of("x").Keys.Count == 5 && trial.Of("x").Keys[2].Time == 4.5f);
         // What the picked keys have in common.
         Anew(trial, hand);
@@ -435,7 +437,7 @@ static class CurveTests
         trial.View.Pick([new("x", 2), new("x", 3)]);
         Check.Same(trial.View.TurnWords(CurveSides.In), "—");
         trial.View.Go(CurveSides.In, null);
-        Check.True(trial.Of("x").Keys[2].Way is null && trial.Of("x").Keys[3].Way is null && trial.View.TurnWords(CurveSides.In) == "Straight" && trial.Steps.Count == 1);
+        Check.True(trial.Of("x").Keys[2].Way is null && trial.Of("x").Keys[3].Way is null && trial.View.TurnWords(CurveSides.In) == "Linear" && trial.Steps.Count == 1);
         trial.View.Turn(CurveSides.Both, CurveTurn.Steps);
         Check.True(trial.Of("x").Steps && trial.View.TurnOf(CurveSides.In) == CurveTurn.Steps);
     }

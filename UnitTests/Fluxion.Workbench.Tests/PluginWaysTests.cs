@@ -93,7 +93,7 @@ static class PluginWaysTests
         shell.SwitchPlugin(Giver, on: false);
         Frames(shell);
         Check.Same(StateOf(shell, Waiter), PluginStatus.Waiting);
-        Check.Same(shell.WhyNotOn(Waiter), "Waiter waits for what Giver gives");
+        Check.Same(shell.WhyNotOn(Waiter), "Waiter requires Giver");
         Check.True(!shell.Plugins.IsClosedWith(Waiter, Giver), "one that does not run is closed with nothing");
         Check.True(BoxOf(shell, WaitersRoom, "on." + Giver) is not null && BoxOf(shell, WaitersRoom, "on") is null, "the way back is by the one that it waits for");
         Click(shell, WaitersRoom, "on." + Giver);
@@ -102,7 +102,7 @@ static class PluginWaysTests
         shell.SwitchPlugin(Giver, on: false);
         shell.Open(OnTopRoom);
         Frames(shell);
-        Check.Same(shell.WhyNotOn(OnTop), "on-top waits for what Waiter gives");
+        Check.Same(shell.WhyNotOn(OnTop), "on-top requires Waiter");
         Click(shell, OnTopRoom, "on." + Giver);
         Check.True(StateOf(shell, OnTop) == PluginStatus.On && shell.Open(OnTopRoom)?.GetType().Name == nameof(ToyRoom), "one that waits for another that waits itself leads to what both lack");
     }

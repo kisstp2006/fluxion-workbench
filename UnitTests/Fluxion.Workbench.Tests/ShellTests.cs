@@ -265,7 +265,7 @@ static class ShellTests
             shell.PointerButton(MouseButton.Right, false);
             shell.Frame();
             Check.True(shell.Ui.IsMenuOpen);
-            Type("p");
+            Type("r");
             Check.Same(setting.Value, before);
             shell.CloseTab(page.Tab);
             shell.Resize(1000, 700);
@@ -289,9 +289,9 @@ static class ShellTests
             Key(Fluxion.Platform.Key.Enter);
             Check.Same(taken, "lamp");
             shell.QuickSources.Remove(Things);
-            shell.OpenQuickList("round corn");
+            shell.OpenQuickList("corner rad");
             shell.Frame();
-            Check.Same(shell.QuickFound.FirstOrDefault(), "Round corners", "settings are found by their names");
+            Check.Same(shell.QuickFound.FirstOrDefault(), "Corner radius", "settings are found by their names");
             Key(Fluxion.Platform.Key.Enter);
             Check.True(shell.PanelAtFront is Pages.SettingsPanel { Sought: "fluxion.look.corner" });
             shell.CloseTab(shell.PanelAtFront!.Tab);

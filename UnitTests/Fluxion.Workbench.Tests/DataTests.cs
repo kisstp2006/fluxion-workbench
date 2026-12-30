@@ -19,8 +19,8 @@ static class DataTests
         using var settings = new SettingStore(Path.Combine(folder, "settings.json"));
         settings.Refresh(host.Context, files, host.Words);
         Check.Same(settings.Problems.Count(), 0);
-        Check.Same(settings.Find(Looks.TintSetting)!.Title, "Szín a háttérben");
-        Check.Same(settings.Find(Looks.RoomSetting)!.Choices[0], new("compact", "Sűrű, 20 px"));
+        Check.Same(settings.Find(Looks.TintSetting)!.Title, "Háttér árnyalata");
+        Check.Same(settings.Find(Looks.RoomSetting)!.Choices[0], new("compact", "Tömör, 20 px"));
         Check.Same(settings.Find(Looks.TintSetting)!.Page, "fluxion.look-page");
 
         var looks = new Looks(host.Context, files, settings);

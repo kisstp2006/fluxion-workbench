@@ -98,7 +98,7 @@ static class PluginFaultTests
     {
         foreach (var tab in shell.Layout.Tabs.ToArray()) shell.CloseTab(tab);
         Frames(shell);
-        Check.Same(string.Join(", ", shell.Notices), "Toy has a fault: the ways to begin failed");
+        Check.Same(string.Join(", ", shell.Notices), "Error in plugin Toy: the ways to begin failed");
         using (shell.Ui.Scope("toy.ways")) Check.True(shell.Ui.BoxOf("ways") is not null, "the next one stands there");
         shell.PutAway(shell.Notices.Single());
     }
@@ -116,7 +116,7 @@ static class PluginFaultTests
         {
             using (shell.Ui.Scope("toy.speed")) Check.True(shell.Ui.BoxOf("value") is not null, "the usual field stands in the place of one that fails");
         }
-        Check.Same(string.Join(", ", shell.Notices), "Toy has several faults, the last one: the part failed", "a plugin has one notice, however many faults");
+        Check.Same(string.Join(", ", shell.Notices), "Several errors in plugin Toy. Last: the part failed", "a plugin has one notice, however many faults");
         Check.Same(shell.Plugins.Problems.Count, 3, "each is told of once, however often the page is drawn");
         shell.PutAway(shell.Notices.Single());
         Frames(shell);
@@ -127,10 +127,10 @@ static class PluginFaultTests
     private static void Faults(Shell shell)
     {
         Check.True(!shell.Commands.Run("toy.burst"));
-        Check.Same(string.Join(", ", shell.Notices), "Toy has a fault: Burst failed: the command failed");
+        Check.Same(string.Join(", ", shell.Notices), "Error in plugin Toy: Burst failed: the command failed");
         shell.PutAway(shell.Notices.Single());
         for (var time = 0; time < 2; time++) Check.Same(string.Join(' ', shell.MenuOf("toy.more").Select(static item => (item.StartsGroup ? "/ " : "") + item.Title)), "Play / Waltz Polka", "the menu has what others give it");
-        Check.Same(string.Join(", ", shell.Notices), "Toy has a fault: the tunes failed", "and what fails is told of once");
+        Check.Same(string.Join(", ", shell.Notices), "Error in plugin Toy: the tunes failed", "and what fails is told of once");
         shell.PutAway(shell.Notices.Single());
         shell.Open(BurstDoll);
         Frames(shell);
