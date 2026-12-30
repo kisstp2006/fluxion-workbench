@@ -218,6 +218,7 @@ static partial class GraphTests
         shell.Turn();
         Check.True(MathF.Abs(LitAt(edge) - bright) < 0.02f, "as bright as it goes on");
         _seconds += 2;
+        Check.True(SpinWait.SpinUntil(() => !shell.IsStill, 2000), "the window wakes by itself to have it fade");
         Rest(hand);
         Check.True(MathF.Abs(LitAt(edge)) < 0.05f, "faded again");
 

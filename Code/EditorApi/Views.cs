@@ -95,6 +95,9 @@ public interface IView
     void WakeCover(double seconds) { }
     /// <summary>Whether its tab is the one of its stack that is seen.</summary>
     bool IsInSight => true;
+    /// <summary>Has it be the one of its stack that is seen, without giving it the keys.</summary>
+    /// <returns>What has the page that was seen there come back, where the view is still seen in its place; null where it was in sight already.</returns>
+    Action? ComeForward() => null;
     /// <summary>Brings it to the front and gives the mouse and the keys to another program that is seen in it: see <see cref="Shell.GiveInput"/>.</summary>
     void GiveInput(IInputTaker taker) { }
     /// <summary>Has it be seen from a place, as from where a running game is seen: in the look that it has, or in another where that is of no such world.</summary>
