@@ -29,6 +29,9 @@ internal sealed class CurveLines() : OwnInstances<CurveLine, CurveLinesView>("Fl
     /// <param name="top">The value at the top.</param>
     public void See(AxisSight time, AxisSight values, double top) => (_from, _second, _top, _value) = (time.From, time.Unit, top, values.Unit);
 
+    /// <summary>What of them is in sight where they stand in units of the window down from the top of all rows, and not at values.</summary>
+    public void See(AxisSight time, double down) => (_from, _second, _top, _value) = (time.From, time.Unit, down, -1);
+
     protected override CurveLinesView ViewIn(in OwnPlace place)
     {
         var (zoom, from) = (new Vector2((float)(_second * place.Scale), (float)(-_value * place.Scale)), new Vector2((float)_from, (float)_top));

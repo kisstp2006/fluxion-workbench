@@ -46,6 +46,9 @@ public sealed partial class CurveView
         }
         // The time may be that of the lanes beside it, which is not to jump because curves are shown.
         if (!values.IsKnown && _curves.Length > 0) _wantsFrame ??= (false, !time.IsKnown);
+        // It was framed in the room that it had before it was laid out here.
+        if (isOther && _framed is { } before) _wantsFrame ??= before;
+        _framed = _wantsFrame;
         if (_wantsFrame is not { } wanted) return;
         _wantsFrame = null;
         FrameAll(wanted.Picked, wanted.Time);

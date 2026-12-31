@@ -32,7 +32,7 @@ public sealed partial class CurveView(Shell shell, ICurveHost host, AxisSight ti
     /// <summary>The part of the window it is in.</summary>
     private Box _box;
     /// <summary>What is to be brought in sight, once its part of the window is known: the picked keys alone, and the time too.</summary>
-    private (bool Picked, bool Time)? _wantsFrame;
+    private (bool Picked, bool Time)? _wantsFrame, _framed;
     /// <summary>Where the picked keys are to be found after the step that was just done.</summary>
     private List<(string Curve, List<float> Times)>? _picksAfter;
 
@@ -42,7 +42,7 @@ public sealed partial class CurveView(Shell shell, ICurveHost host, AxisSight ti
     public TimeRuler Ruler { get; } = new(time);
 
     /// <summary>The ruler stands above the curves; not where one stands there already.</summary>
-    public bool HasRuler { get; init; } = true;
+    public bool HasRuler { get; set; } = true;
     /// <summary>A small quiet one for a part of a list, as in an inspector: it shows the one key that is picked with its handles, and the curve from the key before to the key after. It is always whole in sight.</summary>
     public bool IsSmall { get; init; }
     /// <summary>What is dragged is drawn to whole frames, to other keys and to the time that is shown. With Ctrl held it is the other way about.</summary>
