@@ -336,10 +336,17 @@ public sealed partial class Shell : IDisposable
     /// <summary>Waits until something happens and answers it.</summary>
     internal void Step()
     {
-        _platform!.PumpWait(WaitTime());
+        var wait = WaitTime();
+        var mayRest = (wait < 0 || wait > UnusedMemory.RestsAfter) && _unused.IsWorthIt;
+        var restsAt = Now + UnusedMemory.RestsAfter / Second;
+        _platform!.PumpWait(mayRest ? UnusedMemory.RestsAfter : wait);
         while (_platform.Poll(out var happened))
+        {
+            mayRest = false;
             try { Answer(happened); }
             catch (Exception fault) { Failed(fault); }
+        }
+        if (mayRest && Now >= restsAt && !_thread.HasWork && !_needsFrame) _unused.GiveBack();
         DoPosted();
         if (Settings.ReadChanges()) _needsFrame = true;
         if (Now >= _ui.WakeAt) _needsFrame = true;
@@ -464,6 +471,7 @@ public sealed partial class Shell : IDisposable
         return double.IsPositiveInfinity(WakeAt) ? -1 : Math.Max(0, (int)Math.Ceiling((WakeAt - Now) * Second));
     }
 
+    private readonly UnusedMemory _unused = new();
     private bool _isLoadedAhead;
 
     /// <summary>Lays the window out and draws it.</summary>
