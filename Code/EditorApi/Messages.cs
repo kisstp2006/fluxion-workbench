@@ -7,6 +7,17 @@ namespace Fluxion.Editor.Api;
 
 public enum Severity { Note, Warning, Fault }
 
+public static class Severities
+{
+    /// <summary>How grave it is what a game says.</summary>
+    public static Severity Severity(this PlayLevel level) => level switch
+    {
+        PlayLevel.Error => Api.Severity.Fault,
+        PlayLevel.SeriousWarning or PlayLevel.Warning => Api.Severity.Warning,
+        _ => Api.Severity.Note,
+    };
+}
+
 /// <summary>A place in a text file, line and column from 1; 0 where they are not known.</summary>
 public readonly record struct TextPlace(string File, int Line = 0, int Column = 0);
 
