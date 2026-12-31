@@ -75,6 +75,11 @@ public sealed partial class Shell
 
     private void Failed(Exception fault)
     {
+        if (StoppedCard.IsWhy(fault))
+        {
+            CardStops(fault);
+            return;
+        }
         Note(fault, "what it does in the window");
         TellFault(PluginCalls.PluginIn(fault), fault.Message);
     }

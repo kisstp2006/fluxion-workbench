@@ -322,6 +322,17 @@ public sealed partial class Shell : IDisposable
         _platform?.Post();
     }
 
+    /// <summary>Why the window closed by itself: its graphics card stopped, as with its memory full or its driver made anew, and nothing can be drawn with it any
+    /// more. Nobody was asked about what is not saved, so whoever runs the window begins another one that goes on with it. Null where a person closed it.</summary>
+    public Exception? CardStopped { get; private set; }
+
+    private void CardStops(Exception why)
+    {
+        if (CardStopped is not null) return;
+        Fluxion.Core.Diagnostics.Log.Error($"The graphics card stopped: {why.Message}");
+        (CardStopped, _isClosing) = (why, true);
+    }
+
     /// <summary>Waits until something happens and answers it.</summary>
     internal void Step()
     {
@@ -332,7 +343,7 @@ public sealed partial class Shell : IDisposable
         DoPosted();
         if (Settings.ReadChanges()) _needsFrame = true;
         if (Now >= _ui.WakeAt) _needsFrame = true;
-        if ((_needsFrame || Now >= PicturesAt) && _window is { IsIconified: false }) DrawWanted();
+        if ((_needsFrame || Now >= PicturesAt) && _window is { IsIconified: false }) DrawWhileItCan(DrawWanted);
         else Times.EndFrame(isDrawn: false);
     }
 
@@ -366,6 +377,13 @@ public sealed partial class Shell : IDisposable
     public void DrawAgain(IOwnDrawing drawing, double seconds = 0)
     {
         if (_ui.OwnDrawings.Exists(each => each.Drawing == drawing)) _drawingsAt[drawing] = Math.Min(_drawingsAt.GetValueOrDefault(drawing, double.PositiveInfinity), Now + seconds);
+    }
+
+    /// <summary>Draws in the running window, which ends with its card.</summary>
+    private void DrawWhileItCan(Action draw)
+    {
+        try { draw(); }
+        catch (Exception stopped) when (StoppedCard.IsWhy(stopped)) { CardStops(stopped); }
     }
 
     private void DrawWanted()
@@ -520,8 +538,11 @@ public sealed partial class Shell : IDisposable
     {
         if (_isLaying || width == _width && height == _height) return;
         (_width, _height) = (width, height);
-        Graphics.Resize(width, height);
-        Frame();
+        DrawWhileItCan(() =>
+        {
+            Graphics.Resize(width, height);
+            Frame();
+        });
     }
 
     private void UseTheme()

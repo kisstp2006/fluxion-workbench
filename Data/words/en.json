@@ -136,6 +136,8 @@
   "shell.another": "Open another",
   "shell.no-panel": "The panel {panel} is not available. Its plugin is disabled.",
   "shell.not-shown": "{file} cannot be opened: no code editor plugin is enabled.",
+  "shell.card-stopped": "The graphics card stopped responding, so the editor was restarted. Unsaved changes have been restored.",
+  "shell.card-stopped-again": "The graphics card stopped responding again, so the project was not reopened. Close other programs that use the graphics card before opening it.",
   "shell.panel-failed": "The panel encountered an error",
   "shell.try-again": "Retry",
   "shell.try-again.which": "Restart {plugin}",

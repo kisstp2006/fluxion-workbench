@@ -70,6 +70,14 @@ public interface IDocument : ISteps
     /// <summary>How far it is with what goes on being read after it was opened; null when all is here.</summary>
     WorkProgress? Loading => null;
 
+    /// <summary>Lets go of what can be made again from its text, as nobody looks at it and memory is short: the text, its steps and what is not saved stay.</summary>
+    /// <returns>False where there is nothing of the kind, or it is being worked on.</returns>
+    bool Sleep() => false;
+    /// <summary>Whether it was let go of so. <see cref="Loading"/> says then too that not all is here, and nothing is read until <see cref="Wake"/>.</summary>
+    bool IsAsleep => false;
+    /// <summary>Has it be made again where it is asleep: said by whoever shows it or needs all of it.</summary>
+    void Wake() { }
+
     /// <summary>Whether it is shown in a tab of its own. One without is shown elsewhere, as the settings of files are in the inspector,
     /// and is saved, undone and asked about like the others.</summary>
     bool HasTab => true;
@@ -135,6 +143,7 @@ public interface IDocuments
     {
         const int LookAgain = 30;
         var document = await OpenFileAsync(path, inFront);
+        document?.Wake();
         while (document is { Loading: not null, IsGone: false } && Open.Contains(document)) await Task.Delay(LookAgain);
         return document is not null && Open.Contains(document) ? document : null;
     }
@@ -635,4 +644,8 @@ public interface ILostWork
 
     /// <summary>The document stays as it is saved. The work is put aside and asked about no more.</summary>
     void PutAside(KeptWork work);
+
+    /// <summary>Has what was changed since a time be given back without a question, as after a program ended by itself and this one goes on for it. To be said before
+    /// the project is opened.</summary>
+    void GiveBackSince(DateTime time) { }
 }

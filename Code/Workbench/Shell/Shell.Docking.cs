@@ -172,7 +172,7 @@ public sealed partial class Shell
     {
         if (panel is null) return false;
         try { return ask(panel); }
-        catch (Exception fault)
+        catch (Exception fault) when (!StoppedCard.IsWhy(fault))
         {
             Note(fault, "answering in a panel");
             if (_panels.TryGetValue(panel.Tab, out var open)) open.Fault = fault.Message;

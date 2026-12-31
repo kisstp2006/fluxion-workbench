@@ -136,6 +136,8 @@
   "shell.another": "Új példány megnyitása",
   "shell.no-panel": "A(z) {panel} panel nem érhető el. A bővítménye ki van kapcsolva.",
   "shell.not-shown": "{file} nem nyitható meg: nincs bekapcsolva kódszerkesztő bővítmény.",
+  "shell.card-stopped": "A videokártya nem válaszolt, ezért a szerkesztő újraindult. A nem mentett módosítások visszaálltak.",
+  "shell.card-stopped-again": "A videokártya ismét nem válaszolt, ezért a projekt nem nyílt meg újra. Megnyitás előtt be kell zárni a videokártyát használó többi programot.",
   "shell.panel-failed": "Hiba történt a panelben",
   "shell.try-again": "Újra",
   "shell.try-again.which": "{plugin} újraindítása",

@@ -140,6 +140,7 @@ static class ShellFaultTests
             shell.Frame();
         }
         File.SetAttributes(layoutFile, FileAttributes.Normal);
+        EndsWithItsCard(folder);
     });
 
     /// <summary>A tab that is clicked has the keys, also one whose panel was never seen; one that opens by itself has them not.</summary>
@@ -506,6 +507,19 @@ static class ShellFaultTests
         Check.True(after > before && main.TilesDrawn == after, $"{before} tiles, then {after}, then {main.TilesDrawn}");
         shell.Resize(1000, 700);
         Frames(shell);
+    }
+
+    /// <summary>The window ends with its card, whoever meets it first, and what does not come of that is told as ever.</summary>
+    private static void EndsWithItsCard(string folder)
+    {
+        using var shell = Opened(folder);
+        shell.Post(static () => throw new InvalidOperationException("something else"));
+        shell.Turn();
+        Check.True(shell.CardStopped is null, "another fault does not end the window");
+        var stopped = new InvalidOperationException("no picture", new RhiException(Result.DeviceLost, ""));
+        shell.Post(() => throw stopped);
+        shell.Turn();
+        Check.True(shell.CardStopped == stopped, "a card that stopped does, also where that is only what a fault came of");
     }
 
     private static Shell Opened(string folder) => new(new ShellOptions { Title = "Test", Offscreen = true, Software = true, Width = 1000, Height = 700, UserFolder = folder });
