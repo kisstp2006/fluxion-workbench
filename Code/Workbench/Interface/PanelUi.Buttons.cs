@@ -19,7 +19,8 @@ public sealed unsafe partial class PanelUi
         var number = IdOf(id);
         var clicked = enabled && Clicks(number);
         var (fill, color) = kind == ButtonKind.Main ? (Shades.Accent, Shades.OnAccent) : (Shades.Raised, kind == ButtonKind.Danger ? Shades.Fault : Shades.Text);
-        if (!enabled) color = kind == ButtonKind.Main ? Color.Mix(Shades.OnAccent, fill, 0.4f) : Shades.Off;
+        // What cannot be pressed does not call for it either.
+        if (!enabled) (fill, color) = (Shades.Raised, Shades.Off);
         using (Pressable(number, enabled, fill, ButtonHeight, 14, 8, wide ? Sizing.Grow() : Sizing.Fit()))
         {
             if (icon is not null) Icon(icon, kind == ButtonKind.Plain && enabled ? Shades.Quiet : color);

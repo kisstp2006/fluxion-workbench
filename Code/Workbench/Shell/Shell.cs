@@ -217,8 +217,8 @@ public sealed partial class Shell : IDisposable
     public PictureStore Pictures => _surface.Panel.Pictures;
     /// <summary>What the title says beside the program's name, as the project's.</summary>
     public string? Subtitle { get; set; }
-    /// <summary>Asked before the window closes; false keeps it open, as while a question about unsaved work is.</summary>
-    public Func<bool>? Closing { get; set; }
+    /// <summary>Asked before the window closes, one after the other; false keeps it open, as while a question about unsaved work is.</summary>
+    public event Func<bool>? Closing;
     /// <summary>How many frames were drawn, to see that it sleeps.</summary>
     public long FramesDrawn { get; private set; }
     /// <summary>The seconds that the last frame took with all that was done for it, without waiting for the screen: <see cref="Times"/> says who took them.</summary>
@@ -317,7 +317,7 @@ public sealed partial class Shell : IDisposable
     public void Close()
     {
         EndTyping();
-        if (Closing is { } mayClose && Asked(() => !mayClose())) return;
+        if (Closing?.GetInvocationList().Cast<Func<bool>>().Any(mayClose => Asked(() => !mayClose())) == true) return;
         _isClosing = true;
         _platform?.Post();
     }

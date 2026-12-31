@@ -101,6 +101,8 @@ public sealed partial class Shell
 
     public void CloseTab(DockTab tab)
     {
+        // Whoever closes one may ask twice before it is gone.
+        if (!Layout.Tabs.Contains(tab)) return;
         if (_focused?.Tab == tab) EndTyping();
         // One that nobody looked at yet may have something to ask as well.
         var open = PanelOf(tab);
