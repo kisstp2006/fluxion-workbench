@@ -34,6 +34,7 @@ public sealed partial class Shell
     /// <summary>Answers what the window tells of. Tests and what drives the program from outside make it up.</summary>
     public void Answer(in Event happened)
     {
+        if (happened.Kind is EventKind.Cursor or EventKind.MouseButton or EventKind.Scroll or EventKind.Key or EventKind.Char) _attendedAt = Now;
         if (GivesAway(happened)) return;
         switch (happened.Kind)
         {

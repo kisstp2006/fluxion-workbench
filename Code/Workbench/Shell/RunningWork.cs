@@ -14,10 +14,14 @@ public sealed class WorkItem
 {
     private readonly CancellationTokenSource _stop;
 
-    internal WorkItem(string title, CancellationTokenSource stop, double began) => (Title, _stop, Began) = (title, stop, began);
+    internal WorkItem(string title, CancellationTokenSource stop, double began, bool canStop) => (Title, _stop, Began, CanStop) = (title, stop, began, canStop);
 
     public string Title { get; }
+    /// <summary>Whether the person can stop it: what the rest of the program cannot do without only shows how far it is.</summary>
+    public bool CanStop { get; }
     public WorkProgress Progress { get; internal set; } = new(-1);
+    /// <summary>What was drawn of it.</summary>
+    internal WorkProgress? Drawn { get; set; }
     /// <summary>It was asked to stop and has not ended yet.</summary>
     public bool IsStopping { get; private set; }
     internal double Began { get; }
@@ -51,12 +55,13 @@ public sealed class RunningWork
     /// <summary>Runs work beside the window as <see cref="IEditorContext.Run"/> does, for as long as the plugin is there, and lists it until
     /// it ends. Called on the window's thread; how far it is may be told from any. What the disk refuses is no fault of the plugin, which stays: it is
     /// thrown to whoever waits for the work.</summary>
+    /// <param name="canStop">Whether the person can stop it.</param>
     /// <returns>Ends as the work does: cancelled where the person stopped it.</returns>
-    public async Task Run(IEditorContext editor, string title, Func<IProgress<WorkProgress>, CancellationToken, Task> work)
+    public async Task Run(IEditorContext editor, string title, Func<IProgress<WorkProgress>, CancellationToken, Task> work, bool canStop = true)
     {
         // It is stopped by a click that may come just after it ended, so it is not disposed; it holds nothing.
         var stop = new CancellationTokenSource();
-        var item = new WorkItem(title, stop, _now());
+        var item = new WorkItem(title, stop, _now(), canStop);
         _all.Add(item);
         Tell();
         ExceptionDispatchInfo? refused = null;
@@ -104,6 +109,7 @@ public sealed class RunningWork
 public static class RunningWorkOfPlugins
 {
     /// <summary>Runs long work beside the window that says how far it is: it is listed in the line at the window's foot, where the person can
-    /// stop it. It is cancelled when the plugin goes.</summary>
-    public static Task Run(this IEditorContext editor, string title, Func<IProgress<WorkProgress>, CancellationToken, Task> work) => editor.Service<RunningWork>().Run(editor, title, work);
+    /// stop it, unless <paramref name="canStop"/> is false. It is cancelled when the plugin goes.</summary>
+    public static Task Run(this IEditorContext editor, string title, Func<IProgress<WorkProgress>, CancellationToken, Task> work, bool canStop = true) =>
+        editor.Service<RunningWork>().Run(editor, title, work, canStop);
 }

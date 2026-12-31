@@ -215,6 +215,24 @@ static class ShellTests
         var fails = shell.Editor.Run("Fails", (_, _) => throw new IOException("on purpose"));
         Check.True(SpinWait.SpinUntil(() => { shell.Turn(); return shell.Running.All.Count == 0; }, 1000) && fails.Exception?.InnerException is IOException && !shell.Plugins.Problems.Any(), "what the disk refuses is no fault of the plugin");
 
+        // Only what can be stopped has a mark that stops it.
+        foreach (var canStop in (ReadOnlySpan<bool>)[true, false])
+        {
+            var ends = new TaskCompletionSource();
+            _ = shell.Editor.Run("Goes on", (_, _) => ends.Task, canStop);
+            for (var until = shell.Now + 0.4; shell.Now < until; shell.Turn()) Thread.Sleep(20);
+            shell.Frame();
+            Check.Same(shell.Ui.BoxOf("running.stop.0") is not null, canStop, "the mark that stops it");
+            ends.SetResult();
+            Check.True(SpinWait.SpinUntil(() => { shell.Turn(); return shell.Running.All.Count == 0; }, 1000));
+        }
+
+        // What is opened a little each frame has more of it while nobody does anything.
+        shell.Answer(new() { Kind = EventKind.Cursor });
+        var whileUsed = shell.TurnOfOpening;
+        for (var until = shell.Now + 0.6; shell.Now < until;) Thread.Sleep(20);
+        Check.True(shell.TurnOfOpening > whileUsed, "a longer turn at rest");
+
         // A question waits for its answer; Escape is none.
         var answer = shell.Ask(new("Sure?", null, "No", "Yes"));
         shell.Frame();

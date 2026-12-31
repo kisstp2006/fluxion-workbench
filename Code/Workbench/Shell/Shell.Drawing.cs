@@ -376,9 +376,11 @@ public sealed partial class Shell
     private void DrawRunning(PanelUi ui)
     {
         if (Running.All.Count == 0) return;
-        ui.Wake(RunningShownEach);
         // What is over at once is not worth a flicker.
         var shown = Running.All.Where(item => ui.Now - item.Began >= RunningShownAfter).ToArray();
+        // What is told soon after something else asks for no frame, and is seen with the next one. While nothing is told the window sleeps.
+        if (shown.Length < Running.All.Count || Array.Exists(shown, static item => item.Drawn != item.Progress)) ui.Wake(RunningShownEach);
+        foreach (var item in shown) item.Drawn = item.Progress;
         if (shown.Length == 0) return;
         using (ui.Row(grow: false, gap: 8)) DrawRunning(ui, shown[0], 0);
         if (shown.Length == 1) return;
@@ -402,7 +404,7 @@ public sealed partial class Shell
             ui.Progress(part, RunningBarWidth, RunningBarHeight);
             ui.Text($"{(int)(part * 100)} %", ui.Shades.Quiet, size: small);
         }
-        if (!item.IsStopping && ui.Mark($"running.stop.{place}", Icons.Cross, ui.Shades.Quiet, Words["fluxion.shell.stop"], 14)) item.Stop();
+        if (item.CanStop && !item.IsStopping && ui.Mark($"running.stop.{place}", Icons.Cross, ui.Shades.Quiet, Words["fluxion.shell.stop"], 14)) item.Stop();
     }
 
     private void DrawStatusPart(PanelUi ui, PluginRow row)

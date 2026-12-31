@@ -462,6 +462,16 @@ public sealed partial class Shell : IDisposable
         return true;
     }
 
+    private static readonly TimeSpan ShortTurn = TimeSpan.FromMilliseconds(6), LongTurn = TimeSpan.FromMilliseconds(40);
+    /// <summary>The seconds after which who moved the pointer or pressed a key is taken to wait.</summary>
+    private const double Attends = 0.5;
+    private double _attendedAt = double.NegativeInfinity;
+
+    /// <summary>How long what is opened a little each frame may go on before the window has to live again: a part of a frame while the person does something,
+    /// and several while they only wait for it, as the rest of each frame is spent on waiting for the screen. For what is opened while nothing else in the window
+    /// moves.</summary>
+    public TimeSpan TurnOfOpening => Now - _attendedAt < Attends ? ShortTurn : LongTurn;
+
     /// <summary>In milliseconds; -1 is for as long as nothing happens.</summary>
     private int WaitTime()
     {
