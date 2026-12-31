@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 using System.Numerics;
+using Fluxion.Core.World;
 using Fluxion.Platform;
 using Fluxion.Plugins.Kernel;
 using Fluxion.Rhi;
@@ -79,10 +80,17 @@ public interface IView
     void UseTool(string? id);
     /// <summary>Whether an overlay is switched on, by the id of its row.</summary>
     bool Shows(string overlay);
+    /// <summary>Switches one on or off, in every view.</summary>
+    void Show(string overlay, bool isShown) { }
     /// <summary>How fast its camera flies, in metres a second.</summary>
     double FlySpeed { get; }
+    /// <summary>How far apart the places are to which a hand moves things, in the units of the look, as it is set in the bar over the view; nought where they go anywhere.</summary>
+    /// <param name="held">Ctrl turns it the other way round.</param>
+    float MoveStep(Mods held) => 0;
     /// <summary>Has it drawn again. Nothing is drawn while nobody asks.</summary>
     void Redraw();
+    /// <summary>Has only what is drawn over its picture be drawn again, as handles.</summary>
+    void RedrawOver() => Redraw();
     /// <summary>How many times what it shows has changed since it was opened: by it a look tells a picture that is old from one that is only not at
     /// rest yet.</summary>
     int Changes => 0;
@@ -300,6 +308,10 @@ public abstract class ViewLook : IDisposable
     /// <returns>False where the thing is no camera of this look.</returns>
     public virtual bool SeeThrough(IView view, Guid? camera) => false;
 
+    /// <summary>Has the scene be seen through the camera of the game from now on, whichever that is: with a film it is another with each cut.</summary>
+    /// <returns>False where the look is not seen through cameras.</returns>
+    public virtual bool SeeThroughGame(IView view) => false;
+
     /// <summary>Whether a thing is a camera of this look.</summary>
     public virtual bool IsCamera(IView view, Guid thing) => false;
 
@@ -318,6 +330,15 @@ public abstract class ViewLook : IDisposable
     /// <summary>Shows what is picked, over the picture that is done.</summary>
     /// <param name="target">The picture, for a look that draws there by itself.</param>
     public virtual void DrawPicked(IView view, IReadOnlyList<Guid> picked, Texture target, IViewPen pen) { }
+
+    /// <summary>Takes things of the scene, with all that hangs from them, as they stand in its world now, for <see cref="IViewPen.Figure"/> to draw them faintly when they stand elsewhere:
+    /// over the last picture of the view, whatever camera the scene has at that moment.</summary>
+    /// <returns>Null for a look that has no such.</returns>
+    public virtual IViewFigure? TakeFigure(IView view, IReadOnlyList<Entity> things) => null;
+
+    /// <summary>Draws what it took over the picture, below all lines, and lets go of what it took and is not among these: <see cref="TakenFigures{TFigure}"/> does that.</summary>
+    /// <param name="figures">Each with its colour, in whose alpha it says how strong it is.</param>
+    public virtual void DrawFigures(IView view, IReadOnlyList<(IViewFigure Figure, Color Colour)> figures, Texture target) { }
 
     /// <summary>How far away what is seen is at each pixel of the last picture, near things having the greater number; none
     /// where that is not known, and lines of the world are then never hidden.</summary>
@@ -439,6 +460,26 @@ public interface IViewOverlay
     IReadOnlyList<ViewNote> Notes(IView view) => [];
 }
 
+/// <summary>An overlay with something that can be seized, whatever is picked in the scene, as the keys of a movement. What is dragged it changes by itself, as one step: the scene's own text is not
+/// open for it. The handles of what is picked come before it.</summary>
+public interface IViewGrips : IViewOverlay
+{
+    /// <summary>The grip at a point; -1 for none.</summary>
+    int GripAt(IView view, Vector2 point);
+
+    /// <summary>A grip was pressed, which may stay a click.</summary>
+    void Begin(IView view, int grip, in ViewPointer pointer);
+    /// <summary>Moves it. All is worked out from where it began.</summary>
+    void Drag(IView view, int grip, in ViewPointer pointer);
+    /// <summary>It is let go of.</summary>
+    /// <param name="isTakenBack">All is to be as it was before.</param>
+    void End(IView view, int grip, bool isTakenBack);
+
+    /// <param name="hot">The grip under the pointer or in hand; -1 for none.</param>
+    void Draw(IView view, IViewPen pen, int hot);
+    void IViewOverlay.Draw(IView view, IViewPen pen) => Draw(view, pen, hot: -1);
+}
+
 /// <summary>On any class of the plugin, or on a card: what a file becomes that is dropped into a view.
 /// <code>[DroppedAs("picture", "picture", """{ "Sprite": { "texture": "$asset" } }""", Looks = "fluxion.view2d.2d")]</code></summary>
 /// <param name="asset">The kind of asset, as <see cref="AssetEntry.Kind"/>.</param>
@@ -485,10 +526,19 @@ public interface IViewPen
     /// <param name="corners">Where its corners are in the view: the upper left one, and on with the clock.</param>
     /// <param name="part">Its left, top, right and bottom edge in the picture, from 0 to 1; the other way round it is mirrored.</param>
     void Picture(Texture picture, ReadOnlySpan<Vector2> corners, Vector4 part, Color tint) { }
+    /// <summary>Things as they stood at another moment, faintly in one colour, below all lines and areas.</summary>
+    /// <param name="figure">What the look of this view took.</param>
+    /// <param name="colour">In its alpha how strong it is.</param>
+    void Figure(IViewFigure figure, Color colour) { }
     /// <summary>A square grip in the view, as large as grips are everywhere.</summary>
     void Grip(Vector2 at, Color colour, bool isHot);
     void Text(Vector2 at, string words, Color colour);
     void Icon(Vector2 at, string icon, Color colour, float size = 16);
+    /// <summary>A small plate that says something of what is beside it.</summary>
+    /// <param name="at">Its upper left corner.</param>
+    /// <param name="more">Said more quietly behind the words.</param>
+    /// <param name="colour">Of the icon.</param>
+    void Plate(Vector2 at, string icon, string words, string more, Color colour) => Text(at, $"{words} {more}", colour);
     Color Ink(string name);
 }
 

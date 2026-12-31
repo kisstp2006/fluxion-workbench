@@ -40,6 +40,9 @@ public sealed class ChosenCamera<TCamera>(Shell shell) where TCamera : unmanaged
         return true;
     }
 
+    /// <summary>Chooses the one that the game is seen through, whichever that is from picture to picture: with a film that is another with each cut.</summary>
+    public void ChooseGame() => (_camera, _isOfGame) = (null, true);
+
     /// <summary>All cameras of the scene, also those inside its instances, by their names.</summary>
     private static IEnumerable<(Guid Camera, string Name)> CamerasOf(IView view)
     {

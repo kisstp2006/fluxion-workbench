@@ -57,6 +57,9 @@ public interface ILane
     /// <summary>What stands on a block; empty for nothing, and null for what the line of time puts there by itself.</summary>
     string? WordsOf(LaneBlock block) => null;
 
+    /// <summary>An icon that stands before the words of a block; null for none.</summary>
+    string? IconOf(LaneBlock block) => null;
+
     /// <summary>Draws on a block, over its ground and under its words.</summary>
     void Draw(in LanePart part) { }
 }
