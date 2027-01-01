@@ -215,6 +215,8 @@ public sealed partial class Shell : IDisposable
     /// <summary>What goes on beside the window.</summary>
     public RunningWork Running { get; }
     public PictureStore Pictures => _surface.Panel.Pictures;
+    /// <summary>The faces words are written in, for one who draws words of its own.</summary>
+    public InterfaceFonts Fonts => _fonts;
     /// <summary>What the title says beside the program's name, as the project's.</summary>
     public string? Subtitle { get; set; }
     /// <summary>Asked before the window closes, one after the other; false keeps it open, as while a question about unsaved work is.</summary>

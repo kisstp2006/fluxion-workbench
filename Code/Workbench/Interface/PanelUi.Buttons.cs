@@ -87,6 +87,17 @@ public sealed unsafe partial class PanelUi
         return chosen != before;
     }
 
+    /// <summary>One of a few, all of which are seen: each a button with its words.</summary>
+    public bool OneOfFew(string id, ref int chosen, IReadOnlyList<string> names)
+    {
+        var before = chosen;
+        using (Scope(id))
+        using (Row(FieldHeight, 8, grow: false))
+            for (var index = 0; index < names.Count; index++)
+                if (Tool(names[index], null, names[index], on: index == before, raised: true)) chosen = index;
+        return chosen != before;
+    }
+
     /// <summary>A bar of tools at the top of a panel.</summary>
     public Part Bar() => Row(Shades.BarHeight, 4, 6, Shades.Panel);
 

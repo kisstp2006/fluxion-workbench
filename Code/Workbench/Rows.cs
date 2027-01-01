@@ -92,6 +92,8 @@ public sealed class SettingAttribute(string id) : RowAttribute(id)
     public string? Unit { get; set; }
     /// <summary>What can be chosen, with a space between each. Their words are the setting's id, a dot and the choice.</summary>
     public string? Choices { get; set; }
+    /// <summary>They stand side by side and not in a list, for two or three short words.</summary>
+    public bool AsButtons { get; set; }
     /// <summary>It counts only after the program is started again.</summary>
     public bool AfterRestart { get; set; }
     /// <summary>The whole id it had before, as of the plugin it was moved from: what a person chose under that goes on counting.</summary>
@@ -100,7 +102,13 @@ public sealed class SettingAttribute(string id) : RowAttribute(id)
 
 /// <summary>On any class of the plugin: a page of the settings, in the list at their left.</summary>
 [AttributeUsage(AttributeTargets.Class, Inherited = false, AllowMultiple = true)]
-public sealed class SettingPageAttribute(string id) : RowAttribute(id);
+public sealed class SettingPageAttribute(string id) : RowAttribute(id)
+{
+    /// <summary>The page it belongs to, below which it stands.</summary>
+    public string? Under { get; set; }
+    /// <summary>The setting that switches on all the page is about: it stands beside the title.</summary>
+    public string? Switch { get; set; }
+}
 
 /// <summary>On the plugin's class: the program is of no use without it, so it is not to be switched off by a person. It counts for plugins
 /// that come with the program alone.</summary>
@@ -133,6 +141,13 @@ public sealed class NothingOpenAttribute(string id) : RowAttribute(id);
 
 /// <summary>On a method that takes a <see cref="Interface.PanelUi"/>: draws more on a page of the settings, below its fields.</summary>
 public sealed class SettingPartAttribute(string page) : RowAttribute("")
+{
+    public string Page { get; } = page;
+}
+
+/// <summary>On a method that takes a <see cref="Interface.PanelUi"/>: draws what stands beside a page of the settings where there is room, as a
+/// picture of what they do, in place of how they are written in the file.</summary>
+public sealed class SettingAsideAttribute(string page) : RowAttribute("")
 {
     public string Page { get; } = page;
 }

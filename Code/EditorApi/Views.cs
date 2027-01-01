@@ -89,6 +89,13 @@ public interface IView
     float MoveStep(Mods held) => 0;
     /// <summary>Has it drawn again. Nothing is drawn while nobody asks.</summary>
     void Redraw();
+    /// <summary>Turns its camera to a side of the world, in the time that the person has chosen for it.</summary>
+    /// <param name="side">The way from what is looked at to the camera, one long.</param>
+    void LookFrom(Vector3 side)
+    {
+        Look.LookFrom(this, side);
+        Redraw();
+    }
     /// <summary>Has only what is drawn over its picture be drawn again, as handles.</summary>
     void RedrawOver() => Redraw();
     /// <summary>How many times what it shows has changed since it was opened: by it a look tells a picture that is old from one that is only not at
@@ -364,9 +371,16 @@ public abstract class ViewLook : IDisposable
     /// <summary>Flies: right, up and forward in units a second. Flat looks need not.</summary>
     public virtual void Fly(IView view, Vector3 speed, float seconds) { }
 
-    /// <summary>Has the camera look from a side of the world at what it looks at now.</summary>
-    /// <param name="side">The way from there to the camera, one long.</param>
-    public virtual void LookFrom(IView view, Vector3 side) { }
+    /// <summary>The way of the camera to a side of the world, from which it looks at what it looks at now. Called with a share of that way, from 0
+    /// to 1, it puts the camera there. None for a look that has no sides.</summary>
+    /// <param name="side">The way from what is looked at to the camera, one long.</param>
+    public virtual Action<float>? WayTo(IView view, Vector3 side) => null;
+
+    /// <summary>Has the camera look from a side at once: see <see cref="IView.LookFrom"/> for the time a person wants it to take.</summary>
+    public void LookFrom(IView view, Vector3 side) => WayTo(view, side)?.Invoke(1);
+
+    /// <summary>What switches between a lens with and without perspective, for the menus that offer it.</summary>
+    public virtual MenuItem? LensChoice(IView view) => null;
 
     /// <summary>Has the camera look at a box, all of it in sight.</summary>
     public abstract void Frame(IView view, ViewBounds bounds);

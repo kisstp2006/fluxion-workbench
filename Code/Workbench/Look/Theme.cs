@@ -208,6 +208,8 @@ public static class Ink
     public const string Plate = "plate";
     /// <summary>Under the compass of a view, which is seen through it.</summary>
     public const string Compass = "compass";
+    /// <summary>What a model that shows the directions of the world is made of, and the words on it.</summary>
+    public const string CompassBody = "compass.body", CompassWord = "compass.word";
     public const string Shadow = "shadow";
 
     // The words of code by what they are: those of the language, types, what the engine gives, functions, numbers, texts, hints and what is only said to people.

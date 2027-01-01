@@ -605,9 +605,10 @@ public sealed unsafe partial class PanelUi : IDisposable
     }
 
     /// <summary>Words on a plate at a place of the open part, as over a view.</summary>
-    public Part Plate(float x, float y)
+    /// <param name="ends">It ends at the place instead of beginning there, for one beside what stands at a right edge.</param>
+    public Part Plate(float x, float y, bool ends = false)
     {
-        var place = new Floating { Attach = Attach.Parent, Offset = new Vector2(x, y), Clip = FloatClip.LikeChildren };
+        var place = new Floating { Attach = Attach.Parent, Offset = new Vector2(x, y), Anchor = ends ? new Anchor { ElementX = AlignX.Right } : default, Clip = FloatClip.LikeChildren };
         return Opened(PlateLook with { Floating = &place });
     }
 

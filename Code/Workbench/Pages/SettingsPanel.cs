@@ -19,7 +19,7 @@ public sealed class SettingsPanel : Panel
     public const string Id = "fluxion.settings";
     /// <summary>The plugins that come with the program: their pages stand first.</summary>
     private const string OwnPlugin = "fluxion";
-    private const int PagePadding = 26, PageTop = 18, RowPadding = 5;
+    private const int PagePadding = 26, PageTop = 18, RowPadding = 5, StepIn = 26;
     /// <summary>How much lower the words of a name begin than the field beside it, and than the row of colours, which is higher.</summary>
     private const float NameDrop = 1, NameDropByColours = 7;
     private const float ListWidth = 280, PageWidth = 760, NameWidth = 240, ControlWidth = 420, ListRow = 30, LeastRow = 38, WideList = 1000, LeastWithFile = 1300, NarrowList = 200, NarrowName = 150;
@@ -46,6 +46,7 @@ public sealed class SettingsPanel : Panel
 
     private RowObjects<SettingFieldAttribute, SettingDrawer> Drawers => field ??= new(Shell.Editor);
     private RowObjects<SettingPartAttribute, Action<PanelUi>> Parts => field ??= new(Shell.Editor);
+    private RowObjects<SettingAsideAttribute, Action<PanelUi>> Asides => field ??= new(Shell.Editor);
     private RowObjects<SettingHintAttribute, Func<string?>> HintsOfSettings => field ??= new(Shell.Editor);
 
     private SettingStore Store => Shell.Settings;
@@ -67,7 +68,7 @@ public sealed class SettingsPanel : Panel
 
     public override void Draw(PanelUi ui)
     {
-        var pages = Shell.Editor.Rows<SettingPageAttribute>().OrderBy(row => row.Order).ToArray();
+        var pages = InTheirPlaces(Shell.Editor.Rows<SettingPageAttribute>().OrderBy(row => row.Order).ToArray());
         if (_page.Length == 0) _page = Tab.State ?? "";
         if (!pages.Any(row => row.Id == _page) && pages.Length > 0) _page = (pages.FirstOrDefault(IsOwn) ?? pages[0]).Id;
         using (ui.Row(gap: 0, fills: true))
@@ -82,9 +83,18 @@ public sealed class SettingsPanel : Panel
             ui.Upright();
             using (ui.Column(ui.Room.X - ListWidth - PageWidth - 2, fills: true))
             using (ui.Inset(PagePadding, PageTop, PagePadding, PagePadding, fills: true))
-            using (ui.Column(gap: 12)) DrawFile(ui);
+            using (ui.Column(gap: 12)) DrawAside(ui);
         }
     }
+
+    /// <summary>Each page with those that belong to it after it.</summary>
+    private static PluginRow[] InTheirPlaces(PluginRow[] pages)
+    {
+        var first = pages.Where(row => Above(row, pages) is null).ToArray();
+        return [.. first.SelectMany(page => pages.Where(row => Above(row, pages) == page).Prepend(page))];
+    }
+
+    private static PluginRow? Above(PluginRow page, PluginRow[] pages) => page.Text("under") is { } under ? pages.FirstOrDefault(row => row.Id == CommandTable.Whole(page, under)) : null;
 
     private static bool IsOwn(PluginRow row) => row.PluginId == OwnPlugin || row.PluginId.StartsWith(OwnPlugin + ".", StringComparison.Ordinal);
 
@@ -98,7 +108,7 @@ public sealed class SettingsPanel : Panel
 
         void PageRow(PluginRow page)
         {
-            using var row = ui.ListRow("page." + page.Id, page.Id == _page && _wanted.Length == 0, ListRow, 14, 10);
+            using var row = ui.ListRow("page." + page.Id, page.Id == _page && _wanted.Length == 0, ListRow, Above(page, pages) is null ? 14 : 14 + StepIn, 10);
             ui.Icon(page.Icon ?? Icons.Sliders, page.Id == _page ? ui.Shades.Text : null);
             ui.Fitting(page.Title(Shell.Words));
             if (row.Clicked) Show(page.Id);
@@ -108,7 +118,20 @@ public sealed class SettingsPanel : Panel
     private void DrawPage(PanelUi ui, PluginRow[] pages)
     {
         var isFinding = _wanted.Trim().Length > 0;
-        ui.Title(isFinding ? Shell.Words["fluxion.settings.found"] : pages.FirstOrDefault(row => row.Id == _page)?.Title(Shell.Words) ?? "");
+        var page = isFinding ? null : pages.FirstOrDefault(row => row.Id == _page);
+        var all = page?.Text("switch") is { } named ? Store.All.FirstOrDefault(setting => setting.Id == CommandTable.Whole(page, named)) as Setting<bool> : null;
+        using (ui.Row(grow: true))
+        {
+            ui.Title(isFinding ? Shell.Words["fluxion.settings.found"] : page?.Title(Shell.Words) ?? "");
+            ui.Spring();
+            var isOn = all?.Value == true;
+            if (all is not null && ui.Switch("all", ref isOn)) all.Set(isOn, Place);
+        }
+        if (page?.Tip(Shell.Words) is { } about)
+        {
+            ui.Space(4);
+            ui.Paragraph(about);
+        }
         ui.Space(8);
         if (Store.Project is not null)
         {
@@ -116,7 +139,7 @@ public sealed class SettingsPanel : Panel
             if (ui.Tabs("place", ref place, Shell.Words["fluxion.settings.for-me"], Shell.Words["fluxion.settings.for-project"])) _forProject = place == 1;
         }
         // Those of no group come first, then the groups in the order of their first settings.
-        var shown = Store.All.Where(setting => isFinding ? setting.Page.Length > 0 && Fits(setting) : setting.IsOn(_page)).GroupBy(setting => (setting.PluginId, setting.Group))
+        var shown = Store.All.Where(setting => setting != all).Where(setting => isFinding ? setting.Page.Length > 0 && Fits(setting) : setting.IsOn(_page)).GroupBy(setting => (setting.PluginId, setting.Group))
             .OrderBy(each => each.Key.Group.Length > 0).ThenBy(each => each.Min(setting => setting.Order)).SelectMany(each => each.OrderBy(setting => setting.Order)).ToArray();
         var group = "";
         foreach (var setting in shown)
@@ -193,7 +216,8 @@ public sealed class SettingsPanel : Panel
             case Setting<bool> on:
             {
                 var value = on.Value;
-                if (ui.OnOff("value", ref value)) on.Set(value, Place);
+                if (setting.Says is null ? ui.OnOff("value", ref value) : ui.Switch("value", ref value)) on.Set(value, Place);
+                if (setting.Says is { } says) ui.Paragraph(says);
                 break;
             }
             case Setting<int> whole:
@@ -226,7 +250,7 @@ public sealed class SettingsPanel : Panel
                 var names = setting.Choices;
                 var now = setting switch { Setting<string> text => text.Value, _ => "" };
                 var chosen = names.ToList().FindIndex(choice => choice.Name.Equals(now, StringComparison.OrdinalIgnoreCase));
-                if (ui.Choice("value", ref chosen, [.. names.Select(choice => choice.Title)])) Store.Set(setting, names[chosen].Name, Place);
+                if (setting.AsButtons ? ui.OneOfFew("value", ref chosen, [.. names.Select(choice => choice.Title)]) : ui.Choice("value", ref chosen, [.. names.Select(choice => choice.Title)])) Store.Set(setting, names[chosen].Name, Place);
                 break;
             }
         }
@@ -290,6 +314,16 @@ public sealed class SettingsPanel : Panel
         return row?.Title(Shell.Words) ?? setting.Choices.FirstOrDefault(choice => choice.Name.Equals(text, StringComparison.OrdinalIgnoreCase))?.Title
             ?? (setting.Id == Fluxion.Workbench.Shell.LanguageSetting ? Languages.FirstOrDefault(each => each.Id == text).Name : null)
             ?? (text.Length > 0 ? text : HintOf(setting) ?? Shell.Words["fluxion.settings.nothing"]);
+    }
+
+    /// <summary>What a plugin shows beside its page, or how the page is written.</summary>
+    private void DrawAside(PanelUi ui)
+    {
+        var row = Shell.Editor.Rows<SettingAsideAttribute>().FirstOrDefault(row => CommandTable.Whole(row, row.Text("page") ?? "") == _page);
+        if (row is null || _wanted.Trim().Length > 0 || Asides.Of(row) is not { } draw) DrawFile(ui);
+        else
+            using (ui.Scope(row.Id))
+                if (!ui.Guarded(draw, "drawing what stands beside a page of settings", draw)) DrawFault(ui, row);
     }
 
     /// <summary>The page as it stands in the file, what nobody touched faint, and the way back from what was chosen.</summary>

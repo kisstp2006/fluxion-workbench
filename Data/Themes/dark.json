@@ -107,9 +107,11 @@
     "w": "#F2BDF7",
     "plate": "#121212EB",
     "compass": "#1212128C",
+    "compass.body": "#6E6E6E",
+    "compass.word": "#F6F6F6",
     "shadow": "#00000080"
   },
-  "tinted": ["around", "window", "field", "panel", "menu", "raised", "hover", "pressed", "picked.away", "line", "graph.ground", "graph.line", "graph.line.strong", "graph.node", "graph.node.edge", "timeline.ground", "timeline.line", "timeline.second", "timeline.link", "plate", "compass"],
+  "tinted": ["around", "window", "field", "panel", "menu", "raised", "hover", "pressed", "picked.away", "line", "graph.ground", "graph.line", "graph.line.strong", "graph.node", "graph.node.edge", "timeline.ground", "timeline.line", "timeline.second", "timeline.link", "plate", "compass", "compass.body"],
   "withAccent": ["picked", "picked.hover", "accent.on"],
   "sizes": {
     "row": 24, "tab": 28, "titlebar": 34, "toolbar": 32, "status": 24,

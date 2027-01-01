@@ -23,6 +23,8 @@ public abstract class Setting
     public int Order { get; init; }
     public string Title { get => field ?? RowValues.FromId(Id); init; }
     public string? Tip { get; init; }
+    /// <summary>What stands beside its switch, in place of on and off.</summary>
+    public string? Says { get; init; }
     public abstract SettingShape Shape { get; }
     /// <summary>The least and the most a number may be; a value outside is taken as the nearest inside.</summary>
     public (double Least, double Most) Range { get; init; } = (double.NegativeInfinity, double.PositiveInfinity);
@@ -30,6 +32,8 @@ public abstract class Setting
     public double Step { get; init; }
     public string? Unit { get; init; }
     public IReadOnlyList<SettingChoice> Choices { get; init; } = [];
+    /// <summary>The choices stand side by side.</summary>
+    public bool AsButtons { get; init; }
     public bool AfterRestart { get; init; }
     /// <summary>The id it had before; empty for none.</summary>
     public string Formerly { get; init; } = "";
@@ -52,7 +56,7 @@ public abstract class Setting
 
     /// <summary>Whether all that is said of it is the same as of another.</summary>
     internal bool IsAs(Setting other) =>
-        (GetType(), Id, Page, Group, Order, Title, Tip) == (other.GetType(), other.Id, other.Page, other.Group, other.Order, other.Title, other.Tip)
+        (GetType(), Id, Page, Group, Order, Title, Tip, Says, AsButtons) == (other.GetType(), other.Id, other.Page, other.Group, other.Order, other.Title, other.Tip, other.Says, other.AsButtons)
         && (Shape, Range, Step, Unit, AfterRestart, Formerly, PluginId) == (other.Shape, other.Range, other.Step, other.Unit, other.AfterRestart, other.Formerly, other.PluginId)
         && Choices.SequenceEqual(other.Choices) && AlsoOn.SequenceEqual(other.AlsoOn) && JsonNode.DeepEquals(Standard, other.Standard);
 
