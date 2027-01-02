@@ -1,5 +1,6 @@
 {
   "title": "Themes, shortcuts, layouts",
+  "about": "Holds the built-in themes, shortcut sets and layouts.",
   "dark.title": "Fluxion Dark",
   "colour-safe.title": "Color-blind safe",
   "high-contrast.title": "High contrast",
