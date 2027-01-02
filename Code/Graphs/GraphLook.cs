@@ -9,7 +9,8 @@ namespace Fluxion.Workbench.Graphs;
 internal sealed class GraphLook(Theme theme)
 {
     public const string OtherFamily = "other";
-    private const string Families = "graph.family.", Types = "graph.type.", Shapes = "graph.shape.";
+    internal const string Families = "graph.family.";
+    private const string Types = "graph.type.", Shapes = "graph.shape.";
 
     // The sizes of a node, in units of the sheet.
     public const float Cell = 12, GridStep = 24, StrongStep = 5, Header = 26, Row = 23, Round = 6, LeastWidth = 180, MostWidth = 264;
@@ -17,6 +18,10 @@ internal sealed class GraphLook(Theme theme)
     public const float Socket = 12, SocketReach = 11, Bend = 12;
     /// <summary>A stop on the left end of a title, how far from its middle it is taken, and how wide each sign before the title is.</summary>
     public const float StopSize = 14, StopReach = 9, SignStep = 20, SignInset = 3;
+
+    /// <summary>The sizes of a card, whose title is in its upper half and what it says in the lower.</summary>
+    public const float CardWidth = 192, CardHeight = 60, CardInset = 13, CardTitle = 37, CardTitleAt = 19, CardWordsAt = 39, CardWordsSize = 11, CardRound = 7;
+    public const float PillWidth = 120, PillHeight = 36;
 
     private readonly Dictionary<string, Color> _colors = [];
     private readonly Dictionary<string, Corners> _shapes = [];
@@ -31,6 +36,8 @@ internal sealed class GraphLook(Theme theme)
     public Color Pill { get; } = theme["graph.pill"];
     public Color Group { get; } = theme["graph.group"];
     public Color Stop { get; } = theme["graph.stop"];
+    public Color Arrow { get; } = theme["graph.arrow"];
+    public Color OnPill { get; } = theme["graph.card.text"];
 
     public Color OfFamily(string family) => Named(Families, family);
     public Color OfType(string type) => Named(Types, type);

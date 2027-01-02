@@ -23,7 +23,7 @@ internal sealed class GraphWires() : OwnInstances<GraphWireShape, GraphWireView>
 
     /// <param name="width">In units of the window.</param>
     /// <param name="dash">How long the parts of a broken one are; 0 for a whole one.</param>
-    public void Add(in GraphCurve curve, Color from, Color to, float width, float dash = 0) => Add(new(new(curve.From, curve.To.X, curve.To.Y), from, to, new(curve.Pull, width, dash, 0)));
+    public void Add(in GraphCurve curve, Color from, Color to, float width, float dash = 0) => Add(new(new(curve.From, curve.To.X, curve.To.Y), from, to, new(curve.Pull, width, dash, (float)curve.Way)));
 
     protected override GraphWireView ViewIn(in OwnPlace place) => new(At, place.Size, Zoom * place.Scale, place.Scale, default);
 }

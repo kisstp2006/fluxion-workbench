@@ -18,6 +18,7 @@ public sealed partial class GraphCanvas
         if (_look?.Theme != ui.Shades.Theme) (_look, _wiresAreOld) = (new(ui.Shades.Theme), true);
         Follow(ui);
         FollowLive();
+        FollowWalk();
         if (_shownFirst is { } first) Show(first);
         using (ui.Own(Sheet, this))
         {
@@ -25,7 +26,7 @@ public sealed partial class GraphCanvas
             // Where the pointer goes on to another panel, only that hears of it.
             if (_press is null && _pointed != default && !ui.IsPointedAt(Sheet)) PointAt(default);
             GoOnAtEdge(ui);
-            if (_live is not null && _box.Width > 0)
+            if ((_live is not null || _walk is not null) && _box.Width > 0)
                 using (ui.At(0, 0))
                 using (ui.Own(LiveSheet, _liveDrawing!, _box.Width, _box.Height)) { }
             DrawOver(ui);
@@ -52,6 +53,7 @@ public sealed partial class GraphCanvas
         foreach (var group in _sheet.Model.Groups) DrawGroup(pass, group);
         TellWires();
         if (_wires.Count > 0) pass.Shade(_wires);
+        DrawArrows(pass);
         // Which of them are lit is said without all this drawn anew.
         if (_live is not null) pass.Shade(_litWires);
         var (least, most) = (Sight.At - new Vector2(GraphLook.Socket), SeenEnd + new Vector2(GraphLook.Socket));
@@ -116,15 +118,22 @@ public sealed partial class GraphCanvas
     /// <summary>Tells the graphics card which wires there are, where any of them is another than before.</summary>
     private void TellWires()
     {
-        foreach (var wires in (GraphWires[])[_wires, _inHand, _litWires]) (wires.At, wires.Zoom) = (Sight.At, Sight.Zoom);
+        foreach (var wires in (GraphWires[])[_wires, _inHand, _litWires, _walked]) (wires.At, wires.Zoom) = (Sight.At, Sight.Zoom);
+        foreach (var heads in (GraphArrowHeads[])[_heads, _handHeads, _walkedHeads]) (heads.At, heads.Zoom) = (Sight.At, Sight.Zoom);
         if (!_wiresAreOld) return;
         _wiresAreOld = false;
         _wires.Clear();
+        _heads.Clear();
         foreach (var each in _sheet.Wires)
         {
             if (_hand == Hand.Wire && _wire.Taken.Contains(each.Wire)) continue;
             var isLit = each.Wire == PickedWire || each.Wire == _pointed.Wire || each.Wire == _between?.Wire || _picked.Contains(each.Wire.From.Node) && _picked.Contains(each.Wire.To.Node);
             var isCut = _hand == Hand.CutLine && each.Curve.Crosses(_handFrom, _pointer);
+            if (each.IsArrow)
+            {
+                TellArrow(each, isLit, isCut);
+                continue;
+            }
             // A wire goes over from the colour of what it is taken from to that of what it comes to.
             var (from, to) = (_look.OfType(each.From.SocketAt(each.FromRow)!.Type), _look.OfType(each.To.SocketAt(each.ToRow)!.Type));
             if (each.Wire == PickedWire) from = to = _look.Theme.Accent;
@@ -159,6 +168,11 @@ public sealed partial class GraphCanvas
             }
             DrawEdge(pass, box, whole, round, isPicked);
             DrawStop(pass, box, whole);
+            return;
+        }
+        if (box.IsCard)
+        {
+            DrawCard(pass, box, whole, isPicked);
             return;
         }
         pass.Fill(whole, _look.Node, round);
@@ -354,6 +368,7 @@ public sealed partial class GraphCanvas
         var accent = _look.Theme.Accent;
         switch (_hand)
         {
+            case Hand.Wire when _wire.IsArrow: DrawArrowInHand(pass); break;
             case Hand.Wire:
                 _inHand.Clear();
                 foreach (var end in _wire.Fixed)

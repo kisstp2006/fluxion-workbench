@@ -42,6 +42,18 @@ public sealed record GraphNode(string Key, string Title, Vector2 At)
     public IReadOnlyList<GraphSign> Signs { get; init; } = [];
     /// <summary>Nobody knows what it is, as while its plugin is off: it is grey, and has the sockets that its file says.</summary>
     public bool IsUnknown { get; init; }
+    /// <summary>It has neither sockets nor fields: arrows go from its edge to the edges of others, as between the states of a machine.</summary>
+    public GraphCard? Card { get; init; }
+}
+
+/// <summary>How a node looks that arrows go to and from.</summary>
+/// <param name="Words">What stands small under its title.</param>
+public sealed record GraphCard(string? Words = null)
+{
+    /// <summary>What stands small at the right of its title.</summary>
+    public string? Mark { get; init; }
+    /// <summary>It is no more than its title on the colour of its family, as where a machine is come into and where it is left.</summary>
+    public bool IsPill { get; init; }
 }
 
 /// <summary>A sign before the title of a node.</summary>
@@ -137,12 +149,17 @@ public sealed record GraphWords(string Words) : GraphField;
 /// <summary>One end of a wire.</summary>
 public readonly record struct GraphEnd(string Node, string Socket, bool IsOutput);
 
+/// <summary>A wire from an output to an input, or an arrow from a card to a card. There may be several arrows between the same two: the names of their sockets tell them apart.</summary>
 /// <param name="From">An output.</param>
 /// <param name="To">An input.</param>
 public readonly record struct GraphWire(GraphEnd From, GraphEnd To)
 {
     /// <summary>What comes through it does not fit: it is drawn broken.</summary>
     public bool IsWrong { get; init; }
+    /// <summary>What stands beside an arrow.</summary>
+    public string? Words { get; init; }
+    /// <summary>An arrow that is there and that nothing goes along now: it is drawn faintly.</summary>
+    public bool IsOff { get; init; }
 }
 
 /// <summary>A tinted part of the sheet with a title. What lies in it goes with it.</summary>
@@ -201,6 +218,8 @@ public abstract record GraphChange
     /// <summary>A wire; one that came to the input before is gone, or for what runs (<see cref="GraphSocket.IsFlow"/>) one that went out of the output before.</summary>
     public sealed record Join(GraphEnd From, GraphEnd To) : GraphChange;
     public sealed record Cut(GraphWire Wire) : GraphChange;
+    /// <summary>An arrow goes from or to another card; all else of it stays as it is.</summary>
+    public sealed record Lead(GraphWire Arrow, GraphEnd From, GraphEnd To) : GraphChange;
     public sealed record Give(string Node, string Input, GraphField Value) : GraphChange;
     /// <param name="Joins">What came to each and what went on from it is joined, where it fits.</param>
     public sealed record Remove(IReadOnlyList<string> Nodes, IReadOnlyList<string> Groups, bool Joins = false) : GraphChange;
@@ -264,6 +283,9 @@ public interface IGraphHost
     /// <summary>What the graph does while it runs; null while nothing runs it.</summary>
     GraphLive? Live => null;
 
+    /// <summary>On which cards a machine stands while it runs; null while nothing runs it.</summary>
+    GraphWalk? Walk => null;
+
     /// <summary>The values that are looked at now, pointed at or kept in sight: only these need to be told (<see cref="GraphLive.Say"/>). Said each time they are others.</summary>
     void Watch(IReadOnlyCollection<GraphEnd> ends) { }
 
@@ -272,6 +294,9 @@ public interface IGraphHost
 
     /// <summary>Whether a click beside a node's title sets a stop there.</summary>
     bool TakesStops => false;
+
+    /// <summary>It knows groups, which is a comment with what lies in it.</summary>
+    bool TakesGroups => true;
 
     /// <summary>A sign of a node was clicked; or for a stop the place where it would be.</summary>
     void Press(string node, GraphSignKind sign) { }

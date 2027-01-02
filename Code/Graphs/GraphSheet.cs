@@ -58,6 +58,8 @@ internal sealed class NodeBox
         return row >= 0 && row < Rows.Length ? row : -1;
     }
 
+    public bool IsCard => Node.Card is not null;
+
     public int RowOf(string socket, bool isOutput)
     {
         for (var row = 0; row < Rows.Length; row++)
@@ -78,10 +80,20 @@ internal sealed class NodeBox
     public GraphEnd EndOf(int row) => new(Node.Key, SocketAt(row)!.Name, Rows[row].Kind == RowKind.Output);
 }
 
-/// <summary>A wire between two rows of nodes.</summary>
+/// <summary>A wire between two rows of nodes, or an arrow between two cards.</summary>
 internal readonly record struct WireBox(GraphWire Wire, NodeBox From, int FromRow, NodeBox To, int ToRow)
 {
-    public GraphCurve Curve => new(From.SocketOf(FromRow), To.SocketOf(ToRow));
+    public bool IsArrow => From.IsCard;
+    public ArrowLane Lane { get; init; } = ArrowLane.Alone;
+    /// <summary>What stands beside an arrow, cut to its room, and how wide that is.</summary>
+    public string Words { get; init; } = "";
+    public float WordsWidth { get; init; }
+
+    public GraphCurve Curve => IsArrow ? Lane.Between(From, To) : new(From.SocketOf(FromRow), To.SocketOf(ToRow));
+
+    public const float WordsHeight = 16, WordsInset = 4;
+    public Vector2 WordsSize => new(WordsWidth * GraphLook.CardWordsSize / GraphLook.TextSize + 2 * WordsInset, WordsHeight);
+    public Vector2 WordsMiddle => Lane.WordsAt(Curve, WordsSize);
 }
 
 /// <summary>A graph laid out: where each node, row and wire is. Only what changed is measured again.</summary>
@@ -147,7 +159,69 @@ internal sealed class GraphSheet
         Version++;
         if (before is null || !FollowNodes(before, model, opened, ui)) LayAll(model, opened, ui);
         Place(model);
+        ClearWords();
         return true;
+    }
+
+    /// <summary>The places of arrows' words by the squares of the sheet they are in, and those squares' side.</summary>
+    private readonly Dictionary<(int, int), List<(Vector2 From, Vector2 To)>> _said = [];
+    private const float SaidSide = 160;
+
+    /// <summary>Words that would stand on those of another arrow, or on a card, go along their own arrow to where nothing is, and where it is too short for that, past the card.</summary>
+    private void ClearWords()
+    {
+        if (!Nodes.Exists(static box => box.IsCard)) return;
+        foreach (var said in _said.Values) said.Clear();
+        foreach (var box in Nodes) Takes(box.At, box.End);
+        ReadOnlySpan<float> spots = [0, -0.14f, 0.14f, -0.26f, 0.26f, -0.36f, 0.36f];
+        ReadOnlySpan<float> pasts = [0, 13, 26, 39];
+        const float Least = 0.1f, Most = 0.9f;
+        for (var index = 0; index < Wires.Count; index++)
+        {
+            var wire = Wires[index];
+            if (!wire.IsArrow || wire.Words.Length == 0) continue;
+            var (curve, half, settled) = (wire.Curve, wire.WordsSize / 2, wire.Lane with { Spot = wire.Lane.Home, Past = 0 });
+            settled = Clear(settled, pasts, spots) ?? settled;
+            Wires[index] = wire with { Lane = settled };
+            var at = settled.WordsAt(curve, wire.WordsSize);
+            Takes(at - half, at + half);
+
+            ArrowLane? Clear(ArrowLane usual, ReadOnlySpan<float> pasts, ReadOnlySpan<float> spots)
+            {
+                foreach (var past in pasts)
+                    foreach (var spot in spots)
+                    {
+                        var lane = usual with { Spot = usual.Home + spot, Past = past };
+                        var middle = lane.WordsAt(curve, wire.WordsSize);
+                        if (lane.Spot is >= Least and <= Most && !IsTaken(middle - half, middle + half)) return lane;
+                    }
+                return null;
+            }
+        }
+    }
+
+    private static (int X, int Y) SquareOf(Vector2 place) => ((int)MathF.Floor(place.X / SaidSide), (int)MathF.Floor(place.Y / SaidSide));
+
+    private void Takes(Vector2 from, Vector2 to)
+    {
+        var (first, last) = (SquareOf(from), SquareOf(to));
+        for (var x = first.X; x <= last.X; x++)
+            for (var y = first.Y; y <= last.Y; y++)
+            {
+                if (!_said.TryGetValue((x, y), out var said)) _said[(x, y)] = said = [];
+                said.Add((from, to));
+            }
+    }
+
+    private bool IsTaken(Vector2 from, Vector2 to)
+    {
+        var (first, last) = (SquareOf(from), SquareOf(to));
+        for (var x = first.X; x <= last.X; x++)
+            for (var y = first.Y; y <= last.Y; y++)
+                if (_said.TryGetValue((x, y), out var said))
+                    foreach (var other in said)
+                        if (from.X < other.To.X && from.Y < other.To.Y && to.X > other.From.X && to.Y > other.From.Y) return true;
+        return false;
     }
 
     /// <summary>Follows a graph with the same wires, where only nodes are others, as while a number is dragged: they alone are looked at.</summary>
@@ -173,14 +247,42 @@ internal sealed class GraphSheet
             var (from, to) = (Find(wire.From.Node.Key)!, Find(wire.To.Node.Key)!);
             if (ReferenceEquals(from, wire.From) && ReferenceEquals(to, wire.To)) continue;
             if (Laid(wire.Wire) is not { } laid) return false;
-            Wires[index] = laid;
+            Wires[index] = laid with { Lane = wire.Lane, Words = wire.Words, WordsWidth = wire.WordsWidth };
         }
         return true;
     }
 
-    private WireBox? Laid(GraphWire wire) =>
-        Find(wire.From.Node) is { } from && Find(wire.To.Node) is { } to && from.RowOf(wire.From.Socket, true) is >= 0 and var fromRow && to.RowOf(wire.To.Socket, false) is >= 0 and var toRow
-            ? new(wire, from, fromRow, to, toRow) : null;
+    private WireBox? Laid(GraphWire wire)
+    {
+        if (Find(wire.From.Node) is not { } from || Find(wire.To.Node) is not { } to || from.IsCard != to.IsCard) return null;
+        if (from.IsCard) return new(wire, from, -1, to, -1);
+        return from.RowOf(wire.From.Socket, true) is >= 0 and var fromRow && to.RowOf(wire.To.Socket, false) is >= 0 and var toRow ? new(wire, from, fromRow, to, toRow) : null;
+    }
+
+    /// <summary>Puts the arrows between the same two cards beside each other, and measures what is said of each.</summary>
+    private void LayArrows(PanelUi ui)
+    {
+        const float MostWords = 190;
+        var between = new Dictionary<(NodeBox, NodeBox), (List<int> Forth, List<int> Back)>();
+        for (var index = 0; index < Wires.Count; index++)
+        {
+            var wire = Wires[index];
+            if (!wire.IsArrow) continue;
+            var said = wire.Wire.Words is { Length: > 0 } words ? Cut(words, MostWords, ui) : "";
+            wire = Wires[index] = wire with { Words = said, WordsWidth = said.Length > 0 ? ui.WidthOf(said) : 0 };
+            if (between.TryGetValue((wire.To, wire.From), out var other) && wire.From != wire.To)
+            {
+                other.Back.Add(index);
+                continue;
+            }
+            if (!between.TryGetValue((wire.From, wire.To), out var own)) between[(wire.From, wire.To)] = own = ([], []);
+            own.Forth.Add(index);
+        }
+        foreach (var ((first, second), (forth, back)) in between)
+            if (first != second) ArrowLane.Share(Wires, forth, back, MathF.Min(first.Size.Y, second.Size.Y));
+            else
+                for (var nth = 0; nth < forth.Count; nth++) Wires[forth[nth]] = Wires[forth[nth]] with { Lane = ArrowLane.Alone with { Nth = nth } };
+    }
 
     private void LayAll(GraphModel model, HashSet<string> opened, PanelUi ui)
     {
@@ -205,6 +307,7 @@ internal sealed class GraphSheet
         Wires.Clear();
         foreach (var wire in model.Wires)
             if (Laid(wire) is { } laid) Wires.Add(laid);
+        if (Nodes.Exists(static box => box.IsCard)) LayArrows(ui);
     }
 
     private void Place(GraphModel model)
@@ -236,6 +339,7 @@ internal sealed class GraphSheet
             NodeRow[] ends = [new(RowKind.Output, 0, "", [], 0, true), new(RowKind.Input, 0, "", [], 0, true)];
             return new() { Node = node, Title = "", Rows = ends, Size = new(GraphLook.Bend), RowsTop = 0, Seen = seen, IsOpen = isOpen };
         }
+        if (node.Card is { } card) return MeasuredCard(node, card, isOpen, seen, ui);
         var (rows, hidden) = (new List<NodeRow>(node.Inputs.Count + node.Outputs.Count + 1), 0);
         var marks = (node.IsWatched ? 1 : 0) + (node.Note is null ? 0 : 1) + (node.Fault is null ? 0 : 1);
         GraphSign[] signs = [.. node.Signs.Where(static sign => sign.Kind != GraphSignKind.Stop)];
@@ -285,6 +389,26 @@ internal sealed class GraphSheet
             rows.Add(new(RowKind.Input, index, input.Title, words, field, isJoined));
             width = MathF.Max(width, ui.WidthOf(input.Title) + GraphLook.WordsInset + (field > 0 ? BesideField + field + GraphLook.FieldInset : GraphLook.WordsInset));
         }
+    }
+
+    private static NodeBox MeasuredCard(GraphNode node, GraphCard card, bool isOpen, int seen, PanelUi ui)
+    {
+        float Small(string? words) => words is { Length: > 0 } ? ui.WidthOf(words) * GraphLook.CardWordsSize / GraphLook.TextSize : 0;
+        var title = ui.WidthOf(node.Title, strong: true);
+        if (card.IsPill)
+        {
+            var wide = MathF.Ceiling((title + 2 * GraphLook.CardTitle) / GraphLook.Cell) * GraphLook.Cell;
+            return new() { Node = node, Title = node.Title, TitleWidth = title, Rows = [], Size = new(MathF.Max(GraphLook.PillWidth, wide), GraphLook.PillHeight), RowsTop = 0, Seen = seen, IsOpen = isOpen };
+        }
+        var beside = GraphLook.CardTitle + GraphLook.CardInset + (card.Mark is null ? 0 : Small(card.Mark) + GraphLook.CardInset) + (node.Fault is null ? 0 : GraphLook.CardTitle - GraphLook.CardInset);
+        var width = MathF.Ceiling(MathF.Max(title + beside, Small(card.Words) + 2 * GraphLook.CardInset) / GraphLook.Cell) * GraphLook.Cell;
+        width = Math.Clamp(width, GraphLook.CardWidth, GraphLook.MostWidth);
+        var cut = Cut(node.Title, width - beside, ui, strong: true);
+        return new()
+        {
+            Node = node, Title = cut, TitleWidth = ui.WidthOf(cut, strong: true), SmallTitle = Cut(card.Words ?? "", (width - 2 * GraphLook.CardInset) * GraphLook.TextSize / GraphLook.CardWordsSize, ui),
+            Rows = [], Size = new(width, GraphLook.CardHeight), RowsTop = 0, Seen = seen, IsOpen = isOpen, IsWrong = node.Fault is not null,
+        };
     }
 
     /// <summary>What a field says and how wide it is.</summary>

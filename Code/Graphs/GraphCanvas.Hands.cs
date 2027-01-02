@@ -164,7 +164,8 @@ public sealed partial class GraphCanvas
         switch (on.Part)
         {
             case GraphPart.Wire:
-                Do(new GraphChange.Bend(on.Wire!.Value, GraphArrange.OnGrid(_pointer)));
+                if (_sheet.Find(on.Wire!.Value) is { IsArrow: true }) return false;
+                Do(new GraphChange.Bend(on.Wire.Value, GraphArrange.OnGrid(_pointer)));
                 return true;
             case GraphPart.Node or GraphPart.Header:
                 Host.Open(on.Node!.Node.Key);
@@ -195,12 +196,7 @@ public sealed partial class GraphCanvas
             // What is clicked is what the menu is about.
             if (press.On.Node is { } about && !_picked.Contains(about.Node.Key)) Pick([about.Node.Key]);
             else if (press.On.Group is { } group && !_pickedGroups.Contains(group)) Pick([], [group]);
-            else if (press.On.Wire is { } wire)
-            {
-                Pick([]);
-                PickedWire = wire;
-                HasPicked();
-            }
+            else if (press.On.Wire is { } wire) PickWire(wire);
             _menuAt = _pointer;
             _lastUi!.ShowMenu(MenuAt(press.On));
             return;
@@ -251,6 +247,10 @@ public sealed partial class GraphCanvas
         public GraphEnd[] Fixed { get; init; } = [];
         /// <summary>The wires that were there and are taken off.</summary>
         public GraphWire[] Taken { get; init; } = [];
+        /// <summary>It goes from a card to a card.</summary>
+        public bool IsArrow { get; init; }
+        /// <summary>It was led off the card that it begins at.</summary>
+        public bool HasLeft { get; set; }
         /// <summary>What it would be joined with now.</summary>
         public NodeBox? Node { get; set; }
         public int Row { get; set; } = -1;
@@ -267,6 +267,7 @@ public sealed partial class GraphCanvas
         var on = press.On;
         _hand = press.Drags switch { "slide" => Hand.Slide, "cut-line" => Hand.CutLine, _ => Hand.None };
         if (_hand != Hand.None || press.Button != MouseButton.Left) return;
+        if (SeizeArrow(press)) return;
         switch (on.Part)
         {
             case GraphPart.Ground:
@@ -337,7 +338,8 @@ public sealed partial class GraphCanvas
     {
         switch (_hand)
         {
-            case Hand.Wire when _wire.Fixed.All(end => _sheet.Find(end.Node)?.RowOf(end.Socket, end.IsOutput) >= 0): TakeWire(_wire.Fixed, _wire.Taken); break;
+            case Hand.Wire when _wire.IsArrow && _sheet.Find(_wire.Fixed[0].Node) is not null: TakeArrow(_wire.Fixed[0], _wire.Taken); break;
+            case Hand.Wire when !_wire.IsArrow && _wire.Fixed.All(end => _sheet.Find(end.Node)?.RowOf(end.Socket, end.IsOutput) >= 0): TakeWire(_wire.Fixed, _wire.Taken); break;
             case Hand.Wire: LetGo(); break;
             case Hand.Nodes:
                 foreach (var key in _from.Keys.Where(key => _sheet.Find(key) is null).ToArray()) _from.Remove(key);
@@ -352,6 +354,7 @@ public sealed partial class GraphCanvas
         switch (_hand)
         {
             case Hand.Nodes: CarryNodes(); break;
+            case Hand.Wire when _wire.IsArrow: CarryArrow(); break;
             case Hand.Wire: CarryWire(); break;
             case Hand.CutLine: _wiresAreOld = true; break;
             case Hand.Slide:
@@ -401,8 +404,17 @@ public sealed partial class GraphCanvas
         {
             var isFrom = wire.From == lead;
             if (!isFrom && wire.To != lead || _from.ContainsKey((isFrom ? wire.To : wire.From).Node.Key)) continue;
-            var (own, other) = isFrom ? (wire.From.SocketOf(wire.FromRow), wire.To.SocketOf(wire.ToRow)) : (wire.To.SocketOf(wire.ToRow), wire.From.SocketOf(wire.FromRow));
-            nearY.Try(other.Y - (own.Y - lead.At.Y + at.Y), other.Y);
+            if (wire.IsArrow)
+            {
+                // An arrow is straight where the middles of both are in a line.
+                var other = isFrom ? wire.To : wire.From;
+                var middle = other.At + other.Size / 2;
+                nearX.Try(middle.X - (at.X + lead.Size.X / 2), middle.X);
+                nearY.Try(middle.Y - (at.Y + lead.Size.Y / 2), middle.Y);
+                continue;
+            }
+            var (own, far) = isFrom ? (wire.From.SocketOf(wire.FromRow), wire.To.SocketOf(wire.ToRow)) : (wire.To.SocketOf(wire.ToRow), wire.From.SocketOf(wire.FromRow));
+            nearY.Try(far.Y - (own.Y - lead.At.Y + at.Y), far.Y);
         }
         var (least, most) = (Sight.At, SeenEnd);
         foreach (var box in _sheet.Nodes)
@@ -434,6 +446,7 @@ public sealed partial class GraphCanvas
     /// <summary>The wire that goes through a node which is joined with nothing, where the node could go between. Into one that what runs takes a node may go that has its values already.</summary>
     private (GraphWire, GraphEnd, GraphEnd)? WireUnder(NodeBox box)
     {
+        if (box.IsCard) return null;
         var (hasValues, isRun) = (false, false);
         for (var row = 0; row < box.Rows.Length; row++)
             if (box.Rows[row].IsJoined)
@@ -501,6 +514,7 @@ public sealed partial class GraphCanvas
             case Hand.Box: PickBox(); break;
             case Hand.CutLine: Do([.. _sheet.Wires.Where(each => each.Curve.Crosses(_handFrom, _pointer)).Select(static each => new GraphChange.Cut(each.Wire))]); break;
             case Hand.Number: Host.EndStep(); break;
+            case Hand.Wire when _wire.IsArrow: DropArrow(); break;
             case Hand.Wire: DropWire(); break;
         }
     }

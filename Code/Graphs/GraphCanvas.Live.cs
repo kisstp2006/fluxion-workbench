@@ -18,7 +18,11 @@ public sealed partial class GraphCanvas
 
     private sealed class LiveDrawing(GraphCanvas canvas) : IOwnDrawing
     {
-        void IOwnDrawing.Draw(OwnPass pass) => canvas.DrawLive(pass);
+        void IOwnDrawing.Draw(OwnPass pass)
+        {
+            canvas.DrawLive(pass);
+            canvas.DrawWalk(pass);
+        }
     }
 
     private void FollowLive()
@@ -77,7 +81,7 @@ public sealed partial class GraphCanvas
             GraphPart.Socket when _hand == Hand.None => ToldAt(on.Node!, on.Row),
             // Its plate stays where the wire was come to, else it could not be gone to.
             GraphPart.Wire when _hand == Hand.None && _about?.Wire == on.Wire => _about,
-            GraphPart.Wire when _hand == Hand.None && _sheet.Find(on.Wire!.Value) is { } wire => new(wire.Wire.From, wire.Wire, wire.From.SocketAt(wire.FromRow)!.IsFlow, TitleOf(wire.To, wire.ToRow), _pointer),
+            GraphPart.Wire when _hand == Hand.None && _sheet.Find(on.Wire!.Value) is { IsArrow: false } wire => new(wire.Wire.From, wire.Wire, wire.From.SocketAt(wire.FromRow)!.IsFlow, TitleOf(wire.To, wire.ToRow), _pointer),
             _ => null,
         };
         TellWatched();

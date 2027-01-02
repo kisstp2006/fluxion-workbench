@@ -72,6 +72,17 @@ public sealed partial class GraphCanvas(Shell shell, IGraphHost host, GraphSight
         HasPicked();
     }
 
+    /// <summary>Picks a wire or an arrow, and nothing else.</summary>
+    public void PickWire(GraphWire wire)
+    {
+        Pick([]);
+        PickedWire = wire;
+        HasPicked();
+    }
+
+    /// <summary>Something is dragged: what is changed by it is one step, which is not over yet.</summary>
+    public bool IsInHand => _hand != Hand.None;
+
     private void HasPicked()
     {
         _wiresAreOld = true;
@@ -144,7 +155,8 @@ public sealed partial class GraphCanvas(Shell shell, IGraphHost host, GraphSight
             Pick(_sheet.Nodes.Select(static box => box.Node.Key).Where(key => !before.Contains(key)).ToArray());
         }
         var gone = _picked.RemoveWhere(key => _sheet.Find(key) is null) + _pickedGroups.RemoveWhere(key => !_sheet.Model.Groups.Any(group => group.Key == key));
-        if (PickedWire is { } wire && !_sheet.Model.Wires.Contains(wire)) (PickedWire, gone) = (null, gone + 1);
+        // What stands beside it may be another by now.
+        if (PickedWire is { } wire && (PickedWire = _sheet.Find(wire)?.Wire) is null) gone++;
         if (gone > 0) PickedChanged?.Invoke();
         // What is in the hand was measured before.
         if (_hand is not Hand.None) Catch();
@@ -171,6 +183,11 @@ public sealed partial class GraphCanvas(Shell shell, IGraphHost host, GraphSight
             var box = _sheet.Nodes[index];
             if (!box.Holds(place, GraphLook.SocketReach)) continue;
             if (box.Node.IsBend) return new(GraphPart.Header, box);
+            if (box.IsCard)
+            {
+                if (box.Holds(place)) return new(GraphPart.Header, box);
+                continue;
+            }
             if (zoom >= NamesFrom && SignAt(box, place) is { } sign) return new(GraphPart.Sign, box, Sign: sign);
             if (zoom >= NamesFrom && box.RowAt(place.Y) is >= 0 and var row)
             {
@@ -185,7 +202,7 @@ public sealed partial class GraphCanvas(Shell shell, IGraphHost host, GraphSight
             if (box.Holds(place)) return new(place.Y <= box.At.Y + GraphLook.Header ? GraphPart.Header : GraphPart.Node, box);
         }
         for (var index = _sheet.Wires.Count - 1; index >= 0; index--)
-            if (_sheet.Wires[index].Curve.IsNear(place, NearWire / zoom)) return new(GraphPart.Wire, Wire: _sheet.Wires[index].Wire);
+            if (_sheet.Wires[index] is var wire && (wire.Curve.IsNear(place, NearWire / zoom) || AreWordsAt(wire, place))) return new(GraphPart.Wire, Wire: wire.Wire);
         for (var index = _sheet.Model.Groups.Count - 1; index >= 0; index--)
         {
             var group = _sheet.Model.Groups[index];
@@ -201,6 +218,9 @@ public sealed partial class GraphCanvas(Shell shell, IGraphHost host, GraphSight
     /// <summary>The input whose row is under a place of the window, for what is dropped there; null where none is.</summary>
     public GraphEnd? InputAt(Vector2 pointer) =>
         PartAt(PlaceAt(pointer)) is { Node: { } box, Row: >= 0 and var row } && box.Rows[row].Kind == RowKind.Input && box.EndOf(row) is var end ? end : null;
+
+    /// <summary>For the tests: the wire at a place of the sheet.</summary>
+    internal GraphWire? WireUnderPlace(Vector2 place) => PartAt(place).Wire;
 
     private const float GroupTitle = 26, GroupGrip = 16;
 
@@ -230,5 +250,10 @@ public sealed partial class GraphCanvas(Shell shell, IGraphHost host, GraphSight
         _wires.Dispose();
         _inHand.Dispose();
         _litWires.Dispose();
+        LeaveWalk();
+        _heads.Dispose();
+        _handHeads.Dispose();
+        _walked.Dispose();
+        _walkedHeads.Dispose();
     }
 }

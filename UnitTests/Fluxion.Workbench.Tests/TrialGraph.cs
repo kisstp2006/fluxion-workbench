@@ -21,6 +21,7 @@ sealed class TrialGraph(Shell shell) : Panel, IGraphHost, IShowsGraph
     public List<GraphModel> Steps { get; } = [];
     public PictureId Picture { get; set; }
     public GraphLive? Live { get; set; }
+    public GraphWalk? Walk { get; set; }
     public bool TakesStops { get; set; }
     /// <summary>The values that were looked at last.</summary>
     public string Watched { get; private set; } = "";
@@ -33,11 +34,14 @@ sealed class TrialGraph(Shell shell) : Panel, IGraphHost, IShowsGraph
 
     public GraphFit Fits(GraphEnd output, GraphEnd input)
     {
+        if (Card(output.Node) is { } begin) return Card(input.Node) is { } goal && begin.Family != "exit" && goal.Family is not ("entry" or "any") && (begin != goal || begin.Family == "state") ? GraphFit.Yes : GraphFit.No;
         if (output.Node == input.Node) return GraphFit.No;
         var (from, to) = (TypeOf(output), TypeOf(input));
         if (from == "run" || to == "run") return from == to ? GraphFit.Yes : GraphFit.No;
         return from == to || from == "number" && to != "surface" ? GraphFit.Yes : from == "colour" && to == "number" ? GraphFit.WithHelp : GraphFit.No;
     }
+
+    private GraphNode? Card(string key) => Graph.Nodes.FirstOrDefault(node => node.Key == key) is { Card: not null } card ? card : null;
 
     private string TypeOf(GraphEnd end) => SocketOf(end).Type;
 
@@ -74,6 +78,8 @@ sealed class TrialGraph(Shell shell) : Panel, IGraphHost, IShowsGraph
     {
         switch (change)
         {
+            case GraphChange.Join join when Card(join.From.Node) is not null: return Graph with { Wires = [.. Graph.Wires, new(join.From with { Socket = "new" + Graph.Wires.Count }, join.To)] };
+            case GraphChange.Lead lead: return Graph with { Wires = [.. Graph.Wires.Select(wire => wire == lead.Arrow ? wire with { From = lead.From, To = lead.To } : wire)] };
             case GraphChange.Join join: return Joined(join.From, join.To);
             case GraphChange.Cut cut: return Graph with { Wires = [.. Graph.Wires.Where(wire => wire != cut.Wire)] };
             case GraphChange.Give give: return With(give.Node, node => node with { Inputs = [.. node.Inputs.Select(input => input.Name == give.Input ? input with { Field = give.Value } : input)] });
@@ -94,6 +100,7 @@ sealed class TrialGraph(Shell shell) : Panel, IGraphHost, IShowsGraph
             case GraphChange.Add add:
                 var made = ((GraphNode)add.Offer.Of!) with { Key = "made" + Graph.Nodes.Count, At = add.At };
                 Graph = Graph with { Nodes = [.. Graph.Nodes, made] };
+                if (made.Card is not null) return add.Wire is { } begin ? After(new GraphChange.Join(begin, new(made.Key, "", false))) : Graph;
                 var wired = add.Wire is not { } end ? null
                     : end.IsOutput ? made.Inputs.Select(input => new GraphWire(end, new(made.Key, input.Name, false))).FirstOrDefault(wire => Fits(wire.From, wire.To) == GraphFit.Yes) is { From.Node: not null } to ? to : (GraphWire?)null
                     : new(new(made.Key, made.Outputs[0].Name, true), end);
@@ -120,7 +127,7 @@ sealed class TrialGraph(Shell shell) : Panel, IGraphHost, IShowsGraph
     public string? Copy(IReadOnlyCollection<string> nodes, IReadOnlyCollection<string> groups) => CopyMark + JsonSerializer.Serialize(nodes.ToArray());
     public bool IsCopy(string text) => text.StartsWith(CopyMark, StringComparison.Ordinal);
 
-    public IReadOnlyList<GraphOffer> Offers(GraphEnd? wire, GraphEnd? onto = null) => [.. Kinds.Where(kind => wire is not { } end || FitsAny(kind, end))
+    public IReadOnlyList<GraphOffer> Offers(GraphEnd? wire, GraphEnd? onto = null) => wire is { } begin && Card(begin.Node) is not null ? [new("state", "State") { Icon = "Play", Family = "state", Of = State("made", "State", 0, 0) }] : [.. Kinds.Where(kind => wire is not { } end || FitsAny(kind, end))
         .Select(static kind => new GraphOffer(kind.Key, kind.Title) { Group = kind.Family, Family = kind.Family, Icon = kind.Icon, IsEveryday = kind.Key is "mix" or "picture", OtherNames = kind.Key == "mix" ? ["Lerp", "Blend"] : [], Help = kind.Help, Of = kind })];
 
     private bool FitsAny(GraphNode kind, GraphEnd end) => end.IsOutput
@@ -234,6 +241,23 @@ sealed class TrialGraph(Shell shell) : Panel, IGraphHost, IShowsGraph
         [new("open", "Open the door", new(720, -36), new(444, 276)) { Tint = Color.Hex(0x3A78B8) }]);
 
     public static GraphWire Wire(string from, string output, string to, string input) => new(new(from, output, true), new(to, input, false));
+
+    public static GraphNode State(string key, string title, float x, float y, string? words = null) => new(key, title, new(x, y)) { Family = "state", Icon = "Play", Card = new(words) };
+    private static GraphNode Pill(string key, string title, float x, float y) => new(key, title, new(x, y)) { Family = key, Card = new() { IsPill = true } };
+    public static GraphWire Arrow(string from, string to, string name, string words) => new(new(from, name, true), new(to, "", false)) { Words = words };
+
+    /// <summary>How somebody stands, moves, jumps and swims.</summary>
+    public static GraphModel Machine() => new(
+        [
+            Pill("any", "Any state", 0, 0), Pill("entry", "Entry", 0, 168), State("idle", "Idle", 264, 156, "stand · loops") with { Card = new("stand · loops") { Mark = "Default" } },
+            State("move", "Move", 660, 156, "1D blend by speed · 3 clips") with { Family = "blend", Icon = "Venn" }, State("jump", "Jump", 660, 0, "jump · once"), State("land", "Land", 264, 324, "land · once"),
+            State("swim", "Swim", 660, 348, "machine · 4 states") with { Family = "machine", Icon = "Branch", Fault = "Its clip is not there." }, Pill("exit", "Exit", 996, 168),
+        ],
+        [
+            Arrow("any", "jump", "0", "jump"), Arrow("entry", "idle", "0", ""), Arrow("idle", "move", "0", "speed > 0.1"), Arrow("move", "idle", "0", "speed < 0.1"), Arrow("jump", "move", "0", "at the end"),
+            Arrow("jump", "land", "0", "grounded"), Arrow("land", "idle", "0", "at 80 %"), Arrow("move", "swim", "0", "in_water"), Arrow("swim", "move", "0", "in_water is not") with { IsOff = true },
+            Arrow("move", "exit", "0", "gone") with { IsWrong = true }, Arrow("land", "land", "1", "again"),
+        ], []);
 
     /// <summary>Two pictures mixed by noise, on a surface.</summary>
     public static GraphModel Moss() => new(

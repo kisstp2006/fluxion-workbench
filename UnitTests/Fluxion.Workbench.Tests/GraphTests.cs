@@ -39,6 +39,16 @@ static partial class GraphTests
             MeasuresOneAlone(trial, hand);
         });
         foreach (var theme in (string[])["dark", "light", "high-contrast", "colour-safe"]) OnASheet((_, trial, hand) => IsSeenAsADoor(trial, hand, theme));
+        foreach (var theme in (string[])["dark", "light", "high-contrast", "colour-safe"]) OnASheet((_, trial, hand) => IsSeenAsAMachine(trial, hand, theme));
+        OnASheet(static (_, trial, hand) =>
+        {
+            DrawsArrows(trial, hand);
+            LeadsArrowsElsewhere(trial, hand);
+            PicksArrows(trial, hand);
+            OrdersCards(trial, hand);
+            WalksOverCards(trial, hand);
+        });
+        OnASheet(static (_, trial, hand) => IsQuickWithManyCards(trial, hand));
         OnASheet(static (_, trial, hand) => LightsManyQuickly(trial, hand));
         OnASheet(static (_, trial, hand) => IsQuickWithMany(trial, hand));
     }

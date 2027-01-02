@@ -15,6 +15,24 @@ public sealed partial class GraphCanvas
 
     /// <summary>Where something new goes: to the pointer or where the menu was opened, or to the middle where that is elsewhere.</summary>
     public Vector2 PlaceForNew => _menuAt ?? (IsOverSheet ? _pointer : (Sight.At + SeenEnd) / 2);
+    /// <summary>The same for a card, which goes beside the signs and below the cards that are there where nobody pointed to a place.</summary>
+    public Vector2 PlaceForCard
+    {
+        get
+        {
+            const float Gap = GraphLook.GridStep, BesideSign = 3 * Gap;
+            var place = PlaceForNew;
+            if (_menuAt is not null || IsOverSheet) return place;
+            var end = new Vector2(GraphLook.CardWidth + Gap, GraphLook.CardHeight + Gap);
+            // It only ever goes right and down, so that it comes to an end.
+            while (_sheet.Nodes.Find(box => box.At.X < place.X + end.X && box.At.X + box.Size.X + Gap > place.X && box.At.Y < place.Y + end.Y && box.At.Y + box.Size.Y + Gap > place.Y) is { } there)
+            {
+                if (there.Node.Card is { IsPill: true }) place.X = there.At.X + there.Size.X + BesideSign;
+                else place.Y = there.At.Y + there.Size.Y + Gap;
+            }
+            return place;
+        }
+    }
     /// <summary>Where the sheet's menu was opened, as long as it is open.</summary>
     private Vector2? _menuAt;
 
@@ -86,9 +104,16 @@ public sealed partial class GraphCanvas
         Do(new GraphChange.Paste(copy, GraphArrange.OnGrid(PickedBounds().Least + new Vector2(Beside)), keepsWires));
     }
 
+    /// <summary>The graph can have groups.</summary>
+    public bool TakesGroups => Host.TakesGroups;
+
+    /// <summary>A wire is picked that can be led round something, and that a node can be put into: an arrow cannot.</summary>
+    public bool HasPickedWire => PickedWire is { } wire && _sheet.Find(wire) is { IsArrow: false };
+
     /// <summary>A group round the picked nodes, or an empty one, whose title is typed at once.</summary>
     public void GroupPicked()
     {
+        if (!TakesGroups) return;
         const float Beside = 24, Above = 36;
         var before = _sheet.Model.Groups.Select(static group => group.Key).ToHashSet();
         var place = GraphArrange.OnGrid(PlaceForNew);

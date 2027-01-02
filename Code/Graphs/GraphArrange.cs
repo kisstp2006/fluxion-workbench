@@ -8,6 +8,8 @@ internal static class GraphArrange
 {
     /// <summary>Where a group begins or ends there is room for its edge and its title.</summary>
     private const float BetweenColumns = 72, BetweenNodes = 24, BesideGroup = 60;
+    /// <summary>Between cards there is room for the arrows and what stands beside them.</summary>
+    private const float BetweenCards = 156, CardsApart = 108;
     /// <summary>How often the order in the columns is gone over, back and forth.</summary>
     private const int Passes = 4;
 
@@ -31,12 +33,14 @@ internal static class GraphArrange
             before[to].Add(from);
             after[from].Add(to);
         }
-        var columns = Columns(before, after);
+        var isOfCards = nodes.Count > 0 && nodes.All(static box => box.IsCard);
+        var apart = isOfCards ? CardsApart : BetweenNodes;
+        var columns = isOfCards ? StepsFromStart(nodes, before, after) : Columns(before, after);
         var order = Lists(columns.Length == 0 ? 0 : columns.Max() + 1);
         for (var index = 0; index < nodes.Count; index++) order[columns[index]].Add(index);
 
         var (middle, wanted, place) = (new float[nodes.Count], new float[nodes.Count], new float[nodes.Count]);
-        foreach (var column in order) Stack(column, nodes, groups, middle, null);
+        foreach (var column in order) Stack(column, nodes, groups, middle, null, apart);
         // Those of a group stand together, where they want to be on the whole.
         Comparison<int> byPlace = (first, second) => place[first] != place[second] ? place[first].CompareTo(place[second])
             : groups[first] != groups[second] ? groups[first].CompareTo(groups[second])
@@ -62,7 +66,7 @@ internal static class GraphArrange
                 foreach (var index in column)
                     if (groups[index] is >= 0 and var group) place[index] = sums[group] / counts[group];
                 column.Sort(byPlace);
-                Stack(column, nodes, groups, middle, wanted);
+                Stack(column, nodes, groups, middle, wanted, apart);
             }
         }
 
@@ -73,7 +77,7 @@ internal static class GraphArrange
         for (var column = order.Length - 1; column >= 0; column--)
         {
             foreach (var index in order[column]) places[nodes[index].Node.Key] = OnGrid(corner + new Vector2(left, middle[index] - nodes[index].Size.Y / 2 - top));
-            if (order[column].Count > 0) left += order[column].Max(index => nodes[index].Size.X) + BetweenColumns;
+            if (order[column].Count > 0) left += order[column].Max(index => nodes[index].Size.X) + (isOfCards ? BetweenCards : BetweenColumns);
         }
         return places;
     }
@@ -92,6 +96,47 @@ internal static class GraphArrange
         var lists = new List<int>[count];
         for (var index = 0; index < count; index++) lists[index] = [];
         return lists;
+    }
+
+    /// <summary>The columns of the cards of a machine, that of its last ones first: each card is as far along as the shortest way to it is long, from where the machine is come into.</summary>
+    private static int[] StepsFromStart(IReadOnlyList<NodeBox> nodes, List<int>[] before, List<int>[] after)
+    {
+        var steps = new int[nodes.Count];
+        Array.Fill(steps, -1);
+        var next = new Queue<int>();
+        // All that nothing leads to is begun with at once, and what can still not be come to follows the first of it.
+        foreach (var sign in Enumerable.Range(0, nodes.Count).Where(index => before[index].Count == 0 && IsSign(index))) Begin(sign);
+        Follow();
+        foreach (var begin in Enumerable.Range(0, nodes.Count).Where(index => before[index].Count == 0).Concat(Enumerable.Range(0, nodes.Count)))
+        {
+            if (steps[begin] >= 0) continue;
+            Begin(begin);
+            Follow();
+        }
+        var last = steps.Max();
+        for (var index = 0; index < nodes.Count; index++)
+            // Where a machine is left stands behind all others.
+            steps[index] = IsSign(index) && after[index].Count == 0 && before[index].Count > 0 ? 0 : last - steps[index];
+        return steps;
+
+        bool IsSign(int index) => nodes[index].Node.Card!.IsPill;
+
+        void Begin(int index)
+        {
+            steps[index] = IsSign(index) ? 0 : 1;
+            next.Enqueue(index);
+        }
+
+        void Follow()
+        {
+            while (next.TryDequeue(out var index))
+                foreach (var to in after[index])
+                {
+                    if (steps[to] >= 0) continue;
+                    steps[to] = steps[index] + 1;
+                    next.Enqueue(to);
+                }
+        }
     }
 
     /// <summary>For each node the longest way from it to an end. A wire that leads back in a circle counts for nothing.</summary>
@@ -122,14 +167,14 @@ internal static class GraphArrange
     }
 
     /// <summary>Puts a column's nodes below each other in their order, each as near as there is room to where it wants to be.</summary>
-    private static void Stack(List<int> column, IReadOnlyList<NodeBox> nodes, int[] groups, float[] middle, float[]? wanted)
+    private static void Stack(List<int> column, IReadOnlyList<NodeBox> nodes, int[] groups, float[] middle, float[]? wanted, float apart)
     {
         var (foot, above) = (float.MinValue, -1);
         foreach (var index in column)
         {
             var half = nodes[index].Size.Y / 2;
             var own = wanted?[index] ?? 0;
-            middle[index] = foot == float.MinValue ? own : MathF.Max(own, foot + (groups[above] == groups[index] ? BetweenNodes : BesideGroup) + half);
+            middle[index] = foot == float.MinValue ? own : MathF.Max(own, foot + (groups[above] == groups[index] ? apart : MathF.Max(apart, BesideGroup)) + half);
             (foot, above) = (middle[index] + half, index);
         }
         if (wanted is null || column.Count == 0) return;

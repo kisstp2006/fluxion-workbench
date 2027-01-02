@@ -11,7 +11,7 @@ uniform View : 0 {
 attribute vec4 ends : 0;      // From x, y to x, y.
 attribute vec4 from_colour : 1;
 attribute vec4 to_colour : 2;
-attribute vec4 shape : 3;     // How far it is pulled sideways, how wide it is and how long its dashes are in units of the window, and nothing.
+attribute vec4 shape : 3;     // How far it is pulled sideways, how wide it is and how long its dashes are in units of the window, and how it goes.
 
 varying vec4 colour;
 varying float across;         // From the middle of the wire, in pixels.
@@ -21,6 +21,9 @@ varying float dash;
 
 const float PARTS = 24.0;
 const float SOFT_EDGE = 1.0;
+// How it goes; the rest leaves its ends sideways.
+const float STRAIGHT = 1.0;
+const float ROUND = 2.0;
 
 vec2 place_at(float t, vec2 first, vec2 second, vec2 third, vec2 last) {
     float back = 1.0 - t;
@@ -39,6 +42,12 @@ vertex {
     vec2 last = ends.zw;
     vec2 second = first + vec2(shape.x, 0.0);
     vec2 third = last - vec2(shape.x, 0.0);
+    if (shape.w == STRAIGHT) {
+        second = mix(first, last, 1.0 / 3.0);
+        third = mix(first, last, 2.0 / 3.0);
+    } else if (shape.w == ROUND) {
+        third = last + vec2(shape.x, 0.0);
+    }
     vec2 middle = place_at(t, first, second, third, last);
     vec2 way = way_at(t, first, second, third, last);
     way = way / max(length(way), 0.0001);

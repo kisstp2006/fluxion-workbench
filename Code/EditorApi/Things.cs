@@ -321,6 +321,12 @@ public sealed class PartLooks
     public string TitleOf(string part, FieldDescription field) => _rows.GetValueOrDefault(part) is { } row
         && (_words.Find($"{row.Id}.{field.Key}") ?? _words.Find($"{row.PluginId}.field.{field.Key}")) is { } title ? title : FieldRow.TitleOf(field);
 
+    /// <summary>What a part is for, in a sentence or two: the text <c>Sprite.about</c> of the plugin that shows it. Null where it has none.</summary>
+    public string? AboutOf(string part) => _rows.GetValueOrDefault(part) is { } row ? _words.Find($"{row.Id}.about") : null;
+
+    /// <summary>What the texts of a part begin with; null where no plugin shows it.</summary>
+    public string? IdOf(string part) => _rows.GetValueOrDefault(part)?.Id;
+
     /// <summary>What a field is for, in the language of the editor where a plugin has a text, or as its code says.</summary>
     public string? TipOf(FieldRow row) => HelpOf(row.Holder, row.Field);
 

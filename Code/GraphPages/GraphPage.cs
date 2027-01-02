@@ -85,9 +85,12 @@ public abstract class GraphPage(IDocuments documents, GraphSights sights) : Docu
         ui.Divider();
     }
 
-    private void DrawCommand(PanelUi ui, string id, string words)
+    /// <summary>A button of the bar that does what a command does, under words that are short enough for it.</summary>
+    protected void DrawCommand(PanelUi ui, string id, string words)
     {
-        if (Shell.Commands.Find(id) is { } command && ui.Tool(id, command.Icon, words, enabled: Shell.Commands.StateOf(command).HasFlag(CommandState.CanRun), tip: Shell.TipOf(command))) Shell.Commands.Run(id);
+        if (Shell.Commands.Find(id) is not { } command) return;
+        var state = Shell.Commands.StateOf(command);
+        if (ui.Tool(id, command.Icon, words, on: state.HasFlag(CommandState.Ticked), enabled: state.HasFlag(CommandState.CanRun), tip: Shell.TipOf(command))) Shell.Commands.Run(id);
     }
 
     /// <summary>The way to the sheet that is seen, from the outermost on.</summary>

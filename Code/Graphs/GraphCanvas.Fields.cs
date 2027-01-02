@@ -103,6 +103,7 @@ public sealed partial class GraphCanvas
         if (editing.Group is { } key)
             return _sheet.Model.Groups.FirstOrDefault(each => each.Key == key) is { } group ? Seen(group.At, new(group.Size.X, 0)) is var top ? top with { Height = GroupTitle, Width = MathF.Min(top.Width, 260) } : null : null;
         if (_sheet.Find(editing.Node!) is not { } box) return null;
+        if (box.Node.Card is { } card) return Seen(box.At + new Vector2(TitleAt, 0), new(box.Size.X - 2 * TitleAt, card.IsPill ? box.Size.Y : 2 * GraphLook.CardTitleAt));
         if (editing.Input is null) return Seen(box.At + new Vector2(TitleAt, 0), new(box.Size.X - 2 * TitleAt, GraphLook.Header));
         if (box.RowOf(editing.Input, false) is not (>= 0 and var row) || box.Rows[row].FieldWidth == 0) return null;
         var (field, parts) = (FieldOf(box, row), Math.Max(1, box.Rows[row].Words.Length));
