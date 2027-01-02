@@ -43,6 +43,10 @@ public sealed partial class Shell
     /// <summary>Whether something is typed or held with the mouse in the window, which is not to be taken from the person.</summary>
     public bool IsWorkedIn => _ui.IsEditing;
 
+    /// <summary>The game controllers as they are now, each in its slot, for whoever hears the keys as a game does. Nothing wakes the window as one is moved: who wants to know looks
+    /// again after a while (<see cref="Interface.PanelUi.Wake"/>).</summary>
+    public ReadOnlySpan<Gamepad> Controllers => _platform is { } platform ? platform.Gamepads : _options.Controllers?.Invoke() ?? [];
+
     /// <summary>Whether another has the mouse and the keys now.</summary>
     public bool IsInputGiven => _taker is not null;
 

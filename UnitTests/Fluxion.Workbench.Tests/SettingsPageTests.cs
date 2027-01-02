@@ -22,6 +22,33 @@ public static class ToyDrums
     }
 }
 
+/// <summary>A page that takes the room there is, with something beside its title, and a key that counts on it alone.</summary>
+[SettingPage("band", Title = "Band", Under = "page", Wide = true)]
+public static class ToyBand
+{
+    public const string Page = "toy.band";
+    /// <summary>What the table's row is called: the window has its own copy of this class, and tells of it only by what it draws.</summary>
+    private static string _stage = "stage";
+
+    [SettingHead("band")]
+    public static void Head(PanelUi ui) => ui.Button("tune", "Tune");
+
+    [SettingPart("band")]
+    public static void Table(PanelUi ui)
+    {
+        using (ui.SoughtRow(_stage)) ui.Text("Stage");
+    }
+
+    [SettingAside("band")]
+    public static void Soloist(PanelUi ui)
+    {
+        using (ui.Row(width: 100)) ui.Button("solo", "Solo");
+    }
+
+    [Command("clear-stage", In = Page, Keys = "Delete", Unlisted = true)]
+    public static void Clear() => _stage += "-cleared";
+}
+
 static class SettingsPageTests
 {
     private const string Page = "toy.drums";
@@ -59,7 +86,42 @@ static class SettingsPageTests
         Frames(shell);
         Check.True(Find(shell, "all") is null && Asides(shell).All(id => Find(shell, id, "beat") is null), "another page has neither");
         WordsAsPictures(shell);
+        Wide(folder, plugins);
     });
+
+    private static void Wide(string folder, string plugins)
+    {
+        foreach (var width in new[] { 1700, 1000 })
+        {
+            using var shell = new Shell(new ShellOptions
+            {
+                Title = "Test", Offscreen = true, Software = true, Width = width, Height = 900, UserFolder = Path.Combine(folder, "user-" + width), Plugins = new() { Folders = [new(plugins, FromSource: true, Ours: false)] },
+            });
+            shell.ShowSettings(ToyBand.Page);
+            Frames(shell);
+            Box Of<T>(string thing) where T : RowAttribute => shell.Editor.Rows<T>().Select(row => Find(shell, row.Id, thing)).OfType<Box>().Single();
+            var (head, table, beside) = (Of<SettingHeadAttribute>("tune"), Of<SettingPartAttribute>("stage"), Of<SettingAsideAttribute>("solo"));
+            Check.True(head.Y + head.Height < table.Y && head.X > table.X + table.Width / 2, "the buttons are at the right of the title");
+            if (width > 1240) Check.True(beside.X > table.X + table.Width && table.Width > 760, "a page that takes the room has its own part narrow beside it");
+            else Check.True(beside.Y > table.Y && beside.X < table.X + table.Width / 2, "and below it where the window is small");
+            Press(Key.Delete);
+            Of<SettingPartAttribute>("stage-cleared");
+            shell.ShowSettings("toy.page");
+            Frames(shell);
+            Press(Key.Delete);
+            shell.ShowSettings(ToyBand.Page);
+            Frames(shell);
+            // Cleared once: on another page the key is not this one's.
+            Of<SettingPartAttribute>("stage-cleared");
+
+            void Press(Key key)
+            {
+                shell.KeyTurned(key, KeyAction.Press);
+                shell.KeyTurned(key, KeyAction.Release);
+                Frames(shell);
+            }
+        }
+    }
 
     /// <summary>Words for a drawing of one's own: all of their pixels are in the picture, and the middle of capitals is known.</summary>
     private static void WordsAsPictures(Shell shell)

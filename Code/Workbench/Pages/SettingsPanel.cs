@@ -23,6 +23,8 @@ public sealed class SettingsPanel : Panel
     /// <summary>How much lower the words of a name begin than the field beside it, and than the row of colours, which is higher.</summary>
     private const float NameDrop = 1, NameDropByColours = 7;
     private const float ListWidth = 280, PageWidth = 760, NameWidth = 240, ControlWidth = 420, ListRow = 30, LeastRow = 38, WideList = 1000, LeastWithFile = 1300, NarrowList = 200, NarrowName = 150;
+    /// <summary>What stands beside a page that takes the room there is, and from which width of the window on.</summary>
+    private const float BesideWide = 420, LeastBesideWide = 1240;
 
     /// <summary>The accents offered beside the one the theme comes with.</summary>
     private static readonly Color[] Accents = [Color.Hex(0xFF9B57), Color.Hex(0x94A8FF), Color.Hex(0xF57FB0), Color.Hex(0xA2C63C), Color.Hex(0xE8E8E8)];
@@ -45,6 +47,7 @@ public sealed class SettingsPanel : Panel
     }
 
     private RowObjects<SettingFieldAttribute, SettingDrawer> Drawers => field ??= new(Shell.Editor);
+    private RowObjects<SettingHeadAttribute, Action<PanelUi>> Heads => field ??= new(Shell.Editor);
     private RowObjects<SettingPartAttribute, Action<PanelUi>> Parts => field ??= new(Shell.Editor);
     private RowObjects<SettingAsideAttribute, Action<PanelUi>> Asides => field ??= new(Shell.Editor);
     private RowObjects<SettingHintAttribute, Func<string?>> HintsOfSettings => field ??= new(Shell.Editor);
@@ -53,6 +56,9 @@ public sealed class SettingsPanel : Panel
     private SettingPlace Place => _forProject && Store.Project is not null ? SettingPlace.Project : SettingPlace.User;
 
     public override string? Save() => _page;
+
+    /// <summary>A command can have keys that count on one page alone.</summary>
+    public override IReadOnlyList<string> KeyPlaces => _page.Length > 0 ? [_page] : [];
 
     /// <summary>What on the page is to be looked at: a setting's id, or whatever a part of the page knows by one.</summary>
     public string? Sought { get; private set; }
@@ -79,9 +85,10 @@ public sealed class SettingsPanel : Panel
             using (ui.Inset(PagePadding, PageTop, PagePadding, PagePadding)) DrawPage(ui, pages);
             // What was found by its name is brought in sight, once, as soon as it is laid out.
             if (_seeksIt && Sought is { } sought) _seeksIt = !(ui.SoughtAt is { } at ? ui.Reveal("page", at) : ui.Reveal("page", sought));
-            if (ui.Room.X < LeastWithFile) return;
+            var isWide = IsWide(pages.FirstOrDefault(row => row.Id == _page));
+            if (ui.Room.X < (isWide ? LeastBesideWide : LeastWithFile)) return;
             ui.Upright();
-            using (ui.Column(ui.Room.X - ListWidth - PageWidth - 2, fills: true))
+            using (ui.Column(isWide ? BesideWide : ui.Room.X - ListWidth - PageWidth - 2, fills: true))
             using (ui.Inset(PagePadding, PageTop, PagePadding, PagePadding, fills: true))
             using (ui.Column(gap: 12)) DrawAside(ui);
         }
@@ -95,6 +102,9 @@ public sealed class SettingsPanel : Panel
     }
 
     private static PluginRow? Above(PluginRow page, PluginRow[] pages) => page.Text("under") is { } under ? pages.FirstOrDefault(row => row.Id == CommandTable.Whole(page, under)) : null;
+
+    /// <summary>Whether a page has all the room now. What is found is listed as on any other.</summary>
+    private bool IsWide(PluginRow? page) => page?.Yes("wide") == true && _wanted.Trim().Length == 0;
 
     private static bool IsOwn(PluginRow row) => row.PluginId == OwnPlugin || row.PluginId.StartsWith(OwnPlugin + ".", StringComparison.Ordinal);
 
@@ -126,6 +136,7 @@ public sealed class SettingsPanel : Panel
             ui.Spring();
             var isOn = all?.Value == true;
             if (all is not null && ui.Switch("all", ref isOn)) all.Set(isOn, Place);
+            if (page is not null) foreach (var head in RowsOf<SettingHeadAttribute>()) DrawBy(ui, Heads, head);
         }
         if (page?.Tip(Shell.Words) is { } about)
         {
@@ -149,14 +160,17 @@ public sealed class SettingsPanel : Panel
             group = setting.Group;
             DrawSetting(ui, setting);
         }
-        var parts = isFinding ? [] : Shell.Editor.Rows<SettingPartAttribute>().Where(row => CommandTable.Whole(row, row.Text("page") ?? "") == _page).OrderBy(row => row.Order).ToArray();
+        var parts = isFinding ? [] : RowsOf<SettingPartAttribute>().ToArray();
         foreach (var part in parts)
         {
             ui.Sought = Sought;
-            if (Parts.Of(part) is { } draw)
-                using (ui.Scope(part.Id))
-                    if (!ui.Guarded(draw, "drawing a part of a page of settings", draw)) DrawFault(ui, part);
+            DrawBy(ui, Parts, part);
             ui.Sought = null;
+        }
+        if (IsWide(page) && ui.Room.X < LeastBesideWide)
+        {
+            ui.Space(PageTop);
+            DrawAside(ui);
         }
         if (shown.Length + parts.Length == 0) ui.Quiet(Shell.Words["fluxion.shell.nothing-found"]);
         foreach (var problem in Store.Problems)
@@ -165,6 +179,16 @@ public sealed class SettingsPanel : Panel
                 ui.Icon(Icons.WarningTriangle, ui.Shades.Warning);
                 ui.Paragraph($"{Path.GetFileName(problem.File)}: {problem.Message}", ui.Shades.Warning);
             }
+    }
+
+    /// <summary>What plugins have for the page that is shown.</summary>
+    private IEnumerable<PluginRow> RowsOf<T>() where T : RowAttribute => Shell.Editor.Rows<T>().Where(row => CommandTable.Whole(row, row.Text("page") ?? "") == _page).OrderBy(row => row.Order);
+
+    private void DrawBy<T>(PanelUi ui, RowObjects<T, Action<PanelUi>> drawers, PluginRow row) where T : RowAttribute
+    {
+        if (drawers.Of(row) is not { } draw) return;
+        using (ui.Scope(row.Id))
+            if (!ui.Guarded(draw, "drawing a part of a page of settings", draw)) DrawFault(ui, row);
     }
 
     /// <summary>In place of what a plugin should have drawn.</summary>
@@ -319,11 +343,8 @@ public sealed class SettingsPanel : Panel
     /// <summary>What a plugin shows beside its page, or how the page is written.</summary>
     private void DrawAside(PanelUi ui)
     {
-        var row = Shell.Editor.Rows<SettingAsideAttribute>().FirstOrDefault(row => CommandTable.Whole(row, row.Text("page") ?? "") == _page);
-        if (row is null || _wanted.Trim().Length > 0 || Asides.Of(row) is not { } draw) DrawFile(ui);
-        else
-            using (ui.Scope(row.Id))
-                if (!ui.Guarded(draw, "drawing what stands beside a page of settings", draw)) DrawFault(ui, row);
+        if (_wanted.Trim().Length == 0 && RowsOf<SettingAsideAttribute>().FirstOrDefault() is { } row && Asides.Of(row) is not null) DrawBy(ui, Asides, row);
+        else DrawFile(ui);
     }
 
     /// <summary>The page as it stands in the file, what nobody touched faint, and the way back from what was chosen.</summary>

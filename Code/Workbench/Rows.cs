@@ -108,6 +108,8 @@ public sealed class SettingPageAttribute(string id) : RowAttribute(id)
     public string? Under { get; set; }
     /// <summary>The setting that switches on all the page is about: it stands beside the title.</summary>
     public string? Switch { get; set; }
+    /// <summary>It takes what room there is, as for a table. What stands beside it (<see cref="SettingAsideAttribute"/>) is narrow then, and below it in a small window.</summary>
+    public bool Wide { get; set; }
 }
 
 /// <summary>On the plugin's class: the program is of no use without it, so it is not to be switched off by a person. It counts for plugins
@@ -138,6 +140,13 @@ public sealed class SettingHintAttribute(string setting) : RowAttribute("")
 /// <summary>On a method that takes a <see cref="Interface.PanelUi"/>: draws what stands in the middle of the window while nothing is open
 /// there, as the ways to begin. The first by its order is asked.</summary>
 public sealed class NothingOpenAttribute(string id) : RowAttribute(id);
+
+/// <summary>On a method that takes a <see cref="Interface.PanelUi"/>: draws what stands beside the title of a page of the settings, at the right, as buttons for what is done on all
+/// of it.</summary>
+public sealed class SettingHeadAttribute(string page) : RowAttribute("")
+{
+    public string Page { get; } = page;
+}
 
 /// <summary>On a method that takes a <see cref="Interface.PanelUi"/>: draws more on a page of the settings, below its fields.</summary>
 public sealed class SettingPartAttribute(string page) : RowAttribute("")
