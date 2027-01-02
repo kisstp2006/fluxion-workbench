@@ -112,6 +112,7 @@ public sealed unsafe partial class PanelUi
         });
     }
 
-    private Border EdgeOf(bool drawn, Color? color = null) => drawn && (Shades.Edges || color is not null)
+    /// <summary>The edge of a field or a button where the theme has one, or one of this colour.</summary>
+    internal Border EdgeOf(bool drawn, Color? color = null) => drawn && (Shades.Edges || color is not null)
         ? new Border { Color = Of(color ?? Shades.Edge), Width = Padding.All(1) } : default;
 }

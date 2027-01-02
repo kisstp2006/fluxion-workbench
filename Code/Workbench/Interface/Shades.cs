@@ -7,7 +7,7 @@ namespace Fluxion.Workbench.Interface;
 /// plugin's own colours are found by their names in <see cref="Theme"/>.</summary>
 public sealed class Shades(Theme theme)
 {
-    private const float CardShare = 0.33f, CardHeadShare = 0.8f, SideShare = 0.6f;
+    private const float CardShare = 0.33f, CardHeadShare = 0.8f, SideShare = 0.6f, WellHoverShare = 0.2f;
 
     public Theme Theme { get; } = theme;
 
@@ -19,10 +19,14 @@ public sealed class Shades(Theme theme)
     public Color Menu { get; } = theme[Ink.Menu];
     public Color Raised { get; } = theme[Ink.Raised];
     public Color Hover { get; } = theme[Ink.Hover];
+    /// <summary>The ground of a field under the pointer. It stays darker than a card, which the field would else be lost in.</summary>
+    public Color WellHover { get; } = Color.Mix(theme[Ink.Field], theme[Ink.Hover], WellHoverShare);
     public Color Picked { get; } = theme[Ink.Picked];
     /// <summary>What is round a picture that does not fill its place.</summary>
     public Color Around { get; } = theme[Ink.Around];
     public Color Line { get; } = theme[Ink.Line];
+    /// <summary>The line that the knob of a slider goes along: as dark as a field, or where those have an edge as light as what parts two things.</summary>
+    public Color Groove { get; } = theme[theme.SizeOf(Size.FieldEdge) > 0 ? Ink.Line : Ink.Field];
     public Color Card { get; } = Color.Mix(theme[Ink.Panel], theme[Ink.Raised], CardShare);
     public Color CardHead { get; } = Color.Mix(theme[Ink.Panel], theme[Ink.Raised], CardHeadShare);
     /// <summary>A list beside the main part of a panel, a little darker than it.</summary>
@@ -62,4 +66,6 @@ public sealed class Shades(Theme theme)
     public int Indent { get; } = (int)theme.SizeOf(Size.Indent);
     /// <summary>Fields, buttons and cards have an edge drawn round them, as with high contrast.</summary>
     public bool Edges { get; } = theme.SizeOf(Size.FieldEdge) > 0;
+    /// <summary>Panels have one.</summary>
+    public bool PanelEdges { get; } = theme.SizeOf(Size.PanelEdge) > 0;
 }

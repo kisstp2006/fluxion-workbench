@@ -156,8 +156,8 @@ public sealed unsafe partial class PanelUi
         {
             Id = Name(number), Width = width > 0 ? Sizing.Fixed(width) : Sizing.Grow(), Height = Sizing.Fixed(height), Padding = Padding.Xy((ushort)(tight ? 5 : 7), (ushort)(lines ? 4 : 0)), Gap = (ushort)(tight ? 4 : 6),
             AlignY = lines ? (byte)AlignY.Top : (byte)AlignY.CenterY, Capture = true, PreserveFocus = isTyping || readOnly, Cursor = readOnly ? (byte)Cursor.Arrow : cursor, Focus = isTyping || readOnly ? null : &focus,
-            BackgroundColor = Of(isOver && !isTyping ? Color.Mix(Shades.Well, Shades.Hover, 0.45f) : bare ? default : Shades.Well), CornerRadius = Corners.All(Shades.FieldRound),
-            Border = edge.A > 0 ? new Border { Color = Of(edge), Width = Padding.All(2), Position = BorderPosition.Middle } : bare ? default : EdgeOf(true),
+            BackgroundColor = Of(isOver && !isTyping ? Shades.WellHover : bare ? default : Shades.Well), CornerRadius = Corners.All(Shades.FieldRound),
+            Border = edge.A > 0 ? new Border { Color = Of(edge), Width = Padding.All(2), Position = BorderPosition.Middle } : bare ? default : EdgeOf(true, isOver && !Shades.Edges ? Shades.Hover : null),
             Clip = new Clip { Horizontal = true, Vertical = true, NoDragScroll = true },
         });
     }

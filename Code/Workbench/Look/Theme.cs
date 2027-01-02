@@ -73,6 +73,7 @@ public sealed class Theme
         _colours[Ink.AccentText] = Readable(Accent, grounds, isLight);
         foreach (var name in Ink.OfCode) _colours[name] = Readable(this[name], [this[Ink.Field]], isLight, choices.HighContrast ? HighContrast : ReadableContrast);
         if (!choices.HighContrast) return;
+        _sizes[Size.PanelEdge] = 1;
         foreach (var name in (ReadOnlySpan<string>)[Ink.Text, Ink.Quiet, Ink.AccentText]) _colours[name] = Readable(this[name], grounds, isLight, HighContrast);
         foreach (var name in (ReadOnlySpan<string>)[Ink.Off, Ink.Edge, Ink.Line]) _colours[name] = Readable(this[name], grounds, isLight);
     }
@@ -229,5 +230,7 @@ public static class Size
     public const string Icon = "icon", ToolIcon = "icon.tool", Indent = "indent", Corner = "corner", SmallCorner = "corner.small";
     /// <summary>The edge round fields, buttons and cards; none where it is 0.</summary>
     public const string FieldEdge = "field.edge";
+    /// <summary>The edge round panels, for themes where they are of one colour with the window; none where it is 0.</summary>
+    public const string PanelEdge = "panel.edge";
     public const string Gap = "gap", CardGap = "gap.card", Margin = "margin", PickedEdge = "picked.edge", Divider = "divider", ScrollBar = "scrollbar";
 }

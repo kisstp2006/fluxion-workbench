@@ -44,6 +44,13 @@ static class ThemeTests
         // High contrast has words read well on every ground, and edges.
         var high = Theme.Of("fluxion.dark", File_, new() { HighContrast = true });
         Check.True(new Interface.Shades(high).Edges && OkLab.Contrast(high[Ink.Quiet], high[Ink.Raised]) >= 7 && OkLab.Contrast(high[Ink.Line], high[Ink.Panel]) >= 4.5);
+        foreach (var strong in (Theme[])[high, Theme.Of("fluxion.high-contrast", File_)])
+        {
+            var drawn = new Interface.Shades(strong);
+            Check.True(drawn.PanelEdges && OkLab.Contrast(drawn.Line, drawn.Window) >= 3, "panels of the window's own colour have an edge");
+            Check.True(OkLab.Contrast(drawn.Groove, drawn.Card) >= 3, "and the line of a slider is seen");
+        }
+        Check.True(!shades.PanelEdges && shades.Groove == shades.Well, "which other themes do without");
         var plain = Theme.Of("fluxion.dark", File_, new() { Tint = 0 });
         Check.Same(plain[Ink.Panel].ToHex(), "#242424");
         // A grey accent gives no hue.

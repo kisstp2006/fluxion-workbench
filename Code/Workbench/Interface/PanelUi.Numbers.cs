@@ -205,7 +205,7 @@ public sealed unsafe partial class PanelUi
         var isLit = IsHeld(id) || IsOver(id);
         using (Opened(new Declaration { Id = Name(id), Width = Sizing.Grow(), Height = Sizing.Fixed(FieldHeight), AlignY = AlignY.CenterY, Capture = true, Cursor = look.ReadOnly ? (byte)Cursor.Arrow : (byte)Cursor.PointingHand }))
         {
-            using (Opened(new Declaration { Width = Sizing.Grow(), Height = Sizing.Fixed(4), CornerRadius = Corners.All(2), BackgroundColor = Of(Shades.Well) }))
+            using (Opened(new Declaration { Width = Sizing.Grow(), Height = Sizing.Fixed(4), CornerRadius = Corners.All(2), BackgroundColor = Of(Shades.Groove) }))
                 if (!look.Mixed) Raw.Empty(new Declaration { Width = Sizing.Percent(at), Height = Sizing.Grow(), CornerRadius = Corners.All(2), BackgroundColor = Of(isLit ? Shades.Text : Shades.Quiet) });
             if (!look.Mixed)
             {
