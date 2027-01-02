@@ -48,6 +48,9 @@ public sealed partial class Shell
     /// <summary>All panels that were seen and are still open.</summary>
     public IEnumerable<Panel> Panels => _panels.Values.Select(open => open.Panel).OfType<Panel>();
 
+    /// <summary>Whether a panel of this id is to be seen: it is open, and the one in front among its tabs.</summary>
+    public bool IsShown(string panel) => Panels.Any(open => open.Tab.Panel == panel && open.Tab.IsActive);
+
     /// <summary>Adds a panel of the program itself. Its title is the word <c>id.title</c>.</summary>
     /// <param name="fillsWindow">It is a page as wide as the window: while it is in front the other stacks are not seen.</param>
     public void AddPanel(string id, string icon, Func<Panel> make, bool fillsWindow = false) => _ownPanels[id] = (icon, make, fillsWindow);
@@ -83,7 +86,7 @@ public sealed partial class Shell
     private DockTab TabFor(string panel, bool another, string? state)
     {
         var row = Editor.FindRow(panel);
-        var tab = Layout.Open(PanelPlace(panel), row?.Choice("home", DockHome.Middle) ?? DockHome.Middle, another && row?.Yes("several") == true, row?.Text("below") is { } below ? PanelPlace(below) : null);
+        var tab = Layout.Open(PanelPlace(panel), row?.Choice("home", DockHome.Middle) ?? DockHome.Middle, another && row?.Yes("several") == true, row?.Text("below") is { } below ? PanelPlace(below) : null, row?.Yes("apart") == true);
         if (state is not null) tab.State = state;
         _besideOthers.Remove(tab);
         return tab;
@@ -212,7 +215,9 @@ public sealed partial class Shell
     private void DrawDocks(PanelUi ui)
     {
         var (gap, padding) = ((int)MathF.Round(BodyPadding * Scale), (int)MathF.Round(BodyPadding * Scale));
+        // Each is rounded by itself, as the layout does it.
         var (top, bottom) = ((int)MathF.Round(ui.Shades.TitleHeight * Scale), (int)MathF.Round(ui.Shades.StatusHeight * Scale));
+        if (Banner is not null) top += (int)MathF.Round(Banner.Height * Scale);
         var area = new PixelBox(padding, top, Math.Max(1, (int)_width - padding * 2), Math.Max(1, (int)_height - top - bottom));
         var sizes = new DockSizes(gap, (int)(LeastPanelWidth * Scale), (int)(LeastPanelHeight * Scale));
         _arrangement = new(Layout, area, sizes);
@@ -287,7 +292,7 @@ public sealed partial class Shell
         using (ui.Opened(new Declaration
         {
             Width = Sizing.Grow(), Height = Sizing.Grow(), Direction = Direction.TopToBottom, BackgroundColor = PanelUi.Of(stack.Active is null ? ui.Shades.Around : ui.Shades.Panel), CornerRadius = corners,
-            Clip = new Clip { Horizontal = true, Vertical = true, NoDragScroll = true },
+            Clip = new Clip { Horizontal = true, Vertical = true, NoDragScroll = true }, Border = ui.EdgeOf(ui.Shades.PanelEdges, ui.Shades.Line),
         }))
             if (stack.Active is { } tab)
             {

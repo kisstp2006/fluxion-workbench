@@ -208,6 +208,8 @@ public sealed partial class Shell : IDisposable
     public Keys Keys { get; }
     public SettingStore Settings { get; }
     public Looks Looks { get; }
+    /// <summary>Draws the fields of settings, for a panel that lets a person choose one where it is needed.</summary>
+    public Pages.SettingFields SettingFields => field ??= new(this);
     public DockLayout Layout { get; private set; }
     /// <summary>The layouts the person keeps under names of their own.</summary>
     public OwnLayouts OwnLayouts { get; }
@@ -219,6 +221,8 @@ public sealed partial class Shell : IDisposable
     public InterfaceFonts Fonts => _fonts;
     /// <summary>What the title says beside the program's name, as the project's.</summary>
     public string? Subtitle { get; set; }
+    /// <summary>What stands below the title for as long as it is so; null for nothing.</summary>
+    public Banner? Banner { get; set; }
     /// <summary>Asked before the window closes, one after the other; false keeps it open, as while a question about unsaved work is.</summary>
     public event Func<bool>? Closing;
     /// <summary>How many frames were drawn, to see that it sleeps.</summary>
@@ -233,6 +237,14 @@ public sealed partial class Shell : IDisposable
     public string DecimalSign => _ui.DecimalSign;
     /// <summary>How many there are, with room between the thousands.</summary>
     public string Counted(long count) => _ui.Counted(count);
+    /// <summary>How much room a file takes, <c>184 KB</c>.</summary>
+    public string SizeOf(long bytes)
+    {
+        const double Kilo = 1024;
+        return bytes < Kilo ? $"{bytes} B" : bytes < Kilo * Kilo ? $"{InTenths(bytes / Kilo)} KB" : $"{InTenths(bytes / Kilo / Kilo)} MB";
+
+        string InTenths(double size) => Written(Math.Round(size, 1));
+    }
     public float Scale => _options.Scale > 0 ? _options.Scale * (float)Looks.Theme.Choices.Scale : _screenScale * (float)Looks.Theme.Choices.Scale;
 
     /// <summary>Whether it is a window on the screen. One that only pictures are saved of has nobody before it, and nothing is to be heard from it.</summary>
@@ -314,6 +326,9 @@ public sealed partial class Shell : IDisposable
         while (!_isClosing) Step();
         SaveLayout();
     }
+
+    /// <summary>It was closed, and ends as soon as what it does now is done.</summary>
+    public bool IsClosing => _isClosing;
 
     /// <summary>Closes the window, unless <see cref="Closing"/> keeps it open.</summary>
     public void Close()
@@ -486,6 +501,10 @@ public sealed partial class Shell : IDisposable
     private readonly UnusedMemory _unused = new();
     private bool _isLoadedAhead;
 
+    /// <summary>A whole frame was drawn, and with it all that changed in the editor. Who follows the whole of it, as a lesson does, looks again then, and has nothing to do while
+    /// nobody does anything.</summary>
+    public event Action? FrameDrawn;
+
     /// <summary>Lays the window out and draws it.</summary>
     public void Frame()
     {
@@ -508,6 +527,7 @@ public sealed partial class Shell : IDisposable
             if (_window is { } window) UseCursor(window);
         }
         Times.EndFrame(isDrawn: true);
+        if (FrameDrawn is { } drawn) Safely(drawn.Tell);
         if (_isLoadedAhead) return;
         // The window is seen first, and does not wait for what is asked for later.
         _isLoadedAhead = true;

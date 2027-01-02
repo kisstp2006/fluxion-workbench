@@ -22,6 +22,8 @@ public abstract class Setting
     public string Group { get; init; } = "";
     public int Order { get; init; }
     public string Title { get => field ?? RowValues.FromId(Id); init; }
+    /// <summary>The words over the settings of its group: its plugin's, or the window's own.</summary>
+    public string GroupTitle(Words words) => words.Find($"{PluginId}.{Group}") ?? words.Find(Group) ?? RowValues.FromId(Group);
     public string? Tip { get; init; }
     /// <summary>What stands beside its switch, in place of on and off.</summary>
     public string? Says { get; init; }
@@ -44,7 +46,8 @@ public abstract class Setting
     public event Action? Changed;
 
     internal SettingStore? Store { get; set; }
-    internal abstract JsonNode? Standard { get; }
+    /// <summary>What it is until somebody chooses otherwise, as its file would say it.</summary>
+    public abstract JsonNode? Standard { get; }
 
     internal bool IsOn(string page) => Page == page || AlsoOn.Contains(page);
 
@@ -93,7 +96,7 @@ public sealed class Setting<T> : Setting where T : notnull
     /// <summary>Gives it a value, in the user's file or the project's. A value it has without that is not written.</summary>
     public void Set(T value, SettingPlace place = SettingPlace.User) => (Store ?? throw new InvalidOperationException($"{Id} is in no store yet")).Set(this, Written(value), place);
 
-    internal override JsonNode? Standard => Written(StandardValue);
+    public override JsonNode? Standard => Written(StandardValue);
 
     internal override bool CanBe(JsonNode? value) => value is not null && TryRead(value, out _) && (Choices.Count == 0 || Choices.Any(choice => choice.Name.Equals(value.ToString(), StringComparison.OrdinalIgnoreCase)));
 

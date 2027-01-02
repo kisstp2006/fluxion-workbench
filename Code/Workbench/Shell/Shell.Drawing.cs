@@ -41,10 +41,12 @@ public sealed partial class Shell
         using (ui.Opened(new Declaration { Direction = Direction.TopToBottom, Width = Sizing.Grow(), Height = Sizing.Grow() }))
         {
             using (Times.Of(TimedKind.Window, WindowTimes.Title)) DrawTitle(ui);
+            if (Banner is { } banner) DrawBanner(ui, banner);
             DrawDocks(ui);
             ui.DrawnTab = null;
             using (Times.Of(TimedKind.Window, WindowTimes.Foot)) DrawStatus(ui);
         }
+        DrawRing(ui);
         using var over = Times.Of(TimedKind.Window, WindowTimes.Over);
         // What these show and do is others': where it throws, what it had opened is closed, and it is told.
         ui.IsBehind = _dialog is not null;
@@ -67,6 +69,17 @@ public sealed partial class Shell
             Safely(() => draw(ui));
             ui.CloseTo(depth, scope);
         }
+    }
+
+    private static void DrawBanner(PanelUi ui, Banner banner)
+    {
+        const int Edge = 14;
+        using var scope = ui.Scope("banner");
+        using var bar = ui.Row(Banner.Height, 10, Edge, Color.Mix(ui.Shades.Window, ui.Shades.Warning, 0.18f), grow: true);
+        ui.Icon(banner.Icon, ui.Shades.Warning);
+        ui.Fitting(banner.Words);
+        ui.Spring();
+        if (banner.Title is { } title && ui.Button("end", title)) banner.Run?.Invoke();
     }
 
     private void DrawTitle(PanelUi ui)
@@ -220,7 +233,7 @@ public sealed partial class Shell
         using (ui.Opened(new Declaration
         {
             Id = ui.Name(number), Width = Sizing.Grow(), Height = Sizing.Fixed(ui.Shades.RowHeight), Padding = Padding.Xy(8, 0), Gap = 8, AlignY = AlignY.CenterY, CornerRadius = Corners.All(ui.Shades.FieldRound), Capture = true, Cursor = Cursor.Ibeam,
-            BackgroundColor = PanelUi.Of(ui.IsOver(number) ? ui.Shades.Raised : ui.Shades.Panel),
+            BackgroundColor = PanelUi.Of(ui.IsOver(number) ? ui.Shades.Raised : ui.Shades.Panel), Border = ui.EdgeOf(true),
         }))
         {
             ui.Icon(Icons.Search);

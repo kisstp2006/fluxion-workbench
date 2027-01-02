@@ -11,6 +11,7 @@ static class DockTests
     {
         OpensAtHome();
         OpensBelow();
+        OpensApart();
         ComesBackWhereItWas();
         MovesTabs();
         KeepsWhatIsNotKnown();
@@ -64,6 +65,19 @@ static class DockTests
         layout = Usual();
         layout.Open("changed", DockHome.Right, below: "nowhere");
         Check.Same(Short(layout.Root), "[tree (scene files,output*) inspector,changed*]");
+    }
+
+    /// <summary>One that is read beside the others has a stack of its own at the edge, and takes nobody's home.</summary>
+    private static void OpensApart()
+    {
+        var layout = Usual();
+        layout.Open("lesson", DockHome.Right, apart: true);
+        Check.Same(Short(layout.Root), "[tree (scene files,output*) inspector lesson]");
+        layout.Open("links", DockHome.Right);
+        Check.Same(Short(layout.Root), "[tree (scene files,output*) inspector,links* lesson]");
+        layout.Close(layout.Find("lesson")!);
+        layout.Open("lesson", DockHome.Right, apart: true);
+        Check.Same(Short(layout.Root), "[tree (scene files,output*) inspector,links* lesson]");
     }
 
     private static void ComesBackWhereItWas()

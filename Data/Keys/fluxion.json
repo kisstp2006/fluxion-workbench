@@ -11,6 +11,7 @@
       "fluxion.shell.reopen-tab": "Ctrl+Shift+T",
       "fluxion.shell.full-window": "F11",
       "fluxion.shell.what-is-this": "Ctrl+Alt+LeftClick",
+      "fluxion.handbook.of-this": "F1",
       "fluxion.shell.menu-bar": "F10",
       "fluxion.project.open": "Ctrl+O",
       "fluxion.documents.new": "Ctrl+N",
@@ -91,7 +92,8 @@
       "fluxion.graphs.slide-down": "Ctrl+Wheel",
       "fluxion.graphs.cut-wire": "Alt+LeftClick",
       "fluxion.graphs.cut-line": "Ctrl+RightDrag",
-      "fluxion.graphs.take-wires": "Ctrl+LeftDrag"
+      "fluxion.graphs.take-wires": "Ctrl+LeftDrag",
+      "fluxion.graphs.draw-arrow": "Alt+LeftDrag"
     },
     // Curves of values, whatever they are of. What stands beside the ruler goes by the same.
     "curve": {

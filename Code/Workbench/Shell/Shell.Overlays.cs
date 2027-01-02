@@ -33,11 +33,19 @@ public sealed partial class Shell
 {
     private (uint Dialog, TaskCompletionSource<IReadOnlyList<string>>? Answer) _askedFiles;
 
+    /// <summary>What the next question for files is answered with, where nobody is there to answer it: in a test, and in a picture of the window.</summary>
+    public IReadOnlyList<string>? FilesToAnswer { get; set; }
+
     /// <summary>Has the person choose files, or folders where the options say so, in the system's own dialog.</summary>
     /// <returns>Their whole paths; none where they thought better of it, where another dialog is open, or where the shell has
     /// no window.</returns>
     public Task<IReadOnlyList<string>> AskFiles(Platform.DialogOptions options)
     {
+        if (FilesToAnswer is { } given)
+        {
+            FilesToAnswer = null;
+            return Task.FromResult(given);
+        }
         if (_platform is not { } platform || _askedFiles.Answer is not null) return Task.FromResult<IReadOnlyList<string>>([]);
         options.Window = _window;
         var answer = new TaskCompletionSource<IReadOnlyList<string>>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -104,6 +112,14 @@ public sealed partial class Shell
         CloseQuickList();
         Redraw();
         return dialog.Answer.Task;
+    }
+
+    /// <summary>Opens a page of the web in the person's browser. An address of anything else is left alone, as it may come from a stranger and start a program.</summary>
+    public void OpenWebPage(string address)
+    {
+        if (!Uri.TryCreate(address, UriKind.Absolute, out var page) || page.Scheme != Uri.UriSchemeHttps && page.Scheme != Uri.UriSchemeHttp) return;
+        try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(page.AbsoluteUri) { UseShellExecute = true })?.Dispose(); }
+        catch (Exception fault) when (fault is System.ComponentModel.Win32Exception or FileNotFoundException) { Notify(fault.Message, NoticeKind.Warning); }
     }
 
     /// <summary>Says something at the window's foot for a few seconds; what went wrong stays until it is put away.</summary>

@@ -13,6 +13,8 @@ public sealed class PanelAttribute(string id) : RowAttribute(id)
     public DockHome Home { get; set; } = DockHome.Middle;
     /// <summary>The whole id of the panel under which it first stands, for one that belongs to it. Where that one is not open, <see cref="Home"/> counts.</summary>
     public string? Below { get; set; }
+    /// <summary>It first stands in a stack of its own at the left or right of the window, beside what is at home there: for one that is read while the others are worked with.</summary>
+    public bool Apart { get; set; }
     /// <summary>It may be open more than once.</summary>
     public bool Several { get; set; }
     /// <summary>The place its keys are looked up in, as <c>view</c>; its own id where none is given.</summary>
@@ -182,7 +184,8 @@ public sealed class KeySetAttribute(string id, string file) : RowAttribute(id)
     public string File { get; } = file;
 }
 
-/// <summary>An arrangement of panels in a file beside the card.</summary>
+/// <summary>An arrangement of panels in a file beside the card. One that every project is to begin with takes the place of the usual one:
+/// <code>[Layout("mine", "mine.json"), Replaces("fluxion.build")]</code></summary>
 [AttributeUsage(AttributeTargets.Class, Inherited = false, AllowMultiple = true)]
 public sealed class LayoutAttribute(string id, string file) : RowAttribute(id)
 {

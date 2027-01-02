@@ -51,6 +51,12 @@ public abstract class Panel : IDisposable
     /// <returns>Whether that was all it was for.</returns>
     public virtual bool Handle(in PanelInput input) => false;
 
+    /// <summary>What is picked in it, as the handbook has its pages, the nearest first: <c>component/Sprite</c>. The handbook's key opens the first that it has.</summary>
+    public virtual IReadOnlyList<string> Subjects => [];
+
+    /// <summary>Goes to something in it that another part of the window speaks of, by its id. One that does not know it stays as it is.</summary>
+    public virtual void Seek(string what) { }
+
     /// <summary>What it needs to be as it was, kept with the layout; <see cref="DockTab.State"/> has it when it is made anew.</summary>
     public virtual string? Save() => null;
 

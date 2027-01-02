@@ -116,13 +116,25 @@ public sealed unsafe partial class PanelUi : IDisposable
     }
     public bool PointerDown => _input.Down;
     /// <summary>What was drawn in this frame that says which row it is of.</summary>
-    private readonly List<(ulong Drawn, string Id, string Title)> _owners = [];
+    private readonly List<(ulong Drawn, string Id, string Title, DockTab? In)> _owners = [];
 
-    /// <summary>Says of something that is drawn which row it is of, by its whole id, for a person who asks what it is.</summary>
+    /// <summary>Says of something that is drawn which row it is of, by its whole id, for a person who asks what it is, and for one who is shown where it is.</summary>
     /// <param name="id">What it was drawn with.</param>
+    /// <param name="row">For one thing of a panel the panel's id, <c>#</c> and a name that stays: <c>fluxion.files.files#Assets/Balloon.png</c>.</param>
     public void IsOf(string id, string row, string title) => IsOf(IdOf(id), row, title);
 
-    internal void IsOf(ulong id, string row, string title) => _owners.Add((id, row, title));
+    /// <param name="id">The number it was drawn with, as <see cref="NumberOfField"/> gives that of a field.</param>
+    /// <inheritdoc cref="IsOf(string, string, string)"/>
+    public void IsOf(ulong id, string row, string title) => _owners.Add((id, row, title, DrawnTab));
+
+    /// <summary>Where what says that it is of a row was drawn, and in which tab; the largest where several do, as a panel and its tab.</summary>
+    internal (Box Box, DockTab? In)? BoxOfOwner(string row)
+    {
+        (Box Box, DockTab? In)? largest = null;
+        foreach (var owner in _owners)
+            if (owner.Id == row && BoxOf(owner.Drawn) is { } box && box.Width * box.Height > (largest is { } known ? known.Box.Width * known.Box.Height : 0)) largest = (box, owner.In);
+        return largest;
+    }
 
     /// <summary>The innermost of those under the pointer.</summary>
     internal (string Id, string Title)? OwnerAtPointer
@@ -399,10 +411,12 @@ public sealed unsafe partial class PanelUi : IDisposable
     /// <param name="width">Its width; 0 takes the room there is.</param>
     /// <param name="fills">Whether it takes all of the height too.</param>
     /// <param name="height">Its height; 0 is as high as what is in it.</param>
-    public Part Column(float width = 0, int gap = 0, int padding = 0, Color fill = default, bool fills = false, float round = 0, float height = 0) => Opened(new Declaration
+    /// <param name="line">The colour of a line round it; none where it is left out.</param>
+    public Part Column(float width = 0, int gap = 0, int padding = 0, Color fill = default, bool fills = false, float round = 0, float height = 0, Color line = default) => Opened(new Declaration
     {
         Direction = Direction.TopToBottom, Width = width > 0 ? Sizing.Fixed(width) : Sizing.Grow(), Height = height > 0 ? Sizing.Fixed(height) : fills ? Sizing.Grow() : Sizing.Fit(), Gap = (ushort)gap,
-        Padding = Padding.All((ushort)padding), BackgroundColor = Of(fill), CornerRadius = Corners.All(round), Clip = new Clip { Horizontal = true, NoDragScroll = true },
+        Padding = Padding.All((ushort)padding), BackgroundColor = Of(fill), CornerRadius = Corners.All(round), Border = line.A > 0 ? new Border { Color = Of(line), Width = Padding.All(1) } : default,
+        Clip = new Clip { Horizontal = true, NoDragScroll = true },
     });
 
     /// <summary>A name that was found, with the letters that were typed in the accent's colour.</summary>
@@ -463,12 +477,14 @@ public sealed unsafe partial class PanelUi : IDisposable
     internal OwnPass OwnPass { get; }
 
     /// <summary>How wide words are drawn, where no window is too small for them.</summary>
-    public float WidthOf(string words, bool strong = false)
+    public float WidthOf(string words, bool strong = false) => WidthOf(words, strong ? StrongFont : PlainFont);
+
+    private float WidthOf(string words, ushort face)
     {
         if (Faces.Length == 0) return 0;
         const int MostBytesOfALetter = 3;
         Span<byte> text = stackalloc byte[words.Length * MostBytesOfALetter];
-        var font = Faces[strong ? StrongFont : PlainFont];
+        var font = Faces[face];
         return MathF.Ceiling(font.Measure(font.ScaleFor(Shades.TextSize), text[..System.Text.Encoding.UTF8.GetBytes(words, text)]));
     }
 
@@ -483,10 +499,10 @@ public sealed unsafe partial class PanelUi : IDisposable
     public void Code(string words, Color? color = null, int size = 0) => Say(words, color ?? Shades.Text, CodeFont, size);
 
     /// <summary>Words that go on in new lines where they do not fit.</summary>
-    public void Paragraph(string words, Color? color = null, int size = 0)
+    public void Paragraph(string words, Color? color = null, int size = 0, bool strong = false)
     {
         using (Opened(new Declaration { Width = Sizing.Grow() }))
-            Raw.Text(_text[words], new TextStyle { Color = Of(color ?? Shades.Quiet), FontSize = (ushort)(size > 0 ? size : TextSize), Wrap = WrapMode.Words });
+            Raw.Text(_text[words], new TextStyle { Color = Of(color ?? (strong ? Shades.Text : Shades.Quiet)), FontSize = (ushort)(size > 0 ? size : TextSize), Font = strong ? StrongFont : PlainFont, Wrap = WrapMode.Words });
     }
 
     public void Title(string words) => Say(words, Shades.Text, StrongFont, 22);

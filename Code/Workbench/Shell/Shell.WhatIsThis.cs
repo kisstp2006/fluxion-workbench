@@ -42,7 +42,7 @@ public sealed partial class Shell
         // A row's id begins with that of its plugin.
         var plugin = Plugins.All.Where(card => owner.Id == card.Id || owner.Id.StartsWith(card.Id + ".", StringComparison.Ordinal)).MaxBy(card => card.Id.Length);
         List<MenuItem> told = [new(owner.Title, null) { Enabled = false }];
-        if (plugin is not null) told.Add(new(Words.Say("fluxion.shell.of-plugin", ("plugin", plugin.Title)), () => ShowSettings(PluginsPage, plugin.Id)) { Icon = Icons.GridCirclesAdd });
+        if (plugin is not null) told.Add(new(Words.Say("fluxion.shell.of-plugin", ("plugin", plugin.Title)), () => Open(PluginsPage)?.Seek(plugin.Id)) { Icon = Icons.GridCirclesAdd });
         told.Add(new(Words.Say("fluxion.shell.copy-id", ("id", owner.Id)), () => Clipboard = owner.Id) { Icon = Icons.ClipboardCopy });
         _ui.ShowMenu(told);
     }

@@ -12,8 +12,7 @@ using Fluxion.Workbench.Settings;
 
 namespace Fluxion.Workbench.Pages;
 
-/// <summary>The settings: a page for each row of the kind, made of the settings that name it. A setting that wants more than
-/// the field of its shape gets it from <see cref="Editors"/>.</summary>
+/// <summary>The settings: a page for each row of the kind, made of the settings that name it. Their fields are those of <see cref="SettingFields"/>.</summary>
 public sealed class SettingsPanel : Panel
 {
     public const string Id = "fluxion.settings";
@@ -26,31 +25,12 @@ public sealed class SettingsPanel : Panel
     /// <summary>What stands beside a page that takes the room there is, and from which width of the window on.</summary>
     private const float BesideWide = 420, LeastBesideWide = 1240;
 
-    /// <summary>The accents offered beside the one the theme comes with.</summary>
-    private static readonly Color[] Accents = [Color.Hex(0xFF9B57), Color.Hex(0x94A8FF), Color.Hex(0xF57FB0), Color.Hex(0xA2C63C), Color.Hex(0xE8E8E8)];
-
-    /// <summary>The languages there are words in, each by its own name: a row of the kind "words" for each.</summary>
-    private (string Id, string Name)[] Languages => [.. Shell.Editor.Rows<WordsAttribute>().Select(row => (Id: row.Text("language") ?? "", Name: row.Text("title") ?? row.Text("language") ?? "")).Where(each => each.Id.Length > 0).DistinctBy(each => each.Id)];
-
     private string _page = "", _wanted = "";
     private bool _forProject;
 
-    /// <summary>What draws the field of a setting in place of the usual one, by the setting's id.</summary>
-    public Dictionary<string, Action<PanelUi, Setting>> Editors { get; } = [];
-
-    public SettingsPanel()
-    {
-        Editors[Looks.ThemeSetting] = (ui, setting) => OneOf(ui, (Setting<string>)setting, Shell.Looks.All);
-        Editors[Keys.SetSetting] = (ui, setting) => OneOf(ui, (Setting<string>)setting, Shell.Keys.All);
-        Editors[Looks.AccentSetting] = (ui, setting) => Accent(ui, (Setting<string>)setting);
-        Editors[Fluxion.Workbench.Shell.LanguageSetting] = (ui, setting) => Language(ui, (Setting<string>)setting);
-    }
-
-    private RowObjects<SettingFieldAttribute, SettingDrawer> Drawers => field ??= new(Shell.Editor);
     private RowObjects<SettingHeadAttribute, Action<PanelUi>> Heads => field ??= new(Shell.Editor);
     private RowObjects<SettingPartAttribute, Action<PanelUi>> Parts => field ??= new(Shell.Editor);
     private RowObjects<SettingAsideAttribute, Action<PanelUi>> Asides => field ??= new(Shell.Editor);
-    private RowObjects<SettingHintAttribute, Func<string?>> HintsOfSettings => field ??= new(Shell.Editor);
 
     private SettingStore Store => Shell.Settings;
     private SettingPlace Place => _forProject && Store.Project is not null ? SettingPlace.Project : SettingPlace.User;
@@ -156,7 +136,7 @@ public sealed class SettingsPanel : Panel
         foreach (var setting in shown)
         {
             if (setting.Group != group && setting.Group.Length > 0)
-                using (ui.Inset(0, 14, 0, 4)) ui.Heading(Shell.Words.Find($"{setting.PluginId}.{setting.Group}") ?? Shell.Words.Find(setting.Group) ?? RowValues.FromId(setting.Group));
+                using (ui.Inset(0, 14, 0, 4)) ui.Heading(setting.GroupTitle(Shell.Words));
             group = setting.Group;
             DrawSetting(ui, setting);
         }
@@ -203,10 +183,10 @@ public sealed class SettingsPanel : Panel
         {
             Id = ui.Name(ui.IdOf(setting.Id)), Width = Sizing.Grow(), Height = Sizing.Fit(LeastRow), Padding = Padding.Xy(0, RowPadding), CornerRadius = Corners.All(ui.Shades.SmallRound), BackgroundColor = PanelUi.Of(isSought ? ui.Shades.Raised : default),
         });
+        ui.IsOf(setting.Id, $"{Id}#setting/{setting.Id}", setting.Title);
         if (ui.RightClicked(setting.Id)) ui.ShowMenu([
             new(Shell.Words["fluxion.settings.put-back"], () => Store.PutBack(setting, Place)) { Icon = Icons.Reset, Enabled = Store.PlaceOf(setting) == Place },
             new(Shell.Words["fluxion.settings.copy-name"], () => Shell.Clipboard = setting.Id) { Icon = Icons.ClipboardCopy }]);
-        using var scope = ui.Scope(setting.Id);
         using (ui.Column(ui.Room.X >= WideList ? NameWidth : NarrowName, gap: 3))
         {
             // The name stands on the first line of its field, however high that is.
@@ -217,110 +197,8 @@ public sealed class SettingsPanel : Panel
         }
         using (ui.Row(gap: 8, width: Math.Min(ControlWidth, ui.Room.X - (ui.Room.X >= WideList ? ListWidth + NameWidth : NarrowList + NarrowName) - PagePadding * 2 - 2)))
         {
-            var drawer = DrawerOf(setting);
-            if (drawer is not null && ui.Guarded(drawer, "drawing the field of a setting", each => drawer(each, setting, Place))) return;
-            var editor = Editors.GetValueOrDefault(setting.Id);
-            if (editor is null || !ui.Guarded(editor, "drawing the field of a setting", each => editor(each, setting))) DrawField(ui, setting);
+            Shell.SettingFields.Draw(ui, setting, Place);
         }
-    }
-
-    private SettingDrawer? DrawerOf(Setting setting)
-    {
-        var row = Shell.Editor.Rows<SettingFieldAttribute>().FirstOrDefault(row => CommandTable.Whole(row, row.Text("setting") ?? "") == setting.Id);
-        return row is null ? null : Drawers.Of(row);
-    }
-
-    private void DrawField(PanelUi ui, Setting setting)
-    {
-        var (least, most) = setting.Range;
-        var isRange = !double.IsInfinity(least) && !double.IsInfinity(most);
-        var look = new NumberLook { Least = least, Most = most, Step = setting.Step > 0 ? setting.Step : setting.Shape == SettingShape.Whole ? 1 : 0, Unit = setting.Unit };
-        switch (setting)
-        {
-            case Setting<bool> on:
-            {
-                var value = on.Value;
-                if (setting.Says is null ? ui.OnOff("value", ref value) : ui.Switch("value", ref value)) on.Set(value, Place);
-                if (setting.Says is { } says) ui.Paragraph(says);
-                break;
-            }
-            case Setting<int> whole:
-            {
-                double value = whole.Value;
-                if (isRange ? ui.Slider("value", ref value, least, most, look) : ui.Number("value", ref value, look)) whole.Set((int)Math.Round(value), Place);
-                break;
-            }
-            case Setting<double> number:
-            {
-                var value = number.Value;
-                if (isRange ? ui.Slider("value", ref value, least, most, look) : ui.Number("value", ref value, look)) number.Set(value, Place);
-                break;
-            }
-            case Setting<Color> color:
-            {
-                var value = color.Value;
-                if (ui.ColorField("value", ref value)) color.Set(value, Place);
-                break;
-            }
-            case Setting<string> { Choices.Count: 0 } text:
-            {
-                var value = text.Value;
-                if (ui.TextField("value", ref value, new() { Hint = HintOf(setting) })) text.Set(value, Place);
-                if (setting.Shape is SettingShape.File or SettingShape.Folder && ui.Tool("choose", Icons.FolderOpen, raised: true, tip: Shell.Words[setting.Shape == SettingShape.Folder ? "fluxion.settings.choose-folder" : "fluxion.settings.choose-file"])) _ = Choose(text, HintOf(setting));
-                break;
-            }
-            default:
-            {
-                var names = setting.Choices;
-                var now = setting switch { Setting<string> text => text.Value, _ => "" };
-                var chosen = names.ToList().FindIndex(choice => choice.Name.Equals(now, StringComparison.OrdinalIgnoreCase));
-                if (setting.AsButtons ? ui.OneOfFew("value", ref chosen, [.. names.Select(choice => choice.Title)]) : ui.Choice("value", ref chosen, [.. names.Select(choice => choice.Title)])) Store.Set(setting, names[chosen].Name, Place);
-                break;
-            }
-        }
-    }
-
-    /// <summary>Has the system's dialog choose the file or folder, beginning where the one there is stands.</summary>
-    private async Task Choose(Setting<string> setting, string? used)
-    {
-        var (place, isFolder) = (Place, setting.Shape == SettingShape.Folder);
-        var now = setting.Value.Length > 0 ? setting.Value : used;
-        var folder = isFolder ? now : Path.GetDirectoryName(now);
-        if (await Shell.AskFiles(new Platform.DialogOptions { Folder = isFolder, Title = setting.Title, InitialFolder = Directory.Exists(folder) ? folder : null }) is [var chosen, ..]) setting.Set(chosen, place);
-    }
-
-    /// <summary>What is used while a setting is empty.</summary>
-    private string? HintOf(Setting setting)
-    {
-        if (Shell.Editor.Rows<SettingHintAttribute>().FirstOrDefault(row => CommandTable.Whole(row, row.Text("setting") ?? "") == setting.Id) is not { } row) return null;
-        return HintsOfSettings.Of(row) is not { } ask ? null : PluginCalls.Ask(ask, "saying what is used while a setting is empty", null, ask);
-    }
-
-    /// <summary>A setting that names one of the plugins' rows.</summary>
-    private void OneOf(PanelUi ui, Setting<string> setting, IEnumerable<PluginRow> rows)
-    {
-        var all = rows.OrderBy(row => row.Order).ToArray();
-        var chosen = Array.FindIndex(all, row => row.Id == setting.Value);
-        if (ui.Choice("value", ref chosen, [.. all.Select(row => row.Title(Shell.Words))])) setting.Set(all[chosen].Id, Place);
-    }
-
-    private void Language(PanelUi ui, Setting<string> setting)
-    {
-        var chosen = Array.FindIndex(Languages, each => each.Id == setting.Value);
-        if (ui.Choice("value", ref chosen, [.. Languages.Select(each => each.Name)])) setting.Set(Languages[chosen].Id, Place);
-    }
-
-    private void Accent(PanelUi ui, Setting<string> setting)
-    {
-        var (now, own) = (Shell.Looks.Theme.Accent, Shell.Looks.AsItComes.Accent);
-        using (ui.Row(gap: 0, grow: false))
-        {
-            if (ui.Swatch("own", own, now.ToHex() == own.ToHex())) setting.Set("", Place);
-            foreach (var color in Accents)
-                if (ui.Swatch(color.ToHex(), color, now.ToHex() == color.ToHex())) setting.Set(color.ToHex(), Place);
-        }
-        ui.Space(4);
-        if (ui.ColorButton("other", Shell.Words["fluxion.settings.other"], ref now)) setting.Set(now.ToHex(), Place);
     }
 
     public override IReadOnlyList<(string Keys, string Does)> Hints =>
@@ -336,8 +214,8 @@ public sealed class SettingsPanel : Panel
         var text = value.ToString();
         PluginRow? row = setting.Id == Looks.ThemeSetting ? Shell.Looks.All.FirstOrDefault(each => each.Id == text) : setting.Id == Keys.SetSetting ? Shell.Keys.All.FirstOrDefault(each => each.Id == text) : null;
         return row?.Title(Shell.Words) ?? setting.Choices.FirstOrDefault(choice => choice.Name.Equals(text, StringComparison.OrdinalIgnoreCase))?.Title
-            ?? (setting.Id == Fluxion.Workbench.Shell.LanguageSetting ? Languages.FirstOrDefault(each => each.Id == text).Name : null)
-            ?? (text.Length > 0 ? text : HintOf(setting) ?? Shell.Words["fluxion.settings.nothing"]);
+            ?? (setting.Id == Fluxion.Workbench.Shell.LanguageSetting ? Shell.SettingFields.Languages.FirstOrDefault(each => each.Id == text).Name : null)
+            ?? (text.Length > 0 ? text : Shell.SettingFields.HintOf(setting) ?? Shell.Words["fluxion.settings.nothing"]);
     }
 
     /// <summary>What a plugin shows beside its page, or how the page is written.</summary>
