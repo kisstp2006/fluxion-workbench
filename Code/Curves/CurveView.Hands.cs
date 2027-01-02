@@ -333,8 +333,21 @@ public sealed partial class CurveView
     private void Hold(IReadOnlyList<CurveChange> changes)
     {
         (_inHand, _shown, _isOld) = (changes, CurveChange.After(_curves, changes), true);
-        _pickedInHand = PicksAt(PickedAfter(changes));
+        _pickedInHand = AreInPlace(changes) ? _picked : PicksAt(PickedAfter(changes));
         host.InHand(changes);
+    }
+
+    /// <summary>Whether each key that is another now has the place among those that are shown that it had before: none went past another, and none is gone.</summary>
+    private bool AreInPlace(IReadOnlyList<CurveChange> changes)
+    {
+        ValueCurve? curve = null;
+        foreach (var change in changes)
+        {
+            if (change is not CurveChange.Set set) return false;
+            if (curve?.Id != set.Curve) curve = Find(set.Curve)!;
+            if (curve.Keys[set.Key] != set.To) return false;
+        }
+        return true;
     }
 
     /// <summary>The picked keys by their places among those that are shown: while some are dragged past others, these places change.</summary>
@@ -410,7 +423,7 @@ public sealed partial class CurveView
                 changes.Add(new CurveChange.Set(curve.Id, key, to));
                 taken.Add(to.Time);
             }
-            if (changes.Count == from) continue;
+            if (changes.Count == from || keys.Length == curve.Keys.Count) continue;
             // A key that another is laid on is gone.
             foreach (var at in taken)
                 if (KeyAt(curve, at) is >= 0 and var under && !_picked.Has(curve.Id, under) && new CurveChange.Remove(curve.Id, under) is var gone && !gone.Equals(changes[^1])) changes.Add(gone);

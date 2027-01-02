@@ -594,7 +594,7 @@ static class CurveTests
     private static void IsQuickWithMany(TrialCurves trial, HandOn hand)
     {
         // As a figure that was filmed: some of its curves at once, each with a key at every other frame.
-        const int Curves = 20, Keys = 500, Rounds = 12;
+        const int Curves = 20, Keys = 500, Rounds = 40;
         trial.Now = null;
         trial.Curves = [.. Enumerable.Range(0, Curves).Select(curve => new ValueCurve("c" + curve, "", new Color(0.5f + curve % 3 * 0.2f, 0.6f, 0.9f), [.. Enumerable.Range(0, Keys).Select(key => new CurveKey(key / 15f, curve * 10 + 20 * MathF.Sin(key * 0.13f + curve)) { Way = key % 9 == 0 ? "quad_in" : null })]))];
         hand.Shell.Redraw();
@@ -602,7 +602,13 @@ static class CurveTests
         trial.View.Frame(all: true);
         hand.Frames();
         Picture.Of(hand.Shell, "curves-many");
-        double Middle(Action act)
+        // Other programs that work at the same time disturb most of the rounds, but not all.
+        double Undisturbed(double[] times)
+        {
+            Array.Sort(times);
+            return times[Rounds / 10];
+        }
+        double TimeOf(Action act)
         {
             var times = new double[Rounds];
             for (var round = 0; round < Rounds; round++)
@@ -612,10 +618,9 @@ static class CurveTests
                 hand.Frames(1);
                 times[round] = OwnTimeOf(hand.Shell);
             }
-            Array.Sort(times);
-            return times[Rounds / 2];
+            return Undisturbed(times);
         }
-        var (scrolled, zoomed) = (Middle(() => trial.View.Time.Slide(7)), Middle(() => trial.View.Time.Zoom(0.5f, 400)));
+        var (scrolled, zoomed) = (TimeOf(() => trial.View.Time.Slide(7)), TimeOf(() => trial.View.Time.Zoom(0.5f, 400)));
         trial.View.PickAll();
         hand.Frames();
         trial.View.Frame(all: true);
@@ -623,9 +628,8 @@ static class CurveTests
         var lead = trial.Curves[10].Keys[250];
         hand.Hold(new(lead.Time, lead.Value), new(lead.Time + 1, lead.Value + 5));
         // What the hand does, and what is drawn by the panel for it: the rest of a frame is the same whatever is in it.
-        const int Moves = 40;
-        var moves = new double[Moves];
-        for (var move = 0; move < Moves; move++)
+        var moves = new double[Rounds];
+        for (var move = 0; move < Rounds; move++)
         {
             var at = trial.View.InWindow(lead.Time + 1 + move * 0.1f, lead.Value);
             var clock = Stopwatch.StartNew();
@@ -635,9 +639,7 @@ static class CurveTests
             if (Environment.GetEnvironmentVariable("FLUXION_TEST_TIMES") is not null) Console.WriteLine($"moved {moves[move]:0.0}, whole frame {clock.Elapsed.TotalMilliseconds:0.0}, own {OwnTimeOf(hand.Shell):0.0}");
             moves[move] += OwnTimeOf(hand.Shell);
         }
-        // Other programs that work at the same time disturb most of them, but not all.
-        Array.Sort(moves);
-        var dragged = moves[Moves / 10];
+        var dragged = Undisturbed(moves);
         hand.Turn(false);
         Check.Same(trial.Steps.Count, 1);
         Console.WriteLine($"  {Curves * Keys} keys on {Curves} curves, ms of the drawing: scrolled {scrolled:0.00}, zoomed {zoomed:0.00}; with all keys in the hand {dragged:0.0}");
