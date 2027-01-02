@@ -57,6 +57,10 @@ public interface IProject
     /// <returns>False where it could not be, which the person was told.</returns>
     Task<bool> TurnOn(string plugin) => Task.FromResult(Has(plugin));
 
+    /// <summary>Takes a plugin from the game, one of the engine or of the project's own, after asking where others need it, which go too. It can be taken back.</summary>
+    /// <returns>False where the game still has it.</returns>
+    Task<bool> TurnOff(string plugin) => Task.FromResult(!Has(plugin));
+
     /// <summary>The plugin of the engine that a component or a script of the engine is of, where the game does not have it: it is turned on before the first
     /// one is added.</summary>
     /// <param name="part">What a scene names it by.</param>
@@ -67,6 +71,17 @@ public interface IProject
 
     /// <summary>Another one was opened, or none is.</summary>
     event Action? Changed;
+}
+
+/// <summary>Projects that were made with an older engine than this editor's. Service.</summary>
+public interface IUpgrades
+{
+    /// <summary>The number of the engine that a project names, where it is older; null for all others. The project's files are read for it, so not on the window's thread.</summary>
+    /// <param name="folder">The project's.</param>
+    string? OlderEngineOf(string folder);
+
+    /// <summary>Opens the page that lists what would be changed in it, and changes it where the person wants that.</summary>
+    void Show(string folder);
 }
 
 /// <summary>Whether the code of the open project may run on this computer: a project from somebody else can do what its author wants as
@@ -352,6 +367,19 @@ public sealed class StarterAttribute(string id, string folder) : RowAttribute(id
     public string? Group { get; set; }
 }
 
+/// <summary>Makes new projects with the engine's tool. Service.</summary>
+public interface IProjectMaker
+{
+    /// <summary>The folder that new projects go into.</summary>
+    string Place { get; }
+
+    /// <summary>Makes a project and opens it. The person is told where it cannot be.</summary>
+    /// <param name="template">A folder with what it is made of, as that of a <see cref="StarterAttribute"/>.</param>
+    /// <param name="folder">Where it goes, with nothing in it so far.</param>
+    /// <returns>Whether it is open.</returns>
+    Task<bool> Make(string template, string name, string folder);
+}
+
 /// <summary>On any class of the plugin, or on a card: a kind of file that can be made new, from a text beside the card.
 /// <code>[NewFile("script", "templates/Script.cs.txt", Icon = "Code", Folder = "Game")]</code></summary>
 /// <param name="file">The text it begins with, a path beside the card. <c>{{Name}}</c> and <c>{{Namespace}}</c> are put in.</param>
@@ -478,6 +506,24 @@ public sealed class AssetKindAttribute(string id, string endings) : RowAttribute
     public string? Under { get; set; }
     /// <summary>Its files are text that a person can read: where no page of the editor opens them, the person's own editor for code does.</summary>
     public bool IsText { get; set; }
+}
+
+/// <summary>On a class that is an <see cref="IFileOpener"/>: does something else with a file that a person opens than to show it as a document, as a package is
+/// installed.
+/// <code>[FileOpener("package", ".fxpackage")] public sealed class PackageOpener(PackageShelf shelf) : IFileOpener { … }</code></summary>
+/// <param name="endings">The files' endings with a space between each.</param>
+public sealed class FileOpenerAttribute(string id, string endings) : RowAttribute(id)
+{
+    public string Endings { get; } = endings;
+
+    /// <summary>Whether a row is for such a file.</summary>
+    public static bool IsFor(PluginRow row, string path) => row.Text("endings")?.Split(' ').Any(ending => path.EndsWith(ending, StringComparison.OrdinalIgnoreCase)) == true;
+}
+
+public interface IFileOpener
+{
+    /// <param name="path">The file, whole.</param>
+    void Open(string path);
 }
 
 /// <summary>On a class that is an <see cref="IThumbnail"/>: makes the small pictures of a kind of asset.
